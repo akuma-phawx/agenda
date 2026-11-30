@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { BACKUP_EVERY, backupAge, exportBackup } from '../backup';
+import { backupNow, clientId, connect, driveBackupDue, driveEnabled, lastDriveBackupDay, tokenValid, useDrive } from '../drive';
 import { addDays, addMonths, daysUntilMonthEnd, fmtLong, fmtMonthShort, fmtShort, monthKey, parse, today } from '../dates';
 import { getDay, kgSeries, mutate, updateDay, useApp } from '../store';
 import type { MarkKind, State } from '../types';
@@ -47,8 +48,6 @@ export function Today({ openData }: { openData: () => void }) {
     .sort((a, b) => a.left - b.left)
     .slice(0, 3);
 
-  const age = backupAge();
-  const needBackup = age == null || age >= BACKUP_EVERY;
 
   return (
     <>
@@ -56,15 +55,9 @@ export function Today({ openData }: { openData: () => void }) {
         <h1><span className="num">00</span>today</h1>
         <button className="btn icon" onClick={openData} aria-label="Data and backup">⚙</button>
       </header>
-      <p className="sub">{fmtLong(t)}</p>
+      <p className="sub">{fmtLong(t)}{driveEnabled() && lastDriveBackupDay() && <> · ☁ {lastDriveBackupDay() === t ? 'backed up today' : `last Drive backup ${fmtShort(lastDriveBackupDay()!)}`}</>}</p>
 
-      {needBackup && (
-        <div className="banner" role="alert">
-          <span>💾</span>
-          <span className="grow">{age == null ? 'No backup yet.' : `Last backup ${age} days ago.`} Your phone holds the only copy.</span>
-          <button className="btn sm" onClick={async () => { if (await exportBackup()) show('backup saved ✓'); }}>export</button>
-        </div>
-      )}
+      <BackupBanner onSetup={openData} />
 
       <ol className="week">
         <DayCard date={t} s={s} isToday isPast={false} onOpen={setEditing} />
@@ -134,5 +127,48 @@ export function Today({ openData }: { openData: () => void }) {
       {editing && <DayEditor date={editing} onDate={setEditing} onClose={() => setEditing(null)} />}
       {toast}
     </>
+  );
+}
+
+function BackupBanner({ onSetup }: { onSetup: () => void }) {
+  const st = useDrive();
+  const [toast, show] = useToast();
+  const signIn = () => connect('backup').catch((e) => show((e as Error).message));
+
+  if (driveEnabled()) {
+    if (st.phase === 'working') return <div className="banner info"><span>☁</span><span className="grow">{st.msg}</span></div>;
+    if (st.phase === 'error') {
+      return (
+        <div className="banner" role="alert">
+          <span>☁</span><span className="grow">{st.msg}</span>
+          <button className="btn sm" onClick={() => (tokenValid() ? backupNow() : signIn())}>{tokenValid() ? 'retry' : 'sign in'}</button>
+          {toast}
+        </div>
+      );
+    }
+    if (driveBackupDue() && !tokenValid()) {
+      return (
+        <div className="banner">
+          <span>☁</span><span className="grow">Today's Drive backup is waiting. Sign in to Google to run it.</span>
+          <button className="btn sm" onClick={signIn}>back up</button>
+          {toast}
+        </div>
+      );
+    }
+    return null;
+  }
+
+  const age = backupAge();
+  if (age != null && age < BACKUP_EVERY) return null;
+  return (
+    <div className="banner" role="alert">
+      <span>💾</span>
+      <span className="grow">{age == null ? 'No backup yet.' : `Last backup ${age} days ago.`} Your phone holds the only copy.</span>
+      <div className="stack" style={{ gap: 6 }}>
+        <button className="btn sm" onClick={async () => { if (await exportBackup()) show('backup saved ✓'); }}>export</button>
+        <button className="btn sm" onClick={onSetup}>{clientId() ? 'use Drive' : 'set up Drive'}</button>
+      </div>
+      {toast}
+    </div>
   );
 }

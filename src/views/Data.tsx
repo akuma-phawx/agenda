@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { exportBackup, lastBackup } from '../backup';
-import { exportState, importState, useApp } from '../store';
+import { importState, useApp } from '../store';
+import { backupNow, clientId, connect, disconnect, downloadBackup, driveEnabled, KEEP, lastDriveBackup, listBackups, redirectUri, setClientId, tokenValid, useDrive, type DriveFile } from '../drive';
+import { Sheet } from '../ui';
 import { useToast } from '../ui';
 
 export function Data({ onBack }: { onBack: () => void }) {
@@ -38,21 +40,23 @@ export function Data({ onBack }: { onBack: () => void }) {
       <header className="top"><h1><span className="num">05</span>data</h1><button className="btn" onClick={onBack}>← today</button></header>
 
       <div className="card stack">
-        <span className="label">stored only on this device</span>
+        <span className="label">{driveEnabled() ? 'stored on this device · backed up to drive' : 'stored only on this device'}</span>
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-          Everything lives in this browser's local database. Nothing is sent anywhere. Export a backup now and then. If the phone is lost or Safari data is cleared, the backup is the only copy.
+          Everything lives in this browser's local database on your phone. Nothing is sent anywhere unless you turn on Drive backup below. If the phone is lost or Safari data is cleared, a backup is the only copy.
         </p>
         <div className="mono faint" style={{ fontSize: 12 }}>
           {days.length} days ({days[0] ?? '—'} → {days[days.length - 1] ?? '—'}) · {s.goals.length} goals · {s.transactions.length} money entries
           {usage && ` · ${usage}`}
         </div>
-        <div className="mono" style={{ fontSize: 12, color: last ? 'var(--muted)' : 'var(--holiday)' }}>last backup: {last ?? 'never'}</div>
+        <div className="mono" style={{ fontSize: 12, color: last || driveEnabled() ? 'var(--muted)' : 'var(--holiday)' }}>last file export: {last ?? 'never'}{driveEnabled() ? ' · Drive backup is on' : ''}</div>
         <div className="row">
           <button className="btn primary" onClick={doExport}>⬇ export backup</button>
           <button className="btn" onClick={() => file.current?.click()}>⬆ import file</button>
           <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) doImport(f); e.target.value = ''; }} />
         </div>
       </div>
+
+      <DriveSection />
 
       <div className="section-title">status</div>
       <div className="card lines">
@@ -62,6 +66,83 @@ export function Data({ onBack }: { onBack: () => void }) {
         <div className="line"><span className="nm">Persistent storage</span><span className="amt">{persisted == null ? '?' : persisted ? '✅' : '—'}</span></div>
         <div className="line"><span className="nm">Works offline</span><span className="amt">✅</span></div>
       </div>
+    </>
+  );
+}
+
+function DriveSection() {
+  const st = useDrive();
+  const [id, setId] = useState(clientId());
+  const [files, setFiles] = useState<DriveFile[] | null>(null);
+  const [toast, show] = useToast();
+  const enabled = driveEnabled();
+  const last = lastDriveBackup();
+  const signIn = (after: 'backup' | 'none') => connect(after).catch((e) => show((e as Error).message));
+
+  const openRestore = async () => {
+    if (!tokenValid()) return signIn('none');
+    try { setFiles(await listBackups()); } catch (e) { show((e as Error).message); }
+  };
+  const restore = async (f: DriveFile) => {
+    if (!confirm(`Replace everything in the app with ${f.name} from Drive?`)) return;
+    try { await importState(await downloadBackup(f.id)); setFiles(null); show('restored ✓'); }
+    catch (e) { alert('Could not restore: ' + (e as Error).message); }
+  };
+
+  return (
+    <>
+      <div className="section-title">google drive backup</div>
+      <div className="card stack">
+        <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+          Once a day, when you open the app, a copy goes to a <b>Agenda backups</b> folder in your Drive. The newest {KEEP} are kept.
+          The app can only see files it created, not the rest of your Drive. Your phone stays the main copy.
+        </p>
+
+        {!clientId() || !enabled ? (
+          <>
+            <label className="field">
+              <span className="label">google oauth client id</span>
+              <input className="input" value={id} onChange={(e) => setId(e.target.value)} placeholder="1234-abc.apps.googleusercontent.com" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+            </label>
+            <span className="label">authorised redirect uri + javascript origin</span>
+            <div className="code">{redirectUri()}</div>
+            <div className="code">{location.origin}</div>
+            <div className="row">
+              <button className="btn primary" disabled={!id.trim()} onClick={() => { setClientId(id); signIn('backup'); }}>connect google drive</button>
+            </div>
+            <span className="mono faint" style={{ fontSize: 11 }}>Setup steps are in the repo README under "Google Drive backup".</span>
+          </>
+        ) : (
+          <>
+            <div className="lines">
+              <div className="line"><span className="nm">Status</span><span className="amt">{st.phase === 'working' ? '⏳ working' : st.phase === 'error' ? '⚠ error' : '✅ on'}</span>
+                {st.msg && st.phase !== 'idle' && <span className="nt" style={{ color: st.phase === 'error' ? 'var(--danger)' : undefined }}>{st.msg}</span>}
+              </div>
+              <div className="line"><span className="nm">Last Drive backup</span><span className="amt">{last ? new Date(last).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never'}</span></div>
+              <div className="line"><span className="nm">Google session</span><span className="amt">{tokenValid() ? 'signed in' : 'expired'}</span>
+                <span className="nt">Google sign-ins last about an hour. When it has expired, the Today screen asks you to tap once to sign in again.</span>
+              </div>
+            </div>
+            <div className="row">
+              <button className="btn primary" disabled={st.phase === 'working'} onClick={() => (tokenValid() ? backupNow() : signIn('backup'))}>☁ back up now</button>
+              <button className="btn" onClick={openRestore}>restore from drive</button>
+              <button className="btn danger" onClick={() => { if (confirm('Stop Drive backups on this phone? Files already in Drive stay there.')) disconnect(); }}>disconnect</button>
+            </div>
+          </>
+        )}
+      </div>
+
+      {files && (
+        <Sheet title="restore from drive" onClose={() => setFiles(null)}>
+          {files.length === 0 ? <p className="empty">no backups in Drive yet.</p> : files.map((f) => (
+            <button key={f.id} className="drive-file" onClick={() => restore(f)}>
+              <span>{f.name.replace('agenda-backup-', '').replace('.json', '')}</span>
+              <span className="faint">{f.size ? `${Math.round(Number(f.size) / 1024)} KB` : ''}</span>
+            </button>
+          ))}
+        </Sheet>
+      )}
+      {toast}
     </>
   );
 }

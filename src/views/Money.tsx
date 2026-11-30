@@ -56,7 +56,7 @@ function Flow() {
   return (
     <>
       <div className="card stack">
-        <span className="label">💼 net salary · lands in ABN Wallet</span>
+        <span className="label">💼 net salary</span>
         <div className="grid2">
           <label className="field"><span className="label">amount</span>
             <NumInput value={b.salary} onChange={(n) => mutate((st) => { st.budget.salary = n ?? 0; })} />

@@ -52,6 +52,13 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+/** Write pending changes now (e.g. before leaving the page for Google sign-in). */
+export const flush = () => {
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  return set(KEY, state);
+};
+
 /** Apply a change to a deep copy of the state, then persist. */
 export const mutate = (fn: (draft: State) => void) => {
   const draft = structuredClone(state);

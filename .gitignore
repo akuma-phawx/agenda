@@ -6,3 +6,4 @@ dev-dist
 *import*.json
 agenda-backup-*.json
 *.tsbuildinfo
+demo-data.json

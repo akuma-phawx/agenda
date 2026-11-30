@@ -1,43 +1,233 @@
 # Agenda
 
-My Life Plan sheet, rebuilt as an offline PWA for my phone. Same dark style as the portfolio.
+My personal life planner, rebuilt from my **Life Plan** Google Sheet as an offline-first phone app (PWA). It shows every day of the year with a goal task, a workout, up to four plans, weight, location and day type, plus life goals, money flow and a house-buying calculator.
 
-- **today**: today's and tomorrow's day cards, quick weigh-in with a kg goal line, goal-task and workout streaks, what's coming up (on call, day off, holiday, payday) and the next goals due. A reminder appears when no backup has been made in 14 days. ⚙ opens data/backup.
-- **agenda**: week and month views. Each day has 📍 location, ⚖ kg, 1 goal task, 1 workout (or 🚶 active / 🥔 potato rest) and up to 4 plans, each with a status: ⏳ to do, ✅ done, ⭐ above & beyond, 🔥 one step ahead, ❌ missed, 🆓 free. Days off, on-call days and holidays are tags on the calendar. In month view, "tap sets" marks them quickly. Swipe left/right to change week or month. A day's goal task can count toward a life goal.
-- **goals**: life goals by area or by date, with priority, status, time left and how many days you worked on each.
-- **money**: *flow* is the monthly salary split (Wallet → Revolut / Savings / Payments). *log* is real income and outcome per month, compared with the plan.
-- **house**: Amsterdam purchase calculator (transfer tax, starter exemption, running total).
-- **data** (⚙ on today): export/import a JSON backup.
+It uses the same dark, techy look as my [portfolio](https://github.com/akuma-phawx/portfolio): `#0b0d10` background, mint `#7cf0c5` accent, Space Grotesk and JetBrains Mono.
 
-## Privacy
+![Overview: today, week, month, goals, money, house](docs/screenshots/overview.png)
 
-There is no server and no account. All data lives in the phone's IndexedDB. This repo and the deployed site contain **code only**. Personal data never goes into git (see `.gitignore`).
+<sub>Screenshots use made-up demo data (`scripts/demo_data.py`).</sub>
+
+---
+
+## Contents
+
+- [Features](#features)
+- [How a day works](#how-a-day-works)
+- [Your data](#your-data)
+- [Install on iPhone](#install-on-iphone)
+- [Google Drive backup](#google-drive-backup)
+- [Deploying](#deploying)
+- [Development](#development)
+- [Importing from the Google Sheet](#importing-from-the-google-sheet)
+- [Troubleshooting](#troubleshooting)
+
+---
+
+## Features
+
+| Tab | What it does |
+| --- | --- |
+| **◉ today** | Today's and tomorrow's day cards. Quick weigh-in with a goal line on a 30-day chart. Goal-task and workout streaks. **Coming up**: next on call, day off, holiday and payday with a countdown. The three goals due next. A backup reminder when needed. ⚙ opens **data**. |
+| **▦ agenda** | **Week** view (cards per day) and **month** view (calendar grid). Swipe left/right or use prev / this / next. Tap a day to edit it. In month view, **tap sets** marks days off, on-call days or holidays with one tap each. |
+| **◎ goals** | Life goals grouped **by area** or **by date**, with priority, status (📋 preparing → ⏳ in progress → ✅ completed, tap to advance), time left, and how many days you worked on each one. |
+| **€ money** | **flow**: monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. **log**: real income and outcome per month, compared with the plan, with a "where it went" breakdown. One tap logs the month's salary and fixed costs. |
+| **⌂ house** | Dutch house-purchase calculator: down payment, deposit fee, transfer tax (starter exemption, 2% / 8%), 5% buffer, and a running total compared with the cash you have. |
+| **⚙ data** | Export / import a JSON backup, Google Drive backup, storage status. |
+
+<table>
+<tr>
+<td><img src="docs/screenshots/today.png" width="240" alt="Today"></td>
+<td><img src="docs/screenshots/week-past.png" width="240" alt="Week"></td>
+<td><img src="docs/screenshots/day-editor.png" width="240" alt="Day editor"></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/month.png" width="240" alt="Month"></td>
+<td><img src="docs/screenshots/money-log.png" width="240" alt="Money log"></td>
+<td><img src="docs/screenshots/data.png" width="240" alt="Data and backup"></td>
+</tr>
+</table>
+
+## How a day works
+
+Each day has:
+
+- **📍 location**: a flag or free text. "Same until…" fills a whole trip at once.
+- **⚖ kg**: optional weigh-in.
+- **🎯 1 goal task**, or free. It can **count toward a life goal**, which then shows the days you worked on it.
+- **💪 1 workout**, or a 🚶 active rest day / 🥔 potato rest day.
+- **Plans A–D**: max four things.
+- **Day type**: 🏖 day off, 🚨 on call, 🎉 public holiday.
+
+Empty slots show as dashed **free · tap to add** rows, so you can see how much room the day has left.
+
+### Statuses
+
+Each item's colour bar shows its status; the small label (GOAL / WORKOUT / PLAN) keeps its category colour.
+
+| | Status | Meaning | Counts as done |
+| --- | --- | --- | --- |
+| ⏳ | to do | planned, not done yet | |
+| ✅ | done | done | ✓ |
+| ⭐ | above & beyond | went above and beyond | ✓ |
+| 🔥 | ahead | done one step ahead | ✓ |
+| 🚶 | active rest | workout slot: active rest day | rest |
+| 🥔 | potato | workout slot: full rest day | rest |
+| ❌ | missed | didn't happen (red, struck through) | |
+| 🆓 | free | nothing planned | |
+
+Tap the emoji on a card to cycle ⏳ → ✅ → ⭐ → ❌. The day editor has every option.
+
+**Streaks** count goal tasks and workouts done in a row, going back from today. Free days and rest days don't break a streak, a missed or unfinished past day does, and today only counts once it's marked.
+
+### Day types
+
+![On call, day off and public holiday](docs/screenshots/day-types.png)
+
+- **On call:** red edge and a pulsing red dot (it also pulses in the month grid).
+- **Day off:** mint tint.
+- **Holiday:** gold tint and border.
+
+## Your data
+
+- **Everything lives on the phone**, in the browser's IndexedDB. There is no server and no account.
+- **The repo and the website contain only code.** `.gitignore` keeps imports, backups and spreadsheets out of git.
+- Changes save automatically, and are written immediately when the app goes to the background.
+- **Backups:**
+  - **data → export backup** saves a dated `agenda-backup-YYYY-MM-DD.json` through the iPhone share sheet (Save to Files / AirDrop).
+  - **Google Drive backup** (optional) does this automatically once a day. See below.
+  - **import file** / **restore from drive** **replaces** everything in the app with the chosen backup.
+- If there is no backup at all, Today shows a reminder every 14 days.
+
+### File format
+
+One JSON object (`src/types.ts` has the full types):
+
+```jsonc
+{
+  "version": 1,
+  "days":   { "2026-12-24": { "loc": "🇦🇪", "kg": 72.4,
+                              "goal":    { "text": "…", "status": "star", "goalId": "…" },
+                              "workout": { "text": "…", "status": "active" },
+                              "plans":   [ { "text": "…", "status": "pending" }, … ×4 ] } },
+  "marks":  { "off": ["2026-12-24"], "oncall": ["2026-12-20"], "holiday": ["2026-12-25"] },
+  "goals":  [ { "id", "category", "title", "target": "2027-06", "priority", "status", "notes" } ],
+  "budget": { "salary", "payday", "groups": [ { "name", "items": [ { "name", "amount", "note" } ], "roundUp"?, "remainder"? } ] },
+  "transactions": [ { "date", "kind": "in|out", "amount", "category", "note" } ],
+  "house":  { "price", "mortgage", "deedYear", "starter", "ownerOccupied", "myMoney", "items": [ … ] },
+  "settings": { "kgGoal": 71 }
+}
+```
 
 ## Install on iPhone
 
-1. Open the Pages URL in **Safari** → Share → **Add to Home Screen**.
-2. Open the app from the home screen → **data** → **import file** → pick `life-plan-import.json`.
-3. Export a backup now and then (data → export → Save to Files).
+1. Open **https://akuma-phawx.github.io/agenda/** in **Safari**.
+2. Tap **Share → Add to Home Screen**.
+3. Open **Agenda** from the home screen, tap **⚙ → import file**, and pick your `life-plan-import.json`.
 
-Installed home-screen apps keep their storage. Plain Safari tabs can be cleared after 7 days unused, so always use the installed icon.
+Always open it from the home-screen icon. Installed web apps keep their storage, but data for a site only opened in a Safari tab can be cleared after about 7 days of not using it. The app works fully offline. Updates download in the background and apply the next time it opens.
 
-## Develop
+## Google Drive backup
+
+Optional. Once a day, when you open the app, it uploads a copy to a **Agenda backups** folder in your Google Drive:
+
+- one file per day; the **newest 30** are kept, and older ones go to Drive's trash, not deleted
+- the phone stays the main copy: this is a backup, not two-way sync
+- the app asks for **`drive.file`** access only, so it can see the files it created and nothing else in your Drive
+- no server: the app signs in with Google's OAuth flow for browser apps. The sign-in lasts about **1 hour**, so when it expires Today shows **☁ back up** and one tap signs in again.
+
+### One-time setup (about 10 minutes)
+
+Google renames these menus from time to time; the steps stay the same.
+
+1. Go to the [Google Cloud console](https://console.cloud.google.com/) and **create a project** (e.g. `agenda`).
+2. **APIs & Services → Library →** enable **Google Drive API**.
+3. **Google Auth Platform** (OAuth consent screen):
+   - **Branding**: app name `Agenda`, your email.
+   - **Audience**: *External*, leave it in **Testing**, and add your own Gmail under **Test users**.
+   - **Data access**: add the scope `https://www.googleapis.com/auth/drive.file`.
+4. **Clients → Create client →** type **Web application**:
+   - **Authorised JavaScript origins:** `https://akuma-phawx.github.io`
+   - **Authorised redirect URIs:** `https://akuma-phawx.github.io/agenda/` (the trailing slash matters)
+   - For local testing, also add `http://localhost:5173` and `http://localhost:5173/agenda/`.
+5. Copy the **Client ID** (`…apps.googleusercontent.com`). It isn't a secret. Then either:
+   - **in the app:** ⚙ → *google oauth client id* → paste → **connect google drive**, or
+   - **in the repo:** Settings → Secrets and variables → Actions → **Variables** → add `GOOGLE_CLIENT_ID`. The next deploy builds it in.
+6. Sign in, allow Drive access, and the first backup runs straight away.
+
+Leaving the app in *Testing* is fine for personal use: only listed test users can sign in, and it never needs Google's review.
+
+**Restore:** ⚙ → **restore from drive** → pick a date. Useful on a new phone.
+**Stop:** ⚙ → **disconnect**. Files already in Drive stay there.
+
+## Deploying
+
+Every push to `main` builds the app and deploys it to GitHub Pages (`.github/workflows/deploy.yml`).
+
+First time only: **Settings → Pages → Source: GitHub Actions**, then re-run the workflow.
+
+> GitHub Pages on a **private** repo needs a paid GitHub plan. The repo contains no personal data, so making it public is also fine.
+
+To host somewhere else (Netlify, Cloudflare Pages, …) at the root path, build with `BASE=/ npm run build` and serve `dist/`.
+
+## Development
 
 ```bash
 npm install
 npm run dev        # http://localhost:5173/agenda/
-npm run build      # dist/
+npm run build      # type-check + production build into dist/
+npm run preview    # serve the build locally
 ```
 
-Node 22+. `BASE=/ npm run build` builds for a host that serves from the root.
+Requires Node 22+.
 
-## Re-import from the Google Sheet
-
-Download the sheet as .xlsx, then:
+To try it with fake data:
 
 ```bash
-pip install openpyxl
-python3 scripts/xlsx_to_import.py "Life Plan.xlsx" life-plan-import.json
+python3 scripts/demo_data.py demo-data.json   # then ⚙ → import file
 ```
 
-Importing **replaces** everything in the app.
+**Stack:** React + TypeScript + Vite, `vite-plugin-pwa` (offline service worker + manifest), `idb-keyval` (IndexedDB), self-hosted fonts. No UI framework and no backend.
+
+```
+src/
+  main.tsx            boot: Google redirect handling, load data, daily Drive backup
+  App.tsx             tab bar + routing
+  store.ts            state, persistence (IndexedDB), helpers, streaks
+  types.ts            data model
+  dates.ts            local-date helpers (weeks start on Monday)
+  backup.ts           file export / backup age
+  drive.ts            Google Drive backup (OAuth redirect, upload, prune, restore)
+  ui.tsx              Sheet, NumInput, toast, swipe hook
+  styles.css          design tokens + all styles
+  views/
+    Today.tsx  Calendar.tsx (week, month, day card, kg chart)  DayEditor.tsx
+    Goals.tsx  Money.tsx  House.tsx  Data.tsx
+scripts/
+  xlsx_to_import.py   Google Sheet (.xlsx) → import JSON
+  demo_data.py        fake dataset for screenshots / trying it out
+```
+
+## Importing from the Google Sheet
+
+The app was seeded from the **Life Plan** sheet (tabs `agenda_26_27`, `config`, `life_plan_26_27`, `budget_overview`, `house_tracker`). To redo it:
+
+1. In Google Sheets: **File → Download → Microsoft Excel (.xlsx)**.
+2. Run:
+   ```bash
+   pip install openpyxl
+   python3 scripts/xlsx_to_import.py "Life Plan.xlsx" life-plan-import.json
+   ```
+3. Move the JSON to the phone (Files / AirDrop), then **⚙ → import file**.
+
+Importing **replaces** what's in the app, so export a backup first if you have changes there.
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| `redirect_uri_mismatch` from Google | The redirect URI in the Google client must be exactly `https://akuma-phawx.github.io/agenda/`, including the trailing slash. |
+| "access blocked / app not verified" | Add your Gmail as a **test user** under Google Auth Platform → Audience. |
+| Google sign-in finishes in Safari instead of the app | Close the Safari tab, open the app from the home screen and try again. If it keeps happening, back up with **export backup** instead. |
+| Data gone after a while | You probably used it in a Safari tab, not from the home-screen icon. Restore from Drive or a backup file. |
+| Changes not showing after a deploy | Close the app fully and open it again; the update applies on the next launch. |

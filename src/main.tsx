@@ -7,9 +7,17 @@ import './styles.css';
 import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
 import { load } from './store';
+import { autoBackup, backupNow, handleRedirect } from './drive';
 
 registerSW({ immediate: true });
-load();
+const after = handleRedirect(); // back from Google sign-in?
+load().then(() => {
+  if (after === 'backup') backupNow();
+  else autoBackup();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') autoBackup();
+});
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
