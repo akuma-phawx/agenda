@@ -1,0 +1,8 @@
+node_modules
+dist
+dev-dist
+# Personal data never goes in the repo
+*.xlsx
+*import*.json
+agenda-backup-*.json
+*.tsbuildinfo

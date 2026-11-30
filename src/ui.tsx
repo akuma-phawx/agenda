@@ -1,0 +1,66 @@
+import { useEffect, useState, type ReactNode } from 'react';
+
+export function Sheet({ title, onClose, children, left, right }: {
+  title: ReactNode; onClose: () => void; children: ReactNode; left?: ReactNode; right?: ReactNode;
+}) {
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onKey); };
+  }, [onClose]);
+  return (
+    <>
+      <div className="scrim" onClick={onClose} />
+      <div className="sheet" role="dialog" aria-modal="true">
+        <div className="sheet-grip" />
+        <div className="sheet-head">
+          {left ?? <span style={{ width: 40 }} />}
+          <h2>{title}</h2>
+          {right ?? <button className="btn icon" onClick={onClose} aria-label="Close">✕</button>}
+        </div>
+        {children}
+      </div>
+    </>
+  );
+}
+
+/** Number input that keeps the raw text while typing (so "72." works) and reports a number or null. */
+export function NumInput({ value, onChange, placeholder, step, className = '' }: {
+  value: number | null | undefined; onChange: (n: number | null) => void; placeholder?: string; step?: string; className?: string;
+}) {
+  const [text, setText] = useState(value == null ? '' : String(value));
+  useEffect(() => {
+    const n = text.trim() === '' ? null : Number(text.replace(',', '.'));
+    if (n !== value) setText(value == null ? '' : String(value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  return (
+    <input
+      className={`input num ${className}`}
+      inputMode="decimal"
+      step={step}
+      placeholder={placeholder}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        const t = e.target.value.trim().replace(',', '.');
+        if (t === '') onChange(null);
+        else if (!Number.isNaN(Number(t))) onChange(Number(t));
+      }}
+    />
+  );
+}
+
+let toastTimer: number | undefined;
+export function useToast() {
+  const [msg, setMsg] = useState<string | null>(null);
+  const show = (m: string) => {
+    setMsg(m);
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => setMsg(null), 2200);
+  };
+  const node = msg ? <div className="toast" role="status">{msg}</div> : null;
+  return [node, show] as const;
+}

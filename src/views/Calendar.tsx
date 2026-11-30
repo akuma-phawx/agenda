@@ -1,0 +1,253 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { addDays, addMonths, dayNum, dow, fmtMonth, monthGrid, monthKey, today, weekRange, weekStart } from '../dates';
+import { getDay, hasMark, isDone, isFilled, mutate, nextStatus, STATUS, updateDay, useApp } from '../store';
+import type { Day, MarkKind, Slot, State } from '../types';
+import { DayEditor } from './DayEditor';
+
+const MARKS: { kind: MarkKind; label: string }[] = [
+  { kind: 'off', label: 'day off' },
+  { kind: 'oncall', label: 'on call' },
+  { kind: 'holiday', label: 'holiday' },
+];
+
+export function Calendar() {
+  const [mode, setMode] = useState<'week' | 'month'>(() => (localStorage.getItem('calMode') as 'week' | 'month') || 'week');
+  const [anchor, setAnchor] = useState(today());
+  const [editing, setEditing] = useState<string | null>(null);
+  const setM = (m: 'week' | 'month') => { setMode(m); localStorage.setItem('calMode', m); };
+
+  return (
+    <>
+      <header className="top">
+        <h1><span className="num">01</span>agenda</h1>
+        <div className="seg" role="group" aria-label="View">
+          <button className={mode === 'week' ? 'on' : ''} onClick={() => setM('week')}>week</button>
+          <button className={mode === 'month' ? 'on' : ''} onClick={() => setM('month')}>month</button>
+        </div>
+      </header>
+
+      {mode === 'week'
+        ? <Week start={weekStart(anchor)} setAnchor={setAnchor} onOpen={setEditing} />
+        : <Month mkey={monthKey(anchor)} setAnchor={setAnchor} onOpen={setEditing} onWeek={(d) => { setAnchor(d); setM('week'); }} />}
+
+      {editing && <DayEditor date={editing} onDate={setEditing} onClose={() => setEditing(null)} />}
+    </>
+  );
+}
+
+function Week({ start, setAnchor, onOpen }: { start: string; setAnchor: (d: string) => void; onOpen: (d: string) => void }) {
+  const s = useApp();
+  const t = today();
+  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  const todayRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    todayRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [start]);
+
+  return (
+    <>
+      <div className="cal-toolbar">
+        <span className="cal-range">{weekRange(start)}</span>
+        <div className="cal-nav">
+          <button className="btn" onClick={() => setAnchor(addDays(start, -7))}>← prev</button>
+          <button className="btn accent" onClick={() => setAnchor(t)}>this week</button>
+          <button className="btn" onClick={() => setAnchor(addDays(start, 7))}>next →</button>
+        </div>
+      </div>
+      <ol className="week">
+        {days.map((d) => (
+          <DayCard key={d} date={d} s={s} isToday={d === t} isPast={d < t} onOpen={onOpen} ref={d === t ? todayRef : undefined} />
+        ))}
+      </ol>
+      <WeekStats s={s} days={days} />
+    </>
+  );
+}
+
+function DayCard({ date, s, isToday, isPast, onOpen, ref }: {
+  date: string; s: State; isToday: boolean; isPast: boolean; onOpen: (d: string) => void; ref?: React.Ref<HTMLLIElement>;
+}) {
+  const day = getDay(s, date);
+  const marks = MARKS.filter((m) => hasMark(s, m.kind, date));
+  const rows: { key: string; cls: string; label: string; slot: Slot; set: (d: Day, v: Slot) => void }[] = [];
+  if (isFilled(day.goal)) rows.push({ key: 'g', cls: 'goal', label: 'goal', slot: day.goal, set: (d, v) => (d.goal = v) });
+  if (isFilled(day.workout)) rows.push({ key: 'w', cls: 'workout', label: 'workout', slot: day.workout, set: (d, v) => (d.workout = v) });
+  day.plans.forEach((p, i) => {
+    if (isFilled(p)) rows.push({ key: 'p' + i, cls: 'plan', label: 'plan ' + 'ABCD'[i], slot: p, set: (d, v) => (d.plans[i] = v) });
+  });
+  const total = rows.length;
+  const done = rows.filter((r) => isDone(r.slot)).length;
+
+  return (
+    <li ref={ref} className={`day${isToday ? ' today' : ''}${isPast && !isToday ? ' past' : ''}`}>
+      <button className="day-head" onClick={() => onOpen(date)} aria-label={`Edit ${date}`}>
+        <span className="dw">{isToday ? 'today' : dow(date)}</span>
+        <span className="n">{dayNum(date)}</span>
+        <span className="flag">{day.loc}</span>
+      </button>
+      <div style={{ minWidth: 0 }}>
+        <div className="day-meta">
+          {marks.map((m) => <span key={m.kind} className={`tag ${m.kind}`}>{m.label}</span>)}
+          {day.kg != null && <span className="kg">⚖ {day.kg.toFixed(2)} kg</span>}
+          {total > 0 && <span className="day-score">{done}/{total}</span>}
+        </div>
+        {total === 0 ? (
+          <button className="empty" style={{ border: 0, background: 'none', padding: 0 }} onClick={() => onOpen(date)}>free day · tap to plan</button>
+        ) : (
+          <ul className="items">
+            {rows.map((r) => (
+              <li key={r.key} className={`item ${r.cls}${isDone(r.slot) ? ' is-done' : ''}${r.slot.status === 'missed' ? ' is-missed' : ''}`}>
+                <button className="item-text" onClick={() => onOpen(date)}>
+                  <span className="k">{r.label}</span>
+                  <span className="t">{r.slot.text || STATUS[r.slot.status].label}</span>
+                </button>
+                <button
+                  className="st"
+                  aria-label={`Status: ${STATUS[r.slot.status].label}. Tap to change`}
+                  onClick={() => updateDay(date, (d) => r.set(d, { ...r.slot, status: nextStatus(r.slot.status) }))}
+                >
+                  {STATUS[r.slot.status].emoji}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function WeekStats({ s, days }: { s: State; days: string[] }) {
+  const ds = days.map((d) => getDay(s, d));
+  const workouts = ds.filter((d) => ['done', 'star', 'fire'].includes(d.workout.status)).length;
+  const goals = ds.filter((d) => isFilled(d.goal) && isDone(d.goal)).length;
+  const kgs = ds.map((d) => d.kg).filter((k): k is number => k != null);
+  const avg = kgs.length ? kgs.reduce((a, b) => a + b, 0) / kgs.length : null;
+  const oncall = days.filter((d) => hasMark(s, 'oncall', d)).length;
+  return (
+    <div className="stats">
+      <div className="stat"><div className="v">{goals}<span className="faint">/7</span></div><div className="k">goal tasks done</div></div>
+      <div className="stat"><div className="v">{workouts}<span className="faint">/7</span></div><div className="k">workouts done</div></div>
+      <div className="stat"><div className="v">{avg ? avg.toFixed(1) : '—'}</div><div className="k">avg kg</div></div>
+      <div className="stat"><div className="v">{oncall}</div><div className="k">on-call days</div></div>
+    </div>
+  );
+}
+
+function Month({ mkey, setAnchor, onOpen, onWeek }: {
+  mkey: string; setAnchor: (d: string) => void; onOpen: (d: string) => void; onWeek: (d: string) => void;
+}) {
+  const s = useApp();
+  const t = today();
+  const grid = monthGrid(mkey);
+  const inMonth = grid.filter((d) => d.startsWith(mkey));
+  const [tapMode, setTapMode] = useState<'open' | MarkKind>('open');
+
+  const stats = useMemo(() => {
+    const ds = inMonth.map((d) => getDay(s, d));
+    const count = (k: MarkKind) => inMonth.filter((d) => hasMark(s, k, d)).length;
+    return {
+      off: count('off'), oncall: count('oncall'), holiday: count('holiday'),
+      workouts: ds.filter((d) => ['done', 'star', 'fire'].includes(d.workout.status)).length,
+      goals: ds.filter((d) => isFilled(d.goal) && isDone(d.goal)).length,
+      kg: inMonth.map((d) => ({ d, kg: getDay(s, d).kg })).filter((x): x is { d: string; kg: number } => x.kg != null),
+      away: [...new Set(ds.map((d) => d.loc).filter(Boolean))],
+    };
+  }, [s, mkey]);
+
+  const onCell = (d: string) => {
+    if (tapMode === 'open') onOpen(d);
+    else mutate((st) => {
+      const list = st.marks[tapMode];
+      const i = list.indexOf(d);
+      if (i >= 0) list.splice(i, 1); else { list.push(d); list.sort(); }
+    });
+  };
+
+  return (
+    <>
+      <div className="cal-toolbar">
+        <span className="cal-range">{fmtMonth(mkey)}</span>
+        <div className="cal-nav">
+          <button className="btn" onClick={() => setAnchor(addMonths(mkey, -1) + '-01')}>← prev</button>
+          <button className="btn accent" onClick={() => setAnchor(t)}>this month</button>
+          <button className="btn" onClick={() => setAnchor(addMonths(mkey, 1) + '-01')}>next →</button>
+        </div>
+      </div>
+
+      <div className="row" style={{ marginBottom: 10 }}>
+        <span className="label">tap sets</span>
+        {(['open', 'off', 'oncall', 'holiday'] as const).map((m) => (
+          <button key={m} className={`chip${tapMode === m ? ' on' : ''}`} style={{ ['--c' as string]: m === 'open' ? 'var(--accent)' : `var(--${m})` }} onClick={() => setTapMode(m)}>
+            {m === 'open' ? 'open day' : m === 'off' ? 'day off' : m === 'oncall' ? 'on call' : 'holiday'}
+          </button>
+        ))}
+      </div>
+
+      <div className="month">
+        {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="dow">{d}</div>)}
+        {grid.map((d) => {
+          const day = getDay(s, d);
+          const slots = [day.goal, day.workout, ...day.plans].filter(isFilled);
+          return (
+            <button key={d} className={`mcell${d.startsWith(mkey) ? '' : ' out'}${d === t ? ' today' : ''}`} onClick={() => onCell(d)}>
+              <span className="marks">{(['off', 'oncall', 'holiday'] as MarkKind[]).filter((k) => hasMark(s, k, d)).map((k) => <i key={k} className={k} />)}</span>
+              <span className="n">{dayNum(d)}</span>
+              <span className="f">{day.loc}</span>
+              <span className="dots">
+                {slots.slice(0, 6).map((sl, i) => <i key={i} className={isDone(sl) ? (sl === day.workout ? 'w' : 'd') : ''} />)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="legend">
+        <span style={{ ['--c' as string]: 'var(--off)' }}><i />day off</span>
+        <span style={{ ['--c' as string]: 'var(--oncall)' }}><i />on call</span>
+        <span style={{ ['--c' as string]: 'var(--holiday)' }}><i />holiday</span>
+        <span className="faint">dots = items · lit = done</span>
+      </div>
+
+      <div className="stats">
+        <div className="stat"><div className="v">{stats.goals}</div><div className="k">goal tasks done</div></div>
+        <div className="stat"><div className="v">{stats.workouts}</div><div className="k">workouts done</div></div>
+        <div className="stat"><div className="v">{stats.off}<span className="faint"> / {stats.holiday}</span></div><div className="k">days off / holidays</div></div>
+        <div className="stat"><div className="v">{stats.oncall}</div><div className="k">on-call days</div></div>
+      </div>
+
+      <div className="section-title">kg · {fmtMonth(mkey)}</div>
+      <div className="card"><KgSpark points={stats.kg} /></div>
+
+      <div className="row" style={{ marginTop: 14 }}>
+        <button className="btn" onClick={() => onWeek(inMonth.includes(t) ? t : mkey + '-01')}>open as weeks →</button>
+        {stats.away.length > 0 && <span className="faint mono" style={{ fontSize: 12 }}>📍 {stats.away.join(' ')}</span>}
+      </div>
+    </>
+  );
+}
+
+export function KgSpark({ points }: { points: { d: string; kg: number }[] }) {
+  if (points.length < 2) return <div className="empty">{points.length ? `${points[0].kg} kg` : 'no weigh-ins this month'}</div>;
+  const W = 320, H = 80, P = 6;
+  const ks = points.map((p) => p.kg);
+  const min = Math.min(...ks), max = Math.max(...ks);
+  const span = max - min || 1;
+  const x = (i: number) => P + (i * (W - 2 * P)) / (points.length - 1);
+  const y = (k: number) => H - P - ((k - min) * (H - 2 * P)) / span;
+  const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.kg).toFixed(1)}`).join(' ');
+  const first = ks[0], last = ks[ks.length - 1];
+  return (
+    <>
+      <div className="spread" style={{ marginBottom: 6 }}>
+        <span className="mono" style={{ fontSize: 13 }}>{last.toFixed(2)} kg</span>
+        <span className="mono" style={{ fontSize: 12, color: last <= first ? 'var(--accent)' : 'var(--danger)' }}>
+          {last - first >= 0 ? '+' : ''}{(last - first).toFixed(2)} · min {min} · max {max}
+        </span>
+      </div>
+      <svg className="spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Weight trend">
+        <path d={path} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+        <circle cx={x(points.length - 1)} cy={y(last)} r="3" fill="var(--accent)" />
+      </svg>
+    </>
+  );
+}
