@@ -7,6 +7,16 @@ const base = process.env.BASE ?? '/agenda/';
 
 export default defineConfig({
   base,
+  build: {
+    // Flag SVGs (flag-icons) stay separate files instead of being inlined into the JS bundle.
+    assetsInlineLimit: (file: string) => (file.includes('flag-icons') ? false : undefined),
+    rollupOptions: {
+      output: {
+        assetFileNames: (info: { names?: string[]; originalFileNames?: string[] }) =>
+          (info.originalFileNames ?? []).some((f) => f.includes('flag-icons')) ? 'flags/[name]-[hash][extname]' : 'assets/[name]-[hash][extname]',
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({
@@ -28,7 +38,16 @@ export default defineConfig({
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'] },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // ~270 flags: don't download them all up front; cache each one the first time it's shown.
+        globIgnores: ['flags/**'],
+        runtimeCaching: [{
+          urlPattern: ({ url }) => url.pathname.includes('/flags/'),
+          handler: 'CacheFirst',
+          options: { cacheName: 'flags', expiration: { maxEntries: 300 } },
+        }],
+      },
     }),
   ],
 });

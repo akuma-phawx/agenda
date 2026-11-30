@@ -4,6 +4,7 @@ import { getDay, goalStreak, hasMark, isDone, isFilled, nextStatus, STATUS, togg
 import { useSwipe } from '../ui';
 import type { Day, MarkKind, Slot, State } from '../types';
 import { DayEditor } from './DayEditor';
+import { Flag } from '../flags';
 import { MonthReview } from './Review';
 import { Search } from './Search';
 
@@ -105,7 +106,7 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
       <button className="day-head" onClick={() => onOpen(date)} aria-label={`Edit ${date}`}>
         <span className="dw">{label ?? (isToday ? 'today' : dow(date))}</span>
         <span className="n">{dayNum(date)}</span>
-        <span className="flag">{day.loc}</span>
+        <span className="flag-slot"><Flag loc={day.loc} size="lg" /></span>
       </button>
       <div style={{ minWidth: 0 }}>
         <div className="day-meta">
@@ -236,7 +237,7 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
             <button key={d} className={`mcell${d.startsWith(mkey) ? '' : ' out'}${d === t ? ' today' : ''}${(['off', 'oncall', 'holiday'] as MarkKind[]).filter((k) => hasMark(s, k, d)).map((k) => ' m-' + k).join('')}`} onClick={() => onCell(d)}>
               <span className="marks">{(['off', 'oncall', 'holiday'] as MarkKind[]).filter((k) => hasMark(s, k, d)).map((k) => <i key={k} className={k} />)}</span>
               <span className="n">{dayNum(d)}</span>
-              <span className="f">{day.loc}</span>
+              <span className="f"><Flag loc={day.loc} size="sm" /></span>
               {hasMark(s, 'oncall', d) && <i className="ping corner" aria-label="on call" />}
               <span className="dots">
                 {slots.filter((sl) => sl.status !== 'free').slice(0, 6).map((sl, i) => <i key={i} className={`s-${sl.status}`} />)}
@@ -266,7 +267,7 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
       <div className="row" style={{ marginTop: 14 }}>
         <button className="btn primary" onClick={() => onReview(mkey)}>📊 month review</button>
         <button className="btn" onClick={() => onWeek(inMonth.includes(t) ? t : mkey + '-01')}>open as weeks →</button>
-        {stats.away.length > 0 && <span className="faint mono" style={{ fontSize: 12 }}>📍 {stats.away.join(' ')}</span>}
+        {stats.away.length > 0 && <span className="row faint mono" style={{ fontSize: 12, gap: 6 }}>📍 {stats.away.map((l) => <Flag key={l} loc={l} />)}</span>}
       </div>
     </>
   );

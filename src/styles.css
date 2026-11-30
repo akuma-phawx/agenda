@@ -343,3 +343,21 @@ button.line.search-hit:last-child { border-bottom: 0; }
 mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); border-radius: 3px; padding: 0 1px; }
 .review-card { display: flex; flex-direction: column; gap: 6px; width: 100%; text-align: left; margin-bottom: 14px; border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
 button.card { color: inherit; font: inherit; }
+
+/* flags (flag-icons SVGs) */
+.flag { display: inline-block; height: 1em; width: 1.333em; object-fit: cover; border-radius: 3px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1); vertical-align: -0.12em; background: var(--line); }
+.flag-sm { font-size: 11px; border-radius: 2px; }
+.flag-md { font-size: 16px; }
+.flag-lg { font-size: 20px; }
+.loc-text { font: 11px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.loc-lg { font-size: 11px; }
+.flag-slot { margin-top: 4px; display: block; max-width: 46px; }
+.mcell .f { display: grid; place-items: center; min-height: 16px; }
+.mcell .loc-sm { font-size: 8px; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.loc-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.loc-current { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; border: 1px solid var(--line-2); background: var(--surface-2); border-radius: 9px; padding: 7px 12px; min-height: 64px; justify-content: center; text-align: left; }
+.loc-name { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flag-chip { padding: 0 10px; }
+button.country { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; font-size: 15px; }
+button.country:last-child { border-bottom: 0; }
+button.country.on { color: var(--accent); }

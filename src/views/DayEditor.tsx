@@ -3,6 +3,7 @@ import { addDays, fmtLong, fmtShort } from '../dates';
 import { getDay, hasMark, isFilled, moveSlot, mutate, SLOT_STATUSES, slotName, STATUS, toggleMark, updateDay, useApp, WORKOUT_STATUSES, type SlotRef } from '../store';
 import type { Day, Slot, Status } from '../types';
 import { NumInput, Sheet, useToast } from '../ui';
+import { codeToEmoji, COUNTRIES, countryName, emojiToCode, Flag } from '../flags';
 
 const DEFAULT_FLAGS = ['🇳🇱', '🇬🇷', '🇧🇬', '🇦🇪', '🇮🇹', '🇩🇪', '🇧🇪'];
 
@@ -12,6 +13,7 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
   const set = (fn: (d: Day) => void, label?: string) => updateDay(date, fn, label);
   const [until, setUntil] = useState(addDays(date, 6));
   const [toast, show] = useToast();
+  const [picking, setPicking] = useState(false);
   const move = (ref: SlotRef, to: string) => {
     const err = moveSlot(date, ref, to, `${slotName(ref)} moved to ${to === addDays(date, 1) ? 'tomorrow' : fmtShort(to)}`);
     if (err) show(err);
@@ -33,7 +35,7 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
         cur.loc = day.loc;
         st.days[d] = cur;
       }
-    }, `${day.loc} set until ${fmtShort(until)}`);
+    }, `${countryName(day.loc)} set until ${fmtShort(until)}`);
   };
 
   return (
@@ -57,24 +59,27 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
           ))}
         </div>
 
-        <div className="grid2">
-          <label className="field">
+        <div className="loc-row">
+          <button className="loc-current" onClick={() => setPicking(true)} aria-label="Choose country">
             <span className="label">📍 location</span>
-            <input className="input" value={day.loc} placeholder="🇳🇱 or city" onChange={(e) => set((d) => (d.loc = e.target.value))} />
-          </label>
-          <label className="field">
+            <span className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+              {day.loc ? <><Flag loc={day.loc} size="lg" /><span className="loc-name">{countryName(day.loc)}</span></> : <span className="faint">none · tap to pick</span>}
+            </span>
+          </button>
+          <label className="field" style={{ width: 110 }}>
             <span className="label">⚖ kg</span>
             <NumInput value={day.kg} onChange={(n) => set((d) => (d.kg = n))} placeholder="—" />
           </label>
         </div>
         <div className="row">
           {flags.map((f) => (
-            <button key={f} className={`chip${day.loc === f ? ' on' : ''}`} style={{ fontSize: 16 }} onClick={() => set((d) => (d.loc = d.loc === f ? '' : f))}>{f}</button>
+            <button key={f} className={`chip flag-chip${day.loc === f ? ' on' : ''}`} onClick={() => set((d) => (d.loc = d.loc === f ? '' : f))} aria-label={countryName(f)}><Flag loc={f} /></button>
           ))}
+          <button className="chip" onClick={() => setPicking(true)}>🌍 all</button>
         </div>
         {day.loc && (
           <div className="field">
-            <span className="label">same {day.loc} until</span>
+            <span className="label row" style={{ gap: 6 }}>same <Flag loc={day.loc} size="sm" /> until</span>
             <div className="row" style={{ flexWrap: 'nowrap' }}>
               <input type="date" className="input" style={{ flex: 1 }} value={until} min={date} onChange={(e) => setUntil(e.target.value)} />
               <button className="btn" onClick={fillLocation}>apply</button>
@@ -120,6 +125,35 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
         <p className="faint mono" style={{ fontSize: 11, margin: 0 }}>max 4 things a day. changes save automatically.</p>
       </div>
       {toast}
+      {picking && <CountryPicker current={day.loc} onClose={() => setPicking(false)} onPick={(loc) => { set((d) => (d.loc = loc)); setPicking(false); }} />}
+    </Sheet>
+  );
+}
+
+function CountryPicker({ current, onPick, onClose }: { current: string; onPick: (loc: string) => void; onClose: () => void }) {
+  const [q, setQ] = useState('');
+  const nq = q.trim().toLowerCase();
+  const list = COUNTRIES.filter((c) => !nq || c.name.toLowerCase().includes(nq) || c.code === nq);
+  const cur = emojiToCode(current);
+  return (
+    <Sheet title="location" onClose={onClose}>
+      <div className="stack">
+        <input className="input" type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="search country…" autoCapitalize="off" autoCorrect="off" />
+        {q.trim() && !list.length && (
+          <button className="btn" onClick={() => onPick(q.trim())}>use “{q.trim()}” as a place name</button>
+        )}
+        <div className="card lines" style={{ padding: '0 14px' }}>
+          {current && <button className="country" onClick={() => onPick('')}><span className="faint">✕</span><span>no location</span></button>}
+          {list.map((c) => (
+            <button key={c.code} className={`country${cur === c.code ? ' on' : ''}`} onClick={() => onPick(codeToEmoji(c.code))}>
+              <Flag loc={codeToEmoji(c.code)} /><span>{c.name}</span>{cur === c.code && <span className="mono" style={{ marginLeft: 'auto', color: 'var(--accent)' }}>✓</span>}
+            </button>
+          ))}
+        </div>
+        {q.trim() && list.length > 0 && (
+          <button className="btn sm" onClick={() => onPick(q.trim())}>or use “{q.trim()}” as a place name</button>
+        )}
+      </div>
     </Sheet>
   );
 }

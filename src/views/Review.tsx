@@ -4,6 +4,7 @@ import { eur, getDay, hasMark, isDone, isFilled, useApp } from '../store';
 import type { Day, Slot, State, Status } from '../types';
 import { Sheet } from '../ui';
 import { KgSpark } from './Calendar';
+import { Flag } from '../flags';
 
 const GOOD: Status[] = ['done', 'star', 'fire'];
 const counted = (sl: Slot) => isFilled(sl) && sl.status !== 'free';
@@ -143,7 +144,7 @@ export function MonthReview({ mkey: initial, onClose, onOpenDay }: { mkey: strin
             <div className="line"><span className="nm">🏖 days off</span><span className="amt">{r.marks.off}</span></div>
             <div className="line"><span className="nm">🚨 on call</span><span className="amt">{r.marks.oncall}</span></div>
             <div className="line"><span className="nm">🎉 holidays</span><span className="amt">{r.marks.holiday}</span></div>
-            {r.places.length > 0 && <div className="line"><span className="nm">📍 where</span><span className="amt">{r.places.map(([p, n]) => `${p} ${n}`).join('  ')}</span></div>}
+            {r.places.length > 0 && <div className="line"><span className="nm">📍 where</span><span className="amt row" style={{ justifyContent: 'flex-end', gap: 10 }}>{r.places.map(([p, n]) => <span key={p} className="row" style={{ gap: 5 }}><Flag loc={p} /> {n}</span>)}</span></div>}
           </div>
 
           {r.goalWork.length > 0 && (

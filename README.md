@@ -52,7 +52,7 @@ It uses the same dark, techy look as my [portfolio](https://github.com/akuma-pha
 
 Each day has:
 
-- **📍 location**: a flag or free text. "Same until…" fills a whole trip at once.
+- **📍 location**: a country (pick from recent flags or **🌍 all**, searchable) or a free-text place. Flags are SVGs from [flag-icons](https://github.com/lipis/flag-icons), so they look the same on every device; each one downloads the first time it's shown and then works offline. "Same until…" fills a whole trip at once.
 - **⚖ kg**: optional weigh-in.
 - **🎯 1 goal task**, or free. It can **count toward a life goal**, which then shows the days you worked on it.
 - **💪 1 workout**, or a 🚶 active rest day / 🥔 potato rest day.
@@ -214,7 +214,7 @@ To try it with fake data:
 python3 scripts/demo_data.py demo-data.json   # then ⚙ → import file
 ```
 
-**Stack:** React + TypeScript + Vite, `vite-plugin-pwa` (offline service worker + manifest), `idb-keyval` (IndexedDB), self-hosted fonts. No UI framework and no backend.
+**Stack:** React + TypeScript + Vite, `vite-plugin-pwa` (offline service worker + manifest), `idb-keyval` (IndexedDB), `flag-icons` (SVG flags), self-hosted fonts. No UI framework and no backend.
 
 ```
 src/
@@ -225,7 +225,8 @@ src/
   dates.ts            local-date helpers (weeks start on Monday)
   backup.ts           file export / backup age
   drive.ts            Google Drive backup (OAuth redirect, upload, prune, restore)
-  ui.tsx              Sheet, NumInput, toast, swipe hook
+  ui.tsx              Sheet, NumInput, toast, undo bar, swipe hook
+  flags.tsx           flag-icons SVG flags, country list, emoji ↔ code
   styles.css          design tokens + all styles
   views/
     Today.tsx  Calendar.tsx (week, month, day card, kg chart)  DayEditor.tsx
