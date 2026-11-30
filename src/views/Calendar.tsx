@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, addMonths, dayNum, dow, fmtMonth, monthGrid, monthKey, today, weekRange, weekStart } from '../dates';
-import { getDay, goalStreak, hasMark, isDone, isFilled, nextStatus, STATUS, toggleMark, updateDay, useApp, workoutStreak } from '../store';
+import { getDay, goalStreak, hasMark, isDone, isFilled, nextStatus, nowMins, STATUS, timeOf, toggleMark, updateDay, useApp, workoutStreak } from '../store';
 import { useSwipe } from '../ui';
 import type { Day, MarkKind, Slot, State } from '../types';
 import { DayEditor } from './DayEditor';
@@ -91,10 +91,14 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
   rows.push({ key: 'g', cls: 'goal', label: linked ? `goal → ${linked.title}` : 'goal', slot: isFilled(day.goal) ? day.goal : null, set: (d, v) => (d.goal = v) });
   rows.push({ key: 'w', cls: 'workout', label: 'workout', slot: isFilled(day.workout) ? day.workout : null, set: (d, v) => (d.workout = v) });
   const freePlans: string[] = [];
+  const planRows: Row[] = [];
   day.plans.forEach((p, i) => {
-    if (isFilled(p)) rows.push({ key: 'p' + i, cls: 'plan', label: 'plan ' + 'ABCD'[i], slot: p, set: (d, v) => (d.plans[i] = v) });
+    if (isFilled(p)) planRows.push({ key: 'p' + i, cls: 'plan', label: 'plan ' + 'ABCD'[i], slot: p, set: (d, v) => (d.plans[i] = v) });
     else freePlans.push('ABCD'[i]);
   });
+  // All-day plans (wfh, office…) first, then timed ones in time order.
+  const tm = (r: Row) => (r.slot ? timeOf(r.slot.text)?.mins ?? -1 : -1);
+  rows.push(...planRows.sort((a, b) => tm(a) - tm(b)));
   if (freePlans.length) rows.push({ key: 'pf', cls: 'plan', label: freePlans.length === 1 ? `plan ${freePlans[0]}` : `plans ${freePlans.join(' ')}`, slot: null });
 
   const counted = rows.filter((r): r is Row & { slot: Slot } => !!r.slot && r.slot.status !== 'free');
@@ -126,7 +130,7 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
             <li key={r.key} className={`item ${r.cls} s-${r.slot.status}`}>
               <button className="item-text" onClick={() => onOpen(date)}>
                 <span className="k">{r.label}</span>
-                <span className="t">{r.slot.text || STATUS[r.slot.status].label}</span>
+                <ItemText slot={r.slot} late={isToday && r.slot.status === 'pending'} />
               </button>
               <button
                 className="st"
@@ -148,6 +152,17 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
         </ul>
       </div>
     </li>
+  );
+}
+
+/** Item text with its time pulled out into a small tag ("19:30"); amber if it's already past on today's card. */
+function ItemText({ slot, late }: { slot: Slot; late: boolean }) {
+  const t = timeOf(slot.text);
+  if (!t) return <span className="t">{slot.text || STATUS[slot.status].label}</span>;
+  return (
+    <span className="t">
+      <span className={`time${late && t.mins < nowMins() ? ' late' : ''}`}>{t.label}</span>{t.rest}
+    </span>
   );
 }
 

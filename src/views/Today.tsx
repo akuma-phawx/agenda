@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BACKUP_EVERY, backupAge, exportBackup } from '../backup';
 import { backupNow, clientId, connect, driveBackupDue, driveEnabled, lastDriveBackupDay, tokenValid, useDrive } from '../drive';
 import { addDays, addMonths, daysUntilMonthEnd, fmtLong, fmtMonthShort, fmtShort, monthKey, parse, today } from '../dates';
-import { getDay, kgSeries, mutate, updateDay, useApp } from '../store';
+import { getDay, kgSeries, markMissed, moveUnfinished, mutate, nowMins, slotName, timeOf, unfinished, updateDay, useApp, type SlotRef } from '../store';
 import type { MarkKind, State } from '../types';
 import { NumInput, useToast } from '../ui';
 import { DayCard, KgSpark, StatusLegend, StreakTiles } from './Calendar';
@@ -70,9 +70,20 @@ export function Today({ openData }: { openData: () => void }) {
         </button>
       )}
 
+      <NextUp s={s} onOpen={setEditing} />
+      <CarryOver s={s} />
+
       <ol className="week">
         <DayCard date={t} s={s} isToday isPast={false} onOpen={setEditing} />
       </ol>
+      {unfinished(s, t).length > 0 && (
+        <div className="carry-today">
+          <button
+            className={`btn sm${new Date().getHours() >= 18 ? ' accent' : ''}`}
+            onClick={() => { const r = moveUnfinished([t], tomorrow, (n) => `${n} unfinished moved to tomorrow`); if (!r.moved) show('Tomorrow is full · nothing moved'); }}
+          >⏳ move {unfinished(s, t).length} unfinished → tomorrow</button>
+        </div>
+      )}
 
       <div className="section-title">weigh-in</div>
       <div className="card stack">
@@ -179,6 +190,60 @@ function BackupBanner({ onSetup }: { onSetup: () => void }) {
       <div className="stack" style={{ gap: 6 }}>
         <button className="btn sm" onClick={async () => { if (await exportBackup()) show('backup saved ✓'); }}>export</button>
         <button className="btn sm" onClick={onSetup}>{clientId() ? 'use Drive' : 'set up Drive'}</button>
+      </div>
+      {toast}
+    </div>
+  );
+}
+
+const slotOf = (d: ReturnType<typeof getDay>, r: SlotRef) => (r === 'goal' ? d.goal : r === 'workout' ? d.workout : d.plans[r]);
+
+/** The next timed ⏳ item: later today, otherwise tomorrow's first one. Re-renders every 30 s. */
+function NextUp({ s, onOpen }: { s: State; onOpen: (d: string) => void }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const i = window.setInterval(() => tick((x) => x + 1), 30_000); return () => clearInterval(i); }, []);
+  const t = today();
+  const now = nowMins();
+  const timed = (date: string, from: number) =>
+    unfinished(s, date)
+      .map((r) => ({ r, tm: timeOf(slotOf(getDay(s, date), r).text) }))
+      .filter((x): x is { r: SlotRef; tm: NonNullable<ReturnType<typeof timeOf>> } => !!x.tm && x.tm.mins >= from)
+      .sort((a, b) => a.tm.mins - b.tm.mins)[0];
+  let date = t;
+  let next = timed(t, now);
+  if (!next) { date = addDays(t, 1); next = timed(date, 0); }
+  if (!next) return null;
+  const diff = date === t ? next.tm.mins - now : null;
+  const inTxt = diff == null ? 'tomorrow' : diff < 1 ? 'now' : diff < 60 ? `in ${diff}m` : `in ${Math.floor(diff / 60)}h${diff % 60 ? ` ${diff % 60}m` : ''}`;
+  return (
+    <button className="next-up" onClick={() => onOpen(date)}>
+      <span className="when">⏰ {next.tm.label}</span>
+      <span style={{ minWidth: 0 }}>
+        <span className="what" style={{ display: 'block' }}>{next.tm.rest}</span>
+        <span className="sub2">next up · {slotName(next.r)}{date !== t ? ' · tomorrow' : ''}</span>
+      </span>
+      <span className="in">{inTxt}</span>
+    </button>
+  );
+}
+
+/** ⏳ items left on the past 7 days: move them to today or mark them missed. */
+function CarryOver({ s }: { s: State }) {
+  const t = today();
+  const [toast, show] = useToast();
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(t, -7 + i)).filter((d) => unfinished(s, d).length > 0);
+  if (!dates.length) return null;
+  const items = dates.flatMap((d) => unfinished(s, d).map((r) => ({ d, r, text: slotOf(getDay(s, d), r).text })));
+  return (
+    <div className="carry">
+      <span className="label" style={{ color: 'var(--holiday)' }}>⏳ {items.length} left unmarked from the past week</span>
+      <ul>
+        {items.slice(0, 5).map((x, i) => <li key={i}><span className="d">{fmtShort(x.d)}</span>{x.text}</li>)}
+        {items.length > 5 && <li className="faint">+{items.length - 5} more</li>}
+      </ul>
+      <div className="row">
+        <button className="btn sm primary" onClick={() => { const r = moveUnfinished(dates, t, (n) => `${n} moved to today`); if (!r.moved) show('Today is full · nothing moved'); }}>→ move to today</button>
+        <button className="btn sm" onClick={() => markMissed(dates)}>❌ mark missed</button>
       </div>
       {toast}
     </div>

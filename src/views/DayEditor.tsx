@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { addDays, fmtLong, fmtShort } from '../dates';
-import { getDay, hasMark, isFilled, moveSlot, mutate, SLOT_STATUSES, slotName, STATUS, toggleMark, updateDay, useApp, WORKOUT_STATUSES, type SlotRef } from '../store';
+import { getDay, hasMark, isFilled, moveSlot, moveUnfinished, mutate, unfinished, SLOT_STATUSES, slotName, STATUS, toggleMark, updateDay, useApp, WORKOUT_STATUSES, type SlotRef } from '../store';
 import type { Day, Slot, Status } from '../types';
 import { NumInput, Sheet, useToast } from '../ui';
 import { codeToEmoji, COUNTRIES, countryName, emojiToCode, Flag } from '../flags';
@@ -58,6 +58,13 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
             </button>
           ))}
         </div>
+
+        {unfinished(s, date).length > 0 && (
+          <button className="btn sm" style={{ alignSelf: 'flex-start' }}
+            onClick={() => { const r = moveUnfinished([date], addDays(date, 1), (n) => `${n} unfinished moved to ${fmtShort(addDays(date, 1))}`); if (r.left && !r.moved) show('Next day is full.'); }}>
+            ⏳ move {unfinished(s, date).length} unfinished → next day
+          </button>
+        )}
 
         <div className="loc-row">
           <button className="loc-current" onClick={() => setPicking(true)} aria-label="Choose country">

@@ -75,6 +75,7 @@ export const undoLast = () => {
   scheduleSave();
 };
 export const dismissUndo = () => { undo = null; emitUndo(); };
+const undoSet = (label: string, prev: State) => { undo = { label, prev, at: Date.now() }; emitUndo(); };
 
 /**
  * Apply a change to a deep copy of the state, then persist.
@@ -245,3 +246,84 @@ export const kgSeries = (s: State, from: string, to: string) =>
     .filter(([d, v]) => d >= from && d <= to && v.kg != null)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([d, v]) => ({ d, kg: v.kg as number }));
+
+// ---- times inside item text ("19:30 haircut", "✈️ 10:35 amsterdam -> dubai") ----
+const TIME_RE = /(^|[^\d])([01]?\d|2[0-3]):([0-5]\d)(?!\d)/;
+export type Timed = { mins: number; label: string; rest: string };
+/** First hh:mm in the text, plus the text without it. */
+export const timeOf = (text: string): Timed | null => {
+  const m = TIME_RE.exec(text);
+  if (!m) return null;
+  const h = Number(m[2]), mi = Number(m[3]);
+  const start = m.index + m[1].length;
+  const rest = (text.slice(0, start) + text.slice(start + m[2].length + 3)).replace(/\s{2,}/g, ' ').trim();
+  return { mins: h * 60 + mi, label: `${String(h).padStart(2, '0')}:${m[3]}`, rest };
+};
+export const nowMins = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+
+// ---- bulk: unfinished items ----
+/** Slots on a day that are planned but still ⏳. */
+export const unfinished = (s: State, date: string): SlotRef[] => {
+  const d = getDay(s, date);
+  const refs: SlotRef[] = [];
+  if (isFilled(d.goal) && d.goal.status === 'pending') refs.push('goal');
+  if (isFilled(d.workout) && d.workout.status === 'pending') refs.push('workout');
+  d.plans.forEach((p, i) => isFilled(p) && p.status === 'pending' && refs.push(i));
+  return refs;
+};
+
+/**
+ * Move every ⏳ item from the given days to `to` (goal/workout into empty slots, plans into free plan slots).
+ * Items that don't fit stay where they are. One undo step.
+ */
+export const moveUnfinished = (from: string[], to: string, label: (moved: number) => string) => {
+  let moved = 0, left = 0;
+  const prevState = state;
+  mutate((s) => {
+    const dst = s.days[to] ?? emptyDay();
+    for (const date of from) {
+      if (date === to) continue;
+      const src = s.days[date];
+      if (!src) continue;
+      for (const ref of unfinished(s, date)) {
+        const slot = ref === 'goal' ? src.goal : ref === 'workout' ? src.workout : src.plans[ref];
+        if (ref === 'goal' || ref === 'workout') {
+          if (isFilled(dst[ref]) && dst[ref].status !== 'free') { left++; continue; }
+          dst[ref] = { ...slot };
+          src[ref] = emptySlot();
+        } else {
+          const i = dst.plans.findIndex((p) => !isFilled(p));
+          if (i < 0) { left++; continue; }
+          dst.plans[i] = { ...slot };
+          src.plans[ref] = emptySlot();
+        }
+        moved++;
+      }
+    }
+    s.days[to] = dst;
+  });
+  // Register undo with the final count in the label.
+  if (moved) { undoSet(label(moved) + (left ? ` · ${left} didn't fit` : ''), prevState); }
+  else state = prevState, emit();
+  return { moved, left };
+};
+
+/** Mark every ⏳ item on the given days as ❌ missed. One undo step. */
+export const markMissed = (dates: string[]) => {
+  let n = 0;
+  const prevState = state;
+  mutate((s) => {
+    for (const date of dates) {
+      const d = s.days[date];
+      if (!d) continue;
+      for (const ref of unfinished(s, date)) {
+        if (ref === 'goal') d.goal.status = 'missed';
+        else if (ref === 'workout') d.workout.status = 'missed';
+        else d.plans[ref].status = 'missed';
+        n++;
+      }
+    }
+  });
+  if (n) undoSet(`${n} item${n === 1 ? '' : 's'} marked missed`, prevState);
+  return n;
+};

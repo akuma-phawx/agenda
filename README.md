@@ -67,6 +67,15 @@ In the day editor:
 - **move** sends an item to **tomorrow** or any date you pick. A plan goes into the first free plan slot there; if the day already has 4 plans (or a goal task / workout), it says so and nothing moves.
 - **clear** empties the slot.
 
+### Times, next up and unfinished items
+
+- **Times:** write a time anywhere in an item (`19:30 manos haircut`, `✈️ 10:35 amsterdam -> dubai`) and it shows as a small time tag. Timed plans sort by time after all-day ones (wfh, office…). On today's card, a time that has passed while the item is still ⏳ turns amber.
+- **⏰ Next up** on Today shows the next timed ⏳ item with a countdown ("in 2h 25m"). After the last one today, it shows tomorrow's first. Tap it to open the day.
+- **⏳ Move N unfinished → tomorrow** under today's card (highlighted after 18:00), and **→ next day** in the day editor, move every ⏳ item in one go. Plans go into free plan slots; anything that doesn't fit stays put and the app tells you.
+- **Left over from the past week:** if any of the last 7 days still has ⏳ items, Today lists them with **→ move to today** or **❌ mark missed**.
+
+All of these can be undone.
+
 ### Undo
 
 Status taps, clear, move, deletes (goals, money entries, budget and house items), day-type marks and "log salary + fixed" all show an **undo** bar for 5 seconds. Typing doesn't, because you can just edit it back.
