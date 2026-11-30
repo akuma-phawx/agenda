@@ -5,19 +5,20 @@ import { Goals } from './views/Goals';
 import { Money } from './views/Money';
 import { HouseView } from './views/House';
 import { Data } from './views/Data';
+import { Today } from './views/Today';
 
-type Tab = 'cal' | 'goals' | 'money' | 'house' | 'data';
+type Tab = 'today' | 'cal' | 'goals' | 'money' | 'house' | 'data';
 const TABS: { id: Tab; ico: string; label: string }[] = [
+  { id: 'today', ico: '◉', label: 'today' },
   { id: 'cal', ico: '▦', label: 'agenda' },
   { id: 'goals', ico: '◎', label: 'goals' },
   { id: 'money', ico: '€', label: 'money' },
   { id: 'house', ico: '⌂', label: 'house' },
-  { id: 'data', ico: '⚙', label: 'data' },
 ];
 
 export function App() {
   const ready = useReady();
-  const [tab, setTab] = useState<Tab>(() => (sessionStorage.getItem('tab') as Tab) || 'cal');
+  const [tab, setTab] = useState<Tab>(() => (sessionStorage.getItem('tab') as Tab) || 'today');
   const go = (t: Tab) => { setTab(t); sessionStorage.setItem('tab', t); window.scrollTo(0, 0); };
 
   return (
@@ -25,11 +26,12 @@ export function App() {
       <main className="app">
         {!ready ? <div className="splash">loading…</div> : (
           <>
+            {tab === 'today' && <Today openData={() => go('data')} />}
             {tab === 'cal' && <Calendar />}
             {tab === 'goals' && <Goals />}
             {tab === 'money' && <Money />}
             {tab === 'house' && <HouseView />}
-            {tab === 'data' && <Data />}
+            {tab === 'data' && <Data onBack={() => go('today')} />}
           </>
         )}
       </main>

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { today } from '../dates';
+import { exportBackup, lastBackup } from '../backup';
 import { exportState, importState, useApp } from '../store';
 import { useToast } from '../ui';
 
-export function Data() {
+export function Data({ onBack }: { onBack: () => void }) {
   const s = useApp();
   const file = useRef<HTMLInputElement>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
@@ -16,22 +16,7 @@ export function Data() {
     navigator.storage?.estimate?.().then((e) => e.usage != null && setUsage(`${(e.usage / 1024).toFixed(0)} KB used`)).catch(() => {});
   }, []);
 
-  const doExport = async () => {
-    const blob = new Blob([JSON.stringify(exportState(), null, 1)], { type: 'application/json' });
-    const name = `agenda-backup-${today()}.json`;
-    const f = new File([blob], name, { type: 'application/json' });
-    // iOS: the share sheet lets you "Save to Files" or AirDrop it.
-    if (navigator.canShare?.({ files: [f] })) {
-      try { await navigator.share({ files: [f], title: name }); localStorage.setItem('lastBackup', today()); return; }
-      catch (e) { if ((e as Error).name === 'AbortError') return; }
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    a.click();
-    URL.revokeObjectURL(a.href);
-    localStorage.setItem('lastBackup', today());
-  };
+  const doExport = async () => { if (await exportBackup()) show('backup saved ✓'); };
 
   const doImport = async (f: File) => {
     try {
@@ -46,11 +31,11 @@ export function Data() {
   };
 
   const days = Object.keys(s.days).sort();
-  const last = localStorage.getItem('lastBackup');
+  const last = lastBackup();
 
   return (
     <>
-      <header className="top"><h1><span className="num">05</span>data</h1></header>
+      <header className="top"><h1><span className="num">05</span>data</h1><button className="btn" onClick={onBack}>← today</button></header>
 
       <div className="card stack">
         <span className="label">stored only on this device</span>

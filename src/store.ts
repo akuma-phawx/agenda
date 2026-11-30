@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { get, set } from 'idb-keyval';
+import { addDays, today } from './dates';
 import type { Day, MarkKind, Slot, State, Status } from './types';
 
 const KEY = 'agenda-state-v1';
@@ -23,6 +24,7 @@ export const emptyState = (): State => ({
   budget: { salary: 0, payday: 25, groups: [] },
   transactions: [],
   house: { price: 0, mortgage: 0, deedYear: new Date().getFullYear(), starter: false, ownerOccupied: true, myMoney: 0, items: [] },
+  settings: { kgGoal: null },
 });
 
 let state: State = emptyState();
@@ -80,6 +82,7 @@ const normalize = (raw: Partial<State>): State => {
     marks: { ...base.marks, ...(raw.marks ?? {}) },
     budget: { ...base.budget, ...(raw.budget ?? {}) },
     house: { ...base.house, ...(raw.house ?? {}) },
+    settings: { ...base.settings, ...(raw.settings ?? {}) },
     version: 1,
   };
   for (const k of Object.keys(s.days)) {
@@ -144,3 +147,35 @@ export const isDone = (slot: Slot) => ['done', 'star', 'fire', 'active', 'potato
 
 export const eur = (n: number, digits = 2) =>
   new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n || 0);
+
+const GOOD = new Set<Status>(['done', 'star', 'fire']);
+
+/**
+ * Consecutive days (back from today) where the slot was done.
+ * Today still open doesn't break it; days in `skip` (or empty) are passed over; missed / undone past days end it.
+ */
+export const streak = (s: State, pick: (d: Day) => Slot, skip: Status[]) => {
+  const first = Object.keys(s.days).sort()[0];
+  if (!first) return 0;
+  let d = today();
+  const t = pick(getDay(s, d));
+  if (!GOOD.has(t.status) && t.status !== 'missed') d = addDays(d, -1);
+  let n = 0;
+  for (; d >= first; d = addDays(d, -1)) {
+    const sl = pick(getDay(s, d));
+    if (GOOD.has(sl.status)) n++;
+    else if (!isFilled(sl) || skip.includes(sl.status)) continue;
+    else break;
+  }
+  return n;
+};
+
+export const goalStreak = (s: State) => streak(s, (d) => d.goal, ['free']);
+export const workoutStreak = (s: State) => streak(s, (d) => d.workout, ['free', 'active', 'potato']);
+
+/** Weigh-ins in [from, to], oldest first. */
+export const kgSeries = (s: State, from: string, to: string) =>
+  Object.entries(s.days)
+    .filter(([d, v]) => d >= from && d <= to && v.kg != null)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([d, v]) => ({ d, kg: v.kg as number }));

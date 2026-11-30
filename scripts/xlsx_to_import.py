@@ -108,7 +108,7 @@ def main(src, dst):
     out = {'app': 'agenda', 'version': 1, 'exportedAt': datetime.datetime.now().isoformat(timespec='seconds'),
            'days': days, 'marks': marks, 'goals': goals,
            'budget': {'salary': salary, 'payday': 25, 'groups': groups},
-           'transactions': [], 'house': house}
+           'transactions': [], 'house': house, 'settings': {'kgGoal': None}}
     with open(dst, 'w', encoding='utf-8') as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
     print(f'{len(days)} days, {sum(map(len, marks.values()))} marks, {len(goals)} goals, '

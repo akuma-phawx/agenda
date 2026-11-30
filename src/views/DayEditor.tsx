@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { addDays, fmtLong } from '../dates';
 import { getDay, hasMark, mutate, SLOT_STATUSES, STATUS, toggleMark, updateDay, useApp, WORKOUT_STATUSES } from '../store';
 import type { Day, Slot, Status } from '../types';
@@ -78,7 +78,19 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
         )}
 
         <SlotEditor cls="goal" label="🎯 goal task (1)" slot={day.goal} statuses={SLOT_STATUSES} placeholder="e.g. 💻 pia vibe coding"
-          onChange={(v) => set((d) => (d.goal = v))} />
+          onChange={(v) => set((d) => (d.goal = v))}>
+          {s.goals.length > 0 && (
+            <label className="field">
+              <span className="label">counts toward</span>
+              <select className="select" value={day.goal.goalId ?? ''} onChange={(e) => set((d) => { d.goal.goalId = e.target.value || undefined; })}>
+                <option value="">— no life goal —</option>
+                {s.goals.filter((g) => g.status !== 'done' || g.id === day.goal.goalId).map((g) => (
+                  <option key={g.id} value={g.id}>{g.title}</option>
+                ))}
+              </select>
+            </label>
+          )}
+        </SlotEditor>
 
         <SlotEditor cls="workout" label="💪 workout (1)" slot={day.workout} statuses={WORKOUT_STATUSES} placeholder="e.g. 💪 workout (planche)"
           onChange={(v) => set((d) => (d.workout = v))}
@@ -98,9 +110,9 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
   );
 }
 
-function SlotEditor({ cls, label, slot, statuses, placeholder, onChange, presets }: {
+function SlotEditor({ cls, label, slot, statuses, placeholder, onChange, presets, children }: {
   cls: string; label: string; slot: Slot; statuses: Status[]; placeholder: string; onChange: (s: Slot) => void;
-  presets?: { label: string; slot: Slot }[];
+  presets?: { label: string; slot: Slot }[]; children?: ReactNode;
 }) {
   return (
     <div className={`slot-ed ${cls}`}>
@@ -116,7 +128,7 @@ function SlotEditor({ cls, label, slot, statuses, placeholder, onChange, presets
         placeholder={placeholder}
         onChange={(e) => {
           const text = e.target.value;
-          onChange({ text, status: slot.status === 'free' && text ? 'pending' : !text && slot.status === 'pending' ? 'free' : slot.status });
+          onChange({ ...slot, text, status: slot.status === 'free' && text ? 'pending' : !text && slot.status === 'pending' ? 'free' : slot.status });
         }}
       />
       {presets && (
@@ -133,6 +145,7 @@ function SlotEditor({ cls, label, slot, statuses, placeholder, onChange, presets
           </button>
         ))}
       </div>
+      {children}
     </div>
   );
 }

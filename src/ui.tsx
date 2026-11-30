@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 export function Sheet({ title, onClose, children, left, right }: {
   title: ReactNode; onClose: () => void; children: ReactNode; left?: ReactNode; right?: ReactNode;
@@ -63,4 +63,23 @@ export function useToast() {
   };
   const node = msg ? <div className="toast" role="status">{msg}</div> : null;
   return [node, show] as const;
+}
+
+/** Horizontal swipe on a container: left = next, right = previous. Ignores mostly-vertical scrolls. */
+export function useSwipe(onNext: () => void, onPrev: () => void) {
+  const start = useRef<{ x: number; y: number } | null>(null);
+  return {
+    onTouchStart: (e: React.TouchEvent) => {
+      const t = e.touches[0];
+      start.current = { x: t.clientX, y: t.clientY };
+    },
+    onTouchEnd: (e: React.TouchEvent) => {
+      if (!start.current) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - start.current.x;
+      const dy = t.clientY - start.current.y;
+      start.current = null;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) (dx < 0 ? onNext : onPrev)();
+    },
+  };
 }

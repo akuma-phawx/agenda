@@ -3,6 +3,8 @@ export type Status = 'free' | 'pending' | 'done' | 'star' | 'fire' | 'active' | 
 export interface Slot {
   text: string;
   status: Status;
+  /** Daily goal task can count toward a life goal. */
+  goalId?: string;
 }
 
 export interface Day {
@@ -88,4 +90,9 @@ export interface State {
   budget: Budget;
   transactions: Tx[];
   house: House;
+  settings: Settings;
+}
+
+export interface Settings {
+  kgGoal: number | null;
 }

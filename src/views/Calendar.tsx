@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, addMonths, dayNum, dow, fmtMonth, monthGrid, monthKey, today, weekRange, weekStart } from '../dates';
-import { getDay, hasMark, isDone, isFilled, mutate, nextStatus, STATUS, updateDay, useApp } from '../store';
+import { getDay, goalStreak, hasMark, isDone, isFilled, mutate, nextStatus, STATUS, updateDay, useApp, workoutStreak } from '../store';
+import { useSwipe } from '../ui';
 import type { Day, MarkKind, Slot, State } from '../types';
 import { DayEditor } from './DayEditor';
 
-const MARKS: { kind: MarkKind; label: string }[] = [
+export const MARKS: { kind: MarkKind; label: string }[] = [
   { kind: 'off', label: 'day off' },
   { kind: 'oncall', label: 'on call' },
   { kind: 'holiday', label: 'holiday' },
@@ -40,8 +41,12 @@ function Week({ start, setAnchor, onOpen }: { start: string; setAnchor: (d: stri
   const t = today();
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const todayRef = useRef<HTMLLIElement>(null);
+  const [dir, setDir] = useState<'next' | 'prev' | ''>('');
+  const go = (n: number) => { setDir(n > 0 ? 'next' : 'prev'); setAnchor(addDays(start, n)); };
+  const swipe = useSwipe(() => go(7), () => go(-7));
   useEffect(() => {
-    todayRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (todayRef.current) todayRef.current.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    else window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [start]);
 
   return (
@@ -49,12 +54,12 @@ function Week({ start, setAnchor, onOpen }: { start: string; setAnchor: (d: stri
       <div className="cal-toolbar">
         <span className="cal-range">{weekRange(start)}</span>
         <div className="cal-nav">
-          <button className="btn" onClick={() => setAnchor(addDays(start, -7))}>← prev</button>
-          <button className="btn accent" onClick={() => setAnchor(t)}>this week</button>
-          <button className="btn" onClick={() => setAnchor(addDays(start, 7))}>next →</button>
+          <button className="btn" onClick={() => go(-7)}>← prev</button>
+          <button className="btn accent" onClick={() => { setDir(''); setAnchor(t); }}>this week</button>
+          <button className="btn" onClick={() => go(7)}>next →</button>
         </div>
       </div>
-      <ol className="week">
+      <ol className={`week slide-${dir || 'none'}`} key={start} {...swipe}>
         {days.map((d) => (
           <DayCard key={d} date={d} s={s} isToday={d === t} isPast={d < t} onOpen={onOpen} ref={d === t ? todayRef : undefined} />
         ))}
@@ -65,14 +70,15 @@ function Week({ start, setAnchor, onOpen }: { start: string; setAnchor: (d: stri
   );
 }
 
-function DayCard({ date, s, isToday, isPast, onOpen, ref }: {
-  date: string; s: State; isToday: boolean; isPast: boolean; onOpen: (d: string) => void; ref?: React.Ref<HTMLLIElement>;
+export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
+  date: string; s: State; isToday: boolean; isPast: boolean; onOpen: (d: string) => void; ref?: React.Ref<HTMLLIElement>; label?: string;
 }) {
   const day = getDay(s, date);
+  const linked = day.goal.goalId ? s.goals.find((g) => g.id === day.goal.goalId) : undefined;
   const marks = MARKS.filter((m) => hasMark(s, m.kind, date));
   type Row = { key: string; cls: string; label: string; slot: Slot | null; set?: (d: Day, v: Slot) => void };
   const rows: Row[] = [];
-  rows.push({ key: 'g', cls: 'goal', label: 'goal', slot: isFilled(day.goal) ? day.goal : null, set: (d, v) => (d.goal = v) });
+  rows.push({ key: 'g', cls: 'goal', label: linked ? `goal → ${linked.title}` : 'goal', slot: isFilled(day.goal) ? day.goal : null, set: (d, v) => (d.goal = v) });
   rows.push({ key: 'w', cls: 'workout', label: 'workout', slot: isFilled(day.workout) ? day.workout : null, set: (d, v) => (d.workout = v) });
   const freePlans: string[] = [];
   day.plans.forEach((p, i) => {
@@ -88,7 +94,7 @@ function DayCard({ date, s, isToday, isPast, onOpen, ref }: {
   return (
     <li ref={ref} className={`day${isToday ? ' today' : ''}${isPast && !isToday ? ' past' : ''}${marks.map((m) => ' m-' + m.kind).join('')}`}>
       <button className="day-head" onClick={() => onOpen(date)} aria-label={`Edit ${date}`}>
-        <span className="dw">{isToday ? 'today' : dow(date)}</span>
+        <span className="dw">{label ?? (isToday ? 'today' : dow(date))}</span>
         <span className="n">{dayNum(date)}</span>
         <span className="flag">{day.loc}</span>
       </button>
@@ -139,7 +145,7 @@ const LEGEND: [string, string][] = [
   ['pending', 'to do'], ['done', 'done'], ['star', 'above & beyond'], ['fire', 'ahead'],
   ['active', 'active rest'], ['potato', 'potato'], ['missed', 'missed'],
 ];
-function StatusLegend() {
+export function StatusLegend() {
   return (
     <div className="status-legend">
       {LEGEND.map(([k, l]) => <span key={k} style={{ ['--c' as string]: `var(--s-${k})` }}><i />{l}</span>)}
@@ -156,6 +162,7 @@ function WeekStats({ s, days }: { s: State; days: string[] }) {
   const oncall = days.filter((d) => hasMark(s, 'oncall', d)).length;
   return (
     <div className="stats">
+      <StreakTiles s={s} />
       <div className="stat"><div className="v">{goals}<span className="faint">/7</span></div><div className="k">goal tasks done</div></div>
       <div className="stat"><div className="v">{workouts}<span className="faint">/7</span></div><div className="k">workouts done</div></div>
       <div className="stat"><div className="v">{avg ? avg.toFixed(1) : '—'}</div><div className="k">avg kg</div></div>
@@ -172,6 +179,7 @@ function Month({ mkey, setAnchor, onOpen, onWeek }: {
   const grid = monthGrid(mkey);
   const inMonth = grid.filter((d) => d.startsWith(mkey));
   const [tapMode, setTapMode] = useState<'open' | MarkKind>('open');
+  const swipe = useSwipe(() => setAnchor(addMonths(mkey, 1) + '-01'), () => setAnchor(addMonths(mkey, -1) + '-01'));
 
   const stats = useMemo(() => {
     const ds = inMonth.map((d) => getDay(s, d));
@@ -214,7 +222,7 @@ function Month({ mkey, setAnchor, onOpen, onWeek }: {
         ))}
       </div>
 
-      <div className="month">
+      <div className="month" key={mkey} {...swipe}>
         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="dow">{d}</div>)}
         {grid.map((d) => {
           const day = getDay(s, d);
@@ -248,7 +256,7 @@ function Month({ mkey, setAnchor, onOpen, onWeek }: {
       </div>
 
       <div className="section-title">kg · {fmtMonth(mkey)}</div>
-      <div className="card"><KgSpark points={stats.kg} /></div>
+      <div className="card"><KgSpark points={stats.kg} goal={s.settings.kgGoal} /></div>
 
       <div className="row" style={{ marginTop: 14 }}>
         <button className="btn" onClick={() => onWeek(inMonth.includes(t) ? t : mkey + '-01')}>open as weeks →</button>
@@ -258,28 +266,47 @@ function Month({ mkey, setAnchor, onOpen, onWeek }: {
   );
 }
 
-export function KgSpark({ points }: { points: { d: string; kg: number }[] }) {
-  if (points.length < 2) return <div className="empty">{points.length ? `${points[0].kg} kg` : 'no weigh-ins this month'}</div>;
-  const W = 320, H = 80, P = 6;
+export function StreakTiles({ s }: { s: State }) {
+  const g = goalStreak(s), w = workoutStreak(s);
+  return (
+    <>
+      <div className="stat streak"><div className="v">{g > 0 ? '🔥 ' : ''}{g}</div><div className="k">goal tasks in a row</div></div>
+      <div className="stat streak"><div className="v">{w > 0 ? '💪 ' : ''}{w}</div><div className="k">workouts in a row · rest days don't break it</div></div>
+    </>
+  );
+}
+
+export function KgSpark({ points, goal }: { points: { d: string; kg: number }[]; goal?: number | null }) {
+  if (points.length < 2) return <div className="empty">{points.length ? `${points[0].kg} kg` : 'no weigh-ins in this period'}</div>;
+  const W = 320, H = 90, P = 8;
   const ks = points.map((p) => p.kg);
-  const min = Math.min(...ks), max = Math.max(...ks);
-  const span = max - min || 1;
+  const lo = Math.min(...ks, goal ?? Infinity), hi = Math.max(...ks, goal ?? -Infinity);
+  const span = hi - lo || 1;
   const x = (i: number) => P + (i * (W - 2 * P)) / (points.length - 1);
-  const y = (k: number) => H - P - ((k - min) * (H - 2 * P)) / span;
+  const y = (k: number) => H - P - ((k - lo) * (H - 2 * P)) / span;
   const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.kg).toFixed(1)}`).join(' ');
   const first = ks[0], last = ks[ks.length - 1];
+  const toGo = goal != null ? last - goal : null;
   return (
     <>
       <div className="spread" style={{ marginBottom: 6 }}>
         <span className="mono" style={{ fontSize: 13 }}>{last.toFixed(2)} kg</span>
         <span className="mono" style={{ fontSize: 12, color: last <= first ? 'var(--accent)' : 'var(--danger)' }}>
-          {last - first >= 0 ? '+' : ''}{(last - first).toFixed(2)} · min {min} · max {max}
+          {last - first >= 0 ? '+' : ''}{(last - first).toFixed(2)} · min {Math.min(...ks)} · max {Math.max(...ks)}
         </span>
       </div>
       <svg className="spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Weight trend">
+        {goal != null && (
+          <line x1={0} x2={W} y1={y(goal)} y2={y(goal)} stroke="var(--holiday)" strokeWidth="1.5" strokeDasharray="5 5" vectorEffect="non-scaling-stroke" />
+        )}
         <path d={path} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
         <circle cx={x(points.length - 1)} cy={y(last)} r="3" fill="var(--accent)" />
       </svg>
+      {goal != null && toGo != null && (
+        <div className="mono" style={{ fontSize: 12, marginTop: 6, color: toGo <= 0 ? 'var(--accent)' : 'var(--holiday)' }}>
+          - - goal {goal} kg · {toGo <= 0 ? `reached ✓ (${Math.abs(toGo).toFixed(2)} under)` : `${toGo.toFixed(2)} kg to go`}
+        </div>
+      )}
     </>
   );
 }

@@ -2,11 +2,12 @@
 
 My Life Plan sheet, rebuilt as an offline PWA for my phone. Same dark style as the portfolio.
 
-- **agenda**: week and month views. Each day has 📍 location, ⚖ kg, 1 goal task, 1 workout (or 🚶 active / 🥔 potato rest) and up to 4 plans, each with a status: ⏳ to do, ✅ done, ⭐ above & beyond, 🔥 one step ahead, ❌ missed, 🆓 free. Days off, on-call days and holidays are tags on the calendar. In month view, "tap sets" marks them quickly.
-- **goals**: life goals by area or by date, with priority, status and time left.
+- **today**: today's and tomorrow's day cards, quick weigh-in with a kg goal line, goal-task and workout streaks, what's coming up (on call, day off, holiday, payday) and the next goals due. A reminder appears when no backup has been made in 14 days. ⚙ opens data/backup.
+- **agenda**: week and month views. Each day has 📍 location, ⚖ kg, 1 goal task, 1 workout (or 🚶 active / 🥔 potato rest) and up to 4 plans, each with a status: ⏳ to do, ✅ done, ⭐ above & beyond, 🔥 one step ahead, ❌ missed, 🆓 free. Days off, on-call days and holidays are tags on the calendar. In month view, "tap sets" marks them quickly. Swipe left/right to change week or month. A day's goal task can count toward a life goal.
+- **goals**: life goals by area or by date, with priority, status, time left and how many days you worked on each.
 - **money**: *flow* is the monthly salary split (Wallet → Revolut / Savings / Payments). *log* is real income and outcome per month, compared with the plan.
 - **house**: Amsterdam purchase calculator (transfer tax, starter exemption, running total).
-- **data**: export/import a JSON backup.
+- **data** (⚙ on today): export/import a JSON backup.
 
 ## Privacy
 
