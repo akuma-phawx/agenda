@@ -2,7 +2,7 @@
 
 My Life Plan sheet, rebuilt as an offline PWA for my phone. Same dark style as the portfolio.
 
-- **agenda**: week and month views. Each day has 📍 location, ⚖ kg, 1 goal task, 1 workout (or 🚶 active / 🥔 potato rest) and up to 4 plans, each with a status (⏳ ✅ ⭐ 🔥 ❌ 🆓). Days off, on-call days and holidays are tags on the calendar. In month view, "tap sets" marks them quickly.
+- **agenda**: week and month views. Each day has 📍 location, ⚖ kg, 1 goal task, 1 workout (or 🚶 active / 🥔 potato rest) and up to 4 plans, each with a status: ⏳ to do, ✅ done, ⭐ above & beyond, 🔥 one step ahead, ❌ missed, 🆓 free. Days off, on-call days and holidays are tags on the calendar. In month view, "tap sets" marks them quickly.
 - **goals**: life goals by area or by date, with priority, status and time left.
 - **money**: *flow* is the monthly salary split (Wallet → Revolut / Savings / Payments). *log* is real income and outcome per month, compared with the plan.
 - **house**: Amsterdam purchase calculator (transfer tax, starter exemption, running total).

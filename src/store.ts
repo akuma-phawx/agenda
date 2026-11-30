@@ -124,8 +124,8 @@ export const toggleMark = (kind: MarkKind, date: string) =>
 export const STATUS: Record<Status, { emoji: string; label: string }> = {
   pending: { emoji: '⏳', label: 'to do' },
   done: { emoji: '✅', label: 'done' },
-  star: { emoji: '⭐', label: 'star' },
-  fire: { emoji: '🔥', label: 'fire' },
+  star: { emoji: '⭐', label: 'above & beyond' },
+  fire: { emoji: '🔥', label: 'ahead' },
   active: { emoji: '🚶', label: 'active rest' },
   potato: { emoji: '🥔', label: 'potato' },
   missed: { emoji: '❌', label: 'missed' },
