@@ -73,14 +73,27 @@ export function HouseView() {
       </div>
 
       <div className="section-title">costs · running total</div>
+      <p className="mono faint" style={{ fontSize: 11, margin: '-4px 0 8px' }}>your money is applied top to bottom · <span style={{ color: 'var(--s-done)' }}>green = already covered</span></p>
       <div className="card lines">
-        {rows.map(({ it, amt, running }) => (
-          <div key={it.id} className="line">
-            <button className="nm" onClick={() => setEdit(it)}>{it.name}{it.calc && <span className="faint mono" style={{ fontSize: 10 }}> · auto</span>}</button>
-            <span className="amt">{eur(amt, 0)}</span>
-            <span className="nt">Σ {eur(running, 0)} · {it.calc ? CALC_NOTE[it.calc] : it.note}</span>
-          </div>
-        ))}
+        {rows.map(({ it, amt, running }) => {
+          // Money is applied top to bottom: a cost is covered once your money reaches its running total.
+          const before = running - amt;
+          const cov = h.myMoney >= running ? 'covered' : amt > 0 && h.myMoney > before ? 'partial' : '';
+          return (
+            <div key={it.id} className={`line house-line ${cov}`}>
+              <button className="nm" onClick={() => setEdit(it)}>
+                {cov === 'covered' && amt > 0 && <span className="cov-tick">✓ </span>}
+                {it.name}{it.calc && <span className="faint mono" style={{ fontSize: 10 }}> · auto</span>}
+              </button>
+              <span className="amt">{eur(amt, 0)}</span>
+              <span className="nt">
+                Σ {eur(running, 0)} · {cov === 'partial' ? <span className="cov-part">{eur(h.myMoney - before, 0)} covered, {eur(running - h.myMoney, 0)} to go · </span> : null}
+                {it.calc ? CALC_NOTE[it.calc] : it.note}
+              </span>
+              {cov === 'partial' && <div className="bar cov-bar"><i style={{ width: `${((h.myMoney - before) / amt) * 100}%` }} /></div>}
+            </div>
+          );
+        })}
         <div className="line total"><span className="nm">total</span><span className="amt">{eur(total, 0)}</span></div>
       </div>
 

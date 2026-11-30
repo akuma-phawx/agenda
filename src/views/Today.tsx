@@ -68,11 +68,11 @@ export function Today({ openData }: { openData: () => void }) {
         <div className="kg-quick">
           <label className="field">
             <span className="label">⚖ today</span>
-            <NumInput value={day.kg} onChange={(n) => updateDay(t, (d) => { d.kg = n; })} placeholder={prev ? String(prev.kg) : '72.40'} />
+            <NumInput value={day.kg} onChange={(n) => updateDay(t, (d) => { d.kg = n; })} placeholder="—" />
           </label>
           <label className="field" style={{ width: 110 }}>
             <span className="label">goal</span>
-            <NumInput value={s.settings.kgGoal} onChange={(n) => mutate((st) => { st.settings.kgGoal = n; })} placeholder="71" />
+            <NumInput value={s.settings.kgGoal} onChange={(n) => mutate((st) => { st.settings.kgGoal = n; })} placeholder="—" />
           </label>
         </div>
         {prev && (

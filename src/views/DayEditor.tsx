@@ -59,7 +59,7 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
           </label>
           <label className="field">
             <span className="label">⚖ kg</span>
-            <NumInput value={day.kg} onChange={(n) => set((d) => (d.kg = n))} placeholder="72.40" />
+            <NumInput value={day.kg} onChange={(n) => set((d) => (d.kg = n))} placeholder="—" />
           </label>
         </div>
         <div className="row">

@@ -314,3 +314,13 @@ button { cursor: pointer; }
 .drive-file { display: flex; justify-content: space-between; gap: 10px; width: 100%; border: 0; background: none; padding: 10px 0; border-bottom: 1px solid var(--line); text-align: left; font: 13px var(--mono); }
 .drive-file:last-child { border-bottom: 0; }
 .code { font: 11px var(--mono); color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; overflow-wrap: anywhere; user-select: all; }
+
+/* house: costs your money already covers */
+.house-line { position: relative; padding-left: 10px; margin-left: -10px; border-left: 2px solid transparent; }
+.house-line.covered { border-left-color: var(--s-done); background: linear-gradient(90deg, color-mix(in srgb, var(--s-done) 8%, transparent), transparent 70%); }
+.house-line.covered .amt, .house-line.covered .cov-tick { color: var(--s-done); }
+.house-line.partial { border-left-color: var(--holiday); }
+.house-line.partial .amt { color: var(--holiday); }
+.cov-part { color: var(--holiday); }
+.cov-bar { grid-column: 1 / -1; height: 4px; }
+.cov-bar > i { background: var(--holiday); }
