@@ -59,6 +59,7 @@ function Week({ start, setAnchor, onOpen }: { start: string; setAnchor: (d: stri
           <DayCard key={d} date={d} s={s} isToday={d === t} isPast={d < t} onOpen={onOpen} ref={d === t ? todayRef : undefined} />
         ))}
       </ol>
+      <StatusLegend />
       <WeekStats s={s} days={days} />
     </>
   );
@@ -69,17 +70,23 @@ function DayCard({ date, s, isToday, isPast, onOpen, ref }: {
 }) {
   const day = getDay(s, date);
   const marks = MARKS.filter((m) => hasMark(s, m.kind, date));
-  const rows: { key: string; cls: string; label: string; slot: Slot; set: (d: Day, v: Slot) => void }[] = [];
-  if (isFilled(day.goal)) rows.push({ key: 'g', cls: 'goal', label: 'goal', slot: day.goal, set: (d, v) => (d.goal = v) });
-  if (isFilled(day.workout)) rows.push({ key: 'w', cls: 'workout', label: 'workout', slot: day.workout, set: (d, v) => (d.workout = v) });
+  type Row = { key: string; cls: string; label: string; slot: Slot | null; set?: (d: Day, v: Slot) => void };
+  const rows: Row[] = [];
+  rows.push({ key: 'g', cls: 'goal', label: 'goal', slot: isFilled(day.goal) ? day.goal : null, set: (d, v) => (d.goal = v) });
+  rows.push({ key: 'w', cls: 'workout', label: 'workout', slot: isFilled(day.workout) ? day.workout : null, set: (d, v) => (d.workout = v) });
+  const freePlans: string[] = [];
   day.plans.forEach((p, i) => {
     if (isFilled(p)) rows.push({ key: 'p' + i, cls: 'plan', label: 'plan ' + 'ABCD'[i], slot: p, set: (d, v) => (d.plans[i] = v) });
+    else freePlans.push('ABCD'[i]);
   });
-  const total = rows.length;
-  const done = rows.filter((r) => isDone(r.slot)).length;
+  if (freePlans.length) rows.push({ key: 'pf', cls: 'plan', label: freePlans.length === 1 ? `plan ${freePlans[0]}` : `plans ${freePlans.join(' ')}`, slot: null });
+
+  const counted = rows.filter((r): r is Row & { slot: Slot } => !!r.slot && r.slot.status !== 'free');
+  const done = counted.filter((r) => isDone(r.slot)).length;
+  const missed = counted.some((r) => r.slot.status === 'missed');
 
   return (
-    <li ref={ref} className={`day${isToday ? ' today' : ''}${isPast && !isToday ? ' past' : ''}`}>
+    <li ref={ref} className={`day${isToday ? ' today' : ''}${isPast && !isToday ? ' past' : ''}${marks.map((m) => ' m-' + m.kind).join('')}`}>
       <button className="day-head" onClick={() => onOpen(date)} aria-label={`Edit ${date}`}>
         <span className="dw">{isToday ? 'today' : dow(date)}</span>
         <span className="n">{dayNum(date)}</span>
@@ -87,33 +94,56 @@ function DayCard({ date, s, isToday, isPast, onOpen, ref }: {
       </button>
       <div style={{ minWidth: 0 }}>
         <div className="day-meta">
-          {marks.map((m) => <span key={m.kind} className={`tag ${m.kind}`}>{m.label}</span>)}
+          {marks.map((m) => (
+            <span key={m.kind} className={`tag ${m.kind}`}>
+              {m.kind === 'oncall' && <i className="ping" aria-hidden="true" />}
+              {m.kind === 'off' ? '🏖 ' : m.kind === 'holiday' ? '🎉 ' : ''}{m.label}
+            </span>
+          ))}
           {day.kg != null && <span className="kg">⚖ {day.kg.toFixed(2)} kg</span>}
-          {total > 0 && <span className="day-score">{done}/{total}</span>}
+          {counted.length > 0 && (
+            <span className={`day-score${done === counted.length ? ' all' : missed ? ' bad' : ''}`}>{done}/{counted.length}</span>
+          )}
         </div>
-        {total === 0 ? (
-          <button className="empty" style={{ border: 0, background: 'none', padding: 0 }} onClick={() => onOpen(date)}>free day · tap to plan</button>
-        ) : (
-          <ul className="items">
-            {rows.map((r) => (
-              <li key={r.key} className={`item ${r.cls}${isDone(r.slot) ? ' is-done' : ''}${r.slot.status === 'missed' ? ' is-missed' : ''}`}>
-                <button className="item-text" onClick={() => onOpen(date)}>
-                  <span className="k">{r.label}</span>
-                  <span className="t">{r.slot.text || STATUS[r.slot.status].label}</span>
-                </button>
-                <button
-                  className="st"
-                  aria-label={`Status: ${STATUS[r.slot.status].label}. Tap to change`}
-                  onClick={() => updateDay(date, (d) => r.set(d, { ...r.slot, status: nextStatus(r.slot.status) }))}
-                >
-                  {STATUS[r.slot.status].emoji}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ul className="items">
+          {rows.map((r) => r.slot ? (
+            <li key={r.key} className={`item ${r.cls} s-${r.slot.status}`}>
+              <button className="item-text" onClick={() => onOpen(date)}>
+                <span className="k">{r.label}</span>
+                <span className="t">{r.slot.text || STATUS[r.slot.status].label}</span>
+              </button>
+              <button
+                className="st"
+                aria-label={`Status: ${STATUS[r.slot.status].label}. Tap to change`}
+                onClick={() => updateDay(date, (d) => r.set!(d, { ...r.slot!, status: nextStatus(r.slot!.status) }))}
+              >
+                {STATUS[r.slot.status].emoji}
+              </button>
+            </li>
+          ) : (
+            <li key={r.key} className={`item ${r.cls} free-slot`}>
+              <button className="item-text" onClick={() => onOpen(date)}>
+                <span className="k">{r.label}</span>
+                <span className="t">free · tap to add</span>
+              </button>
+              <span className="st" aria-hidden="true">＋</span>
+            </li>
+          ))}
+        </ul>
       </div>
     </li>
+  );
+}
+
+const LEGEND: [string, string][] = [
+  ['pending', 'to do'], ['done', 'done'], ['star', 'above & beyond'], ['fire', 'ahead'],
+  ['active', 'active rest'], ['potato', 'potato'], ['missed', 'missed'],
+];
+function StatusLegend() {
+  return (
+    <div className="status-legend">
+      {LEGEND.map(([k, l]) => <span key={k} style={{ ['--c' as string]: `var(--s-${k})` }}><i />{l}</span>)}
+    </div>
   );
 }
 
@@ -190,12 +220,13 @@ function Month({ mkey, setAnchor, onOpen, onWeek }: {
           const day = getDay(s, d);
           const slots = [day.goal, day.workout, ...day.plans].filter(isFilled);
           return (
-            <button key={d} className={`mcell${d.startsWith(mkey) ? '' : ' out'}${d === t ? ' today' : ''}`} onClick={() => onCell(d)}>
+            <button key={d} className={`mcell${d.startsWith(mkey) ? '' : ' out'}${d === t ? ' today' : ''}${(['off', 'oncall', 'holiday'] as MarkKind[]).filter((k) => hasMark(s, k, d)).map((k) => ' m-' + k).join('')}`} onClick={() => onCell(d)}>
               <span className="marks">{(['off', 'oncall', 'holiday'] as MarkKind[]).filter((k) => hasMark(s, k, d)).map((k) => <i key={k} className={k} />)}</span>
               <span className="n">{dayNum(d)}</span>
               <span className="f">{day.loc}</span>
+              {hasMark(s, 'oncall', d) && <i className="ping corner" aria-label="on call" />}
               <span className="dots">
-                {slots.slice(0, 6).map((sl, i) => <i key={i} className={isDone(sl) ? (sl === day.workout ? 'w' : 'd') : ''} />)}
+                {slots.filter((sl) => sl.status !== 'free').slice(0, 6).map((sl, i) => <i key={i} className={`s-${sl.status}`} />)}
               </span>
             </button>
           );
@@ -205,8 +236,9 @@ function Month({ mkey, setAnchor, onOpen, onWeek }: {
         <span style={{ ['--c' as string]: 'var(--off)' }}><i />day off</span>
         <span style={{ ['--c' as string]: 'var(--oncall)' }}><i />on call</span>
         <span style={{ ['--c' as string]: 'var(--holiday)' }}><i />holiday</span>
-        <span className="faint">dots = items · lit = done</span>
+        <span className="faint">dots = items, coloured by status</span>
       </div>
+      <StatusLegend />
 
       <div className="stats">
         <div className="stat"><div className="v">{stats.goals}</div><div className="k">goal tasks done</div></div>

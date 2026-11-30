@@ -18,6 +18,16 @@
   --holiday: #f5b86b;
   --danger: #ff8a7a;
 
+  /* status colours */
+  --s-pending: #8b93a1;
+  --s-done: #7cf0c5;
+  --s-star: #f7d774;
+  --s-fire: #ff9f5a;
+  --s-missed: #ff6b6b;
+  --s-active: #7cc4ff;
+  --s-potato: #c9a27a;
+  --s-free: #4a5260;
+
   --sans: 'Space Grotesk Variable', 'Space Grotesk', system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --radius: 14px;
@@ -150,19 +160,43 @@ button { cursor: pointer; }
 .day-meta .kg { font: 11px var(--mono); color: var(--muted); }
 .items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .item {
+  --s: var(--s-pending);
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px;
   border-radius: 8px; padding: 7px 4px 7px 10px;
-  background: color-mix(in srgb, var(--c) 9%, transparent); border-left: 3px solid var(--c);
+  background: color-mix(in srgb, var(--s) 10%, var(--surface));
+  border-left: 3px solid var(--s);
 }
+/* category colour lives on the label; status colour on the bar + tint */
 .item.goal { --c: var(--goal); } .item.workout { --c: var(--workout); } .item.plan { --c: var(--plan); }
+.item.s-pending { --s: var(--s-pending); background: var(--surface-2); }
+.item.s-done { --s: var(--s-done); } .item.s-star { --s: var(--s-star); } .item.s-fire { --s: var(--s-fire); }
+.item.s-missed { --s: var(--s-missed); } .item.s-active { --s: var(--s-active); } .item.s-potato { --s: var(--s-potato); }
+.item.s-free { --s: var(--s-free); background: transparent; }
 .item-text { border: 0; background: none; padding: 0; text-align: left; min-width: 0; }
 .item-text .k { font: 10px var(--mono); color: var(--c); text-transform: uppercase; letter-spacing: 0.06em; display: block; }
 .item-text .t { font-size: 14px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; display: block; }
-.item.is-done .t { color: var(--muted); }
-.item.is-missed .t { text-decoration: line-through; color: var(--faint); }
+.item.s-missed .t { text-decoration: line-through; color: var(--muted); }
+.item.s-free .t { color: var(--muted); }
+.item.free-slot { --s: var(--line-2); background: transparent; border: 1px dashed var(--line-2); border-left: 3px dashed var(--line-2); padding-block: 5px; }
+.item.free-slot .t { font: 12px var(--mono); color: var(--faint); }
+.item.free-slot .st { color: var(--faint); font-size: 16px; display: grid; place-items: center; }
 .st { border: 0; background: none; font-size: 18px; width: 38px; height: 34px; border-radius: 8px; line-height: 1; }
 .st:active { background: var(--line); }
-.day-score { font: 11px var(--mono); color: var(--faint); margin-left: auto; }
+.day-score { font: 11px var(--mono); color: var(--faint); margin-left: auto; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-2); }
+.day-score.all { color: var(--s-done); border-color: color-mix(in srgb, var(--s-done) 50%, transparent); }
+.day-score.bad { color: var(--s-missed); border-color: color-mix(in srgb, var(--s-missed) 50%, transparent); }
+
+/* day types on the week card */
+.day.m-off { background: linear-gradient(180deg, color-mix(in srgb, var(--off) 9%, var(--surface)), var(--surface) 70%); }
+.day.m-holiday { background: linear-gradient(180deg, color-mix(in srgb, var(--holiday) 12%, var(--surface)), var(--surface) 70%); border-color: color-mix(in srgb, var(--holiday) 35%, var(--line)); }
+.day.m-oncall { border-color: color-mix(in srgb, var(--oncall) 55%, var(--line)); box-shadow: inset 3px 0 0 var(--oncall); }
+.day.today.m-oncall { box-shadow: 0 0 0 1px var(--accent) inset, inset 4px 0 0 var(--oncall); }
+.tag { display: inline-flex; align-items: center; gap: 6px; }
+.ping { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--oncall); display: inline-block; flex: none; }
+.ping::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--oncall); animation: ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite; }
+.ping.corner { position: absolute; top: 6px; right: 5px; width: 6px; height: 6px; }
+@keyframes ping { 75%, 100% { transform: scale(2.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ping::after { animation: none; } }
 
 /* ---------- month ---------- */
 .month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
@@ -181,8 +215,15 @@ button { cursor: pointer; }
 .mcell .marks .off { background: var(--off); } .mcell .marks .oncall { background: var(--oncall); } .mcell .marks .holiday { background: var(--holiday); }
 .mcell .dots { display: flex; gap: 2px; margin-top: auto; }
 .mcell .dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--line-2); }
-.mcell .dots i.d { background: var(--accent); }
-.mcell .dots i.w { background: var(--workout); }
+.mcell .dots i.s-done { background: var(--s-done); } .mcell .dots i.s-star { background: var(--s-star); }
+.mcell .dots i.s-fire { background: var(--s-fire); } .mcell .dots i.s-missed { background: var(--s-missed); }
+.mcell .dots i.s-active { background: var(--s-active); } .mcell .dots i.s-potato { background: var(--s-potato); }
+.mcell.m-holiday { background: color-mix(in srgb, var(--holiday) 12%, var(--surface)); }
+.mcell.m-off { background: color-mix(in srgb, var(--off) 9%, var(--surface)); }
+.mcell.m-oncall { border-color: color-mix(in srgb, var(--oncall) 55%, var(--line)); }
+.status-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font: 11px var(--mono); color: var(--muted); }
+.status-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.status-legend i { width: 9px; height: 9px; border-radius: 3px; background: var(--c); display: inline-block; }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; font: 11px var(--mono); color: var(--muted); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 10px; height: 3px; border-radius: 2px; background: var(--c); display: inline-block; }
