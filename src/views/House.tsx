@@ -121,8 +121,7 @@ function HouseItemEditor({ item, onClose }: { item: HouseItem; onClose: () => vo
     });
   };
   const del = () => {
-    if (!confirm(`Delete ${it.name}?`)) return;
-    mutate((s) => { s.house.items = s.house.items.filter((x) => x.id !== it.id); });
+    mutate((s) => { s.house.items = s.house.items.filter((x) => x.id !== it.id); }, `deleted ${it.name}`);
     onClose();
   };
   return (

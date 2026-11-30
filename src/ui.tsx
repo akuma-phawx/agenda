@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { dismissUndo, undoLast, useUndo } from './store';
 
 export function Sheet({ title, onClose, children, left, right }: {
   title: ReactNode; onClose: () => void; children: ReactNode; left?: ReactNode; right?: ReactNode;
@@ -82,4 +83,23 @@ export function useSwipe(onNext: () => void, onPrev: () => void) {
       if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) (dx < 0 ? onNext : onPrev)();
     },
   };
+}
+
+/** Global "undo" bar shown for 5 s after a discrete action. */
+export function UndoBar() {
+  const u = useUndo();
+  useEffect(() => {
+    if (!u) return;
+    const t = window.setTimeout(dismissUndo, 5000);
+    return () => clearTimeout(t);
+  }, [u]);
+  if (!u) return null;
+  return (
+    <div className="undo" role="status" key={u.at}>
+      <span className="grow">{u.label}</span>
+      <button className="btn sm accent" onClick={undoLast}>undo</button>
+      <button className="btn sm icon" style={{ width: 34 }} onClick={dismissUndo} aria-label="Dismiss">✕</button>
+      <i />
+    </div>
+  );
 }

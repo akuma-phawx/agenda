@@ -1,16 +1,21 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { addDays, fmtLong } from '../dates';
-import { getDay, hasMark, mutate, SLOT_STATUSES, STATUS, toggleMark, updateDay, useApp, WORKOUT_STATUSES } from '../store';
+import { addDays, fmtLong, fmtShort } from '../dates';
+import { getDay, hasMark, isFilled, moveSlot, mutate, SLOT_STATUSES, slotName, STATUS, toggleMark, updateDay, useApp, WORKOUT_STATUSES, type SlotRef } from '../store';
 import type { Day, Slot, Status } from '../types';
-import { NumInput, Sheet } from '../ui';
+import { NumInput, Sheet, useToast } from '../ui';
 
 const DEFAULT_FLAGS = ['🇳🇱', '🇬🇷', '🇧🇬', '🇦🇪', '🇮🇹', '🇩🇪', '🇧🇪'];
 
 export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d: string) => void; onClose: () => void }) {
   const s = useApp();
   const day = getDay(s, date);
-  const set = (fn: (d: Day) => void) => updateDay(date, fn);
+  const set = (fn: (d: Day) => void, label?: string) => updateDay(date, fn, label);
   const [until, setUntil] = useState(addDays(date, 6));
+  const [toast, show] = useToast();
+  const move = (ref: SlotRef, to: string) => {
+    const err = moveSlot(date, ref, to, `${slotName(ref)} moved to ${to === addDays(date, 1) ? 'tomorrow' : fmtShort(to)}`);
+    if (err) show(err);
+  };
 
   // Flags you've used, most frequent first.
   const flags = useMemo(() => {
@@ -28,7 +33,7 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
         cur.loc = day.loc;
         st.days[d] = cur;
       }
-    });
+    }, `${day.loc} set until ${fmtShort(until)}`);
   };
 
   return (
@@ -78,7 +83,8 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
         )}
 
         <SlotEditor cls="goal" label="🎯 goal task (1)" slot={day.goal} statuses={SLOT_STATUSES} placeholder="e.g. 💻 pia vibe coding"
-          onChange={(v) => set((d) => (d.goal = v))}>
+          date={date} onMove={(to) => move('goal', to)}
+          onChange={(v, l) => set((d) => (d.goal = v), l)}>
           {s.goals.length > 0 && (
             <label className="field">
               <span className="label">counts toward</span>
@@ -93,7 +99,8 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
         </SlotEditor>
 
         <SlotEditor cls="workout" label="💪 workout (1)" slot={day.workout} statuses={WORKOUT_STATUSES} placeholder="e.g. 💪 workout (planche)"
-          onChange={(v) => set((d) => (d.workout = v))}
+          date={date} onMove={(to) => move('workout', to)}
+          onChange={(v, l) => set((d) => (d.workout = v), l)}
           presets={[
             { label: '💪 workout', slot: { text: '💪 workout', status: 'pending' } },
             { label: '🚶 active rest', slot: { text: '🆓 active rest day', status: 'active' } },
@@ -102,26 +109,47 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
 
         {day.plans.map((p, i) => (
           <SlotEditor key={i} cls="plan" label={`plan ${'ABCD'[i]}`} slot={p} statuses={SLOT_STATUSES} placeholder="something to do"
-            onChange={(v) => set((d) => (d.plans[i] = v))} />
+            date={date} onMove={(to) => move(i, to)}
+            onChange={(v, l) => set((d) => (d.plans[i] = v), l)}
+            presetsOnlyWhenEmpty
+            presets={[
+              { label: '💻 wfh', slot: { text: '💻 wfh', status: 'pending' } },
+              { label: '🏢 office', slot: { text: '💻 office', status: 'pending' } },
+            ]} />
         ))}
         <p className="faint mono" style={{ fontSize: 11, margin: 0 }}>max 4 things a day. changes save automatically.</p>
       </div>
+      {toast}
     </Sheet>
   );
 }
 
-function SlotEditor({ cls, label, slot, statuses, placeholder, onChange, presets, children }: {
-  cls: string; label: string; slot: Slot; statuses: Status[]; placeholder: string; onChange: (s: Slot) => void;
-  presets?: { label: string; slot: Slot }[]; children?: ReactNode;
+function SlotEditor({ cls, label, slot, statuses, placeholder, onChange, presets, presetsOnlyWhenEmpty, children, date, onMove }: {
+  cls: string; label: string; slot: Slot; statuses: Status[]; placeholder: string; onChange: (s: Slot, undoLabel?: string) => void;
+  presets?: { label: string; slot: Slot }[]; presetsOnlyWhenEmpty?: boolean; children?: ReactNode; date: string; onMove: (to: string) => void;
 }) {
+  const [moving, setMoving] = useState(false);
+  const [to, setTo] = useState(addDays(date, 1));
+  const filled = isFilled(slot);
+  const name = label.replace(/^\S+\s/, '').replace(/ \(1\)$/, '');
   return (
     <div className={`slot-ed ${cls}`}>
       <div className="spread">
         <span className="label">{label}</span>
-        {(slot.text || slot.status !== 'free') && (
-          <button className="btn sm" onClick={() => onChange({ text: '', status: 'free' })}>clear</button>
-        )}
+        <div className="row" style={{ flexWrap: 'nowrap', gap: 6 }}>
+          {filled && <button className={`btn sm${moving ? ' accent' : ''}`} onClick={() => { setMoving(!moving); setTo(addDays(date, 1)); }}>move</button>}
+          {(slot.text || slot.status !== 'free') && (
+            <button className="btn sm" onClick={() => onChange({ text: '', status: 'free' }, `${name} cleared`)}>clear</button>
+          )}
+        </div>
       </div>
+      {moving && filled && (
+        <div className="move-row">
+          <button className="btn sm primary" onClick={() => { onMove(addDays(date, 1)); setMoving(false); }}>→ tomorrow</button>
+          <input type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} />
+          <button className="btn sm" onClick={() => { onMove(to); setMoving(false); }}>move</button>
+        </div>
+      )}
       <input
         className="input"
         value={slot.text}
@@ -131,10 +159,10 @@ function SlotEditor({ cls, label, slot, statuses, placeholder, onChange, presets
           onChange({ ...slot, text, status: slot.status === 'free' && text ? 'pending' : !text && slot.status === 'pending' ? 'free' : slot.status });
         }}
       />
-      {presets && (
+      {presets && (!presetsOnlyWhenEmpty || !slot.text || presets.some((p) => p.slot.text === slot.text)) && (
         <div className="row">
           {presets.map((p) => (
-            <button key={p.label} className="chip" onClick={() => onChange(p.slot)}>{p.label}</button>
+            <button key={p.label} className={`chip${slot.text === p.slot.text ? ' on' : ''}`} onClick={() => onChange({ ...p.slot, goalId: slot.goalId })}>{p.label}</button>
           ))}
         </div>
       )}

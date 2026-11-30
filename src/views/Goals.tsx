@@ -99,7 +99,7 @@ function GoalCard({ g, work, onEdit }: { g: Goal; work?: { done: number; planned
         </div>
       )}
       <div className="row">
-        <button className={`pill ${g.status}`} onClick={() => mutate((s) => { const x = s.goals.find((y) => y.id === g.id); if (x) x.status = NEXT[x.status]; })}>
+        <button className={`pill ${g.status}`} onClick={() => mutate((s) => { const x = s.goals.find((y) => y.id === g.id); if (x) x.status = NEXT[x.status]; }, `${g.title} → ${STATUS_LABEL[NEXT[g.status]]}`)}>
           {STATUS_LABEL[g.status]}
         </button>
         <span className={`pill ${g.priority}`}>{g.priority}</span>
@@ -122,8 +122,7 @@ function GoalEditor({ goal, categories, onClose }: { goal: Goal; categories: str
     onClose();
   };
   const del = () => {
-    if (!confirm(`Delete "${g.title}"?`)) return;
-    mutate((s) => { s.goals = s.goals.filter((x) => x.id !== g.id); });
+    mutate((s) => { s.goals = s.goals.filter((x) => x.id !== g.id); }, `deleted ${g.title}`);
     onClose();
   };
   const up = <K extends keyof Goal>(k: K, v: Goal[K]) => setG({ ...g, [k]: v });

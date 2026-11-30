@@ -121,8 +121,7 @@ function ItemEditor({ gid, item, onClose }: { gid: string; item: BudgetItem; onC
     onClose();
   };
   const del = () => {
-    if (!confirm(`Delete ${it.name}?`)) return;
-    mutate((s) => { const g = s.budget.groups.find((x) => x.id === gid)!; g.items = g.items.filter((x) => x.id !== it.id); });
+    mutate((s) => { const g = s.budget.groups.find((x) => x.id === gid)!; g.items = g.items.filter((x) => x.id !== it.id); }, `deleted ${it.name}`);
     onClose();
   };
   return (
@@ -174,7 +173,7 @@ function Log() {
       for (const g of st.budget.groups) for (const it of g.items) {
         if (it.amount > 0 && !has(it.name, 'out')) { st.transactions.push({ id: uid(), date: pd, kind: 'out', amount: it.amount, category: it.name, note: 'auto' }); added++; }
       }
-    });
+    }, 'logged salary + fixed costs');
     show(added ? `logged ${added} entries` : 'already logged for this month');
   };
 
@@ -255,7 +254,7 @@ function TxEditor({ tx, cats, onClose }: { tx: Tx; cats: string[]; onClose: () =
     onClose();
   };
   const del = () => {
-    mutate((s) => { s.transactions = s.transactions.filter((x) => x.id !== t.id); });
+    mutate((s) => { s.transactions = s.transactions.filter((x) => x.id !== t.id); }, `deleted ${t.category || 'entry'} ${eur(t.amount)}`);
     onClose();
   };
   return (

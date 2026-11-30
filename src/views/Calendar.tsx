@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, addMonths, dayNum, dow, fmtMonth, monthGrid, monthKey, today, weekRange, weekStart } from '../dates';
-import { getDay, goalStreak, hasMark, isDone, isFilled, mutate, nextStatus, STATUS, updateDay, useApp, workoutStreak } from '../store';
+import { getDay, goalStreak, hasMark, isDone, isFilled, nextStatus, STATUS, toggleMark, updateDay, useApp, workoutStreak } from '../store';
 import { useSwipe } from '../ui';
 import type { Day, MarkKind, Slot, State } from '../types';
 import { DayEditor } from './DayEditor';
+import { MonthReview } from './Review';
+import { Search } from './Search';
 
 export const MARKS: { kind: MarkKind; label: string }[] = [
   { kind: 'off', label: 'day off' },
@@ -15,23 +17,30 @@ export function Calendar() {
   const [mode, setMode] = useState<'week' | 'month'>(() => (localStorage.getItem('calMode') as 'week' | 'month') || 'week');
   const [anchor, setAnchor] = useState(today());
   const [editing, setEditing] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [review, setReview] = useState<string | null>(null);
   const setM = (m: 'week' | 'month') => { setMode(m); localStorage.setItem('calMode', m); };
 
   return (
     <>
       <header className="top">
         <h1><span className="num">01</span>agenda</h1>
+        <div className="row" style={{ flexWrap: 'nowrap' }}>
+        <button className="btn icon" onClick={() => setSearching(true)} aria-label="Search">🔍</button>
         <div className="seg" role="group" aria-label="View">
           <button className={mode === 'week' ? 'on' : ''} onClick={() => setM('week')}>week</button>
           <button className={mode === 'month' ? 'on' : ''} onClick={() => setM('month')}>month</button>
+        </div>
         </div>
       </header>
 
       {mode === 'week'
         ? <Week start={weekStart(anchor)} setAnchor={setAnchor} onOpen={setEditing} />
-        : <Month mkey={monthKey(anchor)} setAnchor={setAnchor} onOpen={setEditing} onWeek={(d) => { setAnchor(d); setM('week'); }} />}
+        : <Month mkey={monthKey(anchor)} setAnchor={setAnchor} onOpen={setEditing} onWeek={(d) => { setAnchor(d); setM('week'); }} onReview={setReview} />}
 
       {editing && <DayEditor date={editing} onDate={setEditing} onClose={() => setEditing(null)} />}
+      {searching && <Search onClose={() => setSearching(false)} onOpen={(d) => { setSearching(false); setAnchor(d); setEditing(d); }} />}
+      {review && <MonthReview mkey={review} onClose={() => setReview(null)} onOpenDay={(d) => { setReview(null); setAnchor(d); setEditing(d); }} />}
     </>
   );
 }
@@ -121,7 +130,7 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
               <button
                 className="st"
                 aria-label={`Status: ${STATUS[r.slot.status].label}. Tap to change`}
-                onClick={() => updateDay(date, (d) => r.set!(d, { ...r.slot!, status: nextStatus(r.slot!.status) }))}
+                onClick={() => { const ns = nextStatus(r.slot!.status); updateDay(date, (d) => r.set!(d, { ...r.slot!, status: ns }), `${r.label.split(' →')[0]} → ${STATUS[ns].emoji} ${STATUS[ns].label}`); }}
               >
                 {STATUS[r.slot.status].emoji}
               </button>
@@ -171,8 +180,8 @@ function WeekStats({ s, days }: { s: State; days: string[] }) {
   );
 }
 
-function Month({ mkey, setAnchor, onOpen, onWeek }: {
-  mkey: string; setAnchor: (d: string) => void; onOpen: (d: string) => void; onWeek: (d: string) => void;
+function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
+  mkey: string; setAnchor: (d: string) => void; onOpen: (d: string) => void; onWeek: (d: string) => void; onReview: (m: string) => void;
 }) {
   const s = useApp();
   const t = today();
@@ -195,11 +204,7 @@ function Month({ mkey, setAnchor, onOpen, onWeek }: {
 
   const onCell = (d: string) => {
     if (tapMode === 'open') onOpen(d);
-    else mutate((st) => {
-      const list = st.marks[tapMode];
-      const i = list.indexOf(d);
-      if (i >= 0) list.splice(i, 1); else { list.push(d); list.sort(); }
-    });
+    else toggleMark(tapMode, d);
   };
 
   return (
@@ -259,6 +264,7 @@ function Month({ mkey, setAnchor, onOpen, onWeek }: {
       <div className="card"><KgSpark points={stats.kg} goal={s.settings.kgGoal} /></div>
 
       <div className="row" style={{ marginTop: 14 }}>
+        <button className="btn primary" onClick={() => onReview(mkey)}>📊 month review</button>
         <button className="btn" onClick={() => onWeek(inMonth.includes(t) ? t : mkey + '-01')}>open as weeks →</button>
         {stats.away.length > 0 && <span className="faint mono" style={{ fontSize: 12 }}>📍 {stats.away.join(' ')}</span>}
       </div>

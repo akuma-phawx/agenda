@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useReady } from './store';
+import { UndoBar } from './ui';
 import { Calendar } from './views/Calendar';
 import { Goals } from './views/Goals';
 import { Money } from './views/Money';
@@ -35,6 +36,7 @@ export function App() {
           </>
         )}
       </main>
+      <UndoBar />
       <nav className="nav">
         {TABS.map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined}>

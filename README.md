@@ -28,8 +28,8 @@ It uses the same dark, techy look as my [portfolio](https://github.com/akuma-pha
 
 | Tab | What it does |
 | --- | --- |
-| **◉ today** | Today's and tomorrow's day cards. Quick weigh-in with a goal line on a 30-day chart. Goal-task and workout streaks. **Coming up**: next on call, day off, holiday and payday with a countdown. The three goals due next. A backup reminder when needed. ⚙ opens **data**. |
-| **▦ agenda** | **Week** view (cards per day) and **month** view (calendar grid). Swipe left/right or use prev / this / next. Tap a day to edit it. In month view, **tap sets** marks days off, on-call days or holidays with one tap each. |
+| **◉ today** | Today's and tomorrow's day cards. In the last days of a month and the first days of the next, a card opens that month's review. Quick weigh-in with a goal line on a 30-day chart. Goal-task and workout streaks. **Coming up**: next on call, day off, holiday and payday with a countdown. The three goals due next. A backup reminder when needed. ⚙ opens **data**. |
+| **▦ agenda** | **Week** view (cards per day) and **month** view (calendar grid). Swipe left/right or use prev / this / next. Tap a day to edit it. In month view, **tap sets** marks days off, on-call days or holidays with one tap each. **🔍 Search** finds any item across the year. **📊 Month review** sums up a month. |
 | **◎ goals** | Life goals grouped **by area** or **by date**, with priority, status (📋 preparing → ⏳ in progress → ✅ completed, tap to advance), time left, and how many days you worked on each one. |
 | **€ money** | **flow**: monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. **log**: real income and outcome per month, compared with the plan, with a "where it went" breakdown. One tap logs the month's salary and fixed costs. |
 | **⌂ house** | Dutch house-purchase calculator: down payment, deposit fee, transfer tax (starter exemption, 2% / 8%), 5% buffer, and a running total compared with the cash you have. |
@@ -60,6 +60,33 @@ Each day has:
 - **Day type**: 🏖 day off, 🚨 on call, 🎉 public holiday.
 
 Empty slots show as dashed **free · tap to add** rows, so you can see how much room the day has left.
+
+In the day editor:
+
+- **Shortcuts:** 💪 workout / 🚶 active rest / 🥔 potato rest on the workout, and 💻 wfh / 🏢 office on empty plans.
+- **move** sends an item to **tomorrow** or any date you pick. A plan goes into the first free plan slot there; if the day already has 4 plans (or a goal task / workout), it says so and nothing moves.
+- **clear** empties the slot.
+
+### Undo
+
+Status taps, clear, move, deletes (goals, money entries, budget and house items), day-type marks and "log salary + fixed" all show an **undo** bar for 5 seconds. Typing doesn't, because you can just edit it back.
+
+### Search
+
+**🔍** on the agenda tab searches every day's goal task, workout, plans and location. It ignores case and accents and needs at least 2 characters. Results are split into **upcoming** and **past**, with how many past ones were done. Tap a result to open that day.
+
+### Month review
+
+**📊 month review** (month view, or the Today card at month end) shows for any month:
+
+- completion % and items never marked
+- goal tasks with ⭐ / 🔥 / ❌ counts, workouts and rest days, plans done
+- best goal and workout streaks, and the best day
+- weight chart, days off / on call / holidays, and where you were
+- life goals worked on
+- income, outcome, net and top spending
+
+← / → switch months. The current month shows "so far".
 
 ### Statuses
 

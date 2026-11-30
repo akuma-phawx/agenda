@@ -59,13 +59,35 @@ export const flush = () => {
   return set(KEY, state);
 };
 
-/** Apply a change to a deep copy of the state, then persist. */
-export const mutate = (fn: (draft: State) => void) => {
+// ---- undo: one step, offered in a toast for a few seconds ----
+export type UndoEntry = { label: string; prev: State; at: number };
+let undo: UndoEntry | null = null;
+const undoListeners = new Set<() => void>();
+const emitUndo = () => undoListeners.forEach((l) => l());
+export const useUndo = () =>
+  useSyncExternalStore((l) => { undoListeners.add(l); return () => undoListeners.delete(l); }, () => undo);
+export const undoLast = () => {
+  if (!undo) return;
+  state = undo.prev;
+  undo = null;
+  emit();
+  emitUndo();
+  scheduleSave();
+};
+export const dismissUndo = () => { undo = null; emitUndo(); };
+
+/**
+ * Apply a change to a deep copy of the state, then persist.
+ * Pass `label` for discrete actions (tap, delete, move…) to offer "undo" in a toast; leave it out for typing.
+ */
+export const mutate = (fn: (draft: State) => void, label?: string) => {
+  const prev = state;
   const draft = structuredClone(state);
   fn(draft);
   state = draft;
   emit();
   scheduleSave();
+  if (label) { undo = { label, prev, at: Date.now() }; emitUndo(); }
 };
 
 export const load = async () => {
@@ -114,22 +136,59 @@ export const exportState = () => ({ app: 'agenda', exportedAt: new Date().toISOS
 
 export const getDay = (s: State, date: string): Day => s.days[date] ?? emptyDay();
 
-export const updateDay = (date: string, fn: (d: Day) => void) =>
+export const updateDay = (date: string, fn: (d: Day) => void, label?: string) =>
   mutate((s) => {
     const d = s.days[date] ? s.days[date] : emptyDay();
     fn(d);
     s.days[date] = d;
-  });
+  }, label);
 
 export const hasMark = (s: State, kind: MarkKind, date: string) => s.marks[kind].includes(date);
 
-export const toggleMark = (kind: MarkKind, date: string) =>
+const MARK_LABEL: Record<MarkKind, string> = { off: 'day off', oncall: 'on call', holiday: 'holiday' };
+export const toggleMark = (kind: MarkKind, date: string) => {
+  const on = state.marks[kind].includes(date);
   mutate((s) => {
     const list = s.marks[kind];
     const i = list.indexOf(date);
     if (i >= 0) list.splice(i, 1);
     else list.push(date), list.sort();
-  });
+  }, `${MARK_LABEL[kind]} ${on ? 'removed' : 'set'}`);
+};
+
+export type SlotRef = 'goal' | 'workout' | number; // number = plan index 0–3
+export const slotName = (r: SlotRef) => (r === 'goal' ? 'goal task' : r === 'workout' ? 'workout' : `plan ${'ABCD'[r]}`);
+
+/**
+ * Move a goal / workout / plan to another day. Plans go into the first free plan slot there.
+ * Returns an error message, or null when moved.
+ */
+export const moveSlot = (from: string, ref: SlotRef, to: string, label: string): string | null => {
+  if (from === to) return 'Pick a different day.';
+  const src = getDay(state, from);
+  const slot = ref === 'goal' ? src.goal : ref === 'workout' ? src.workout : src.plans[ref];
+  if (!isFilled(slot)) return 'Nothing to move.';
+  const dst = getDay(state, to);
+  let target: SlotRef;
+  if (ref === 'goal' || ref === 'workout') {
+    if (isFilled(dst[ref]) && dst[ref].status !== 'free') return `That day already has a ${slotName(ref)}.`;
+    target = ref;
+  } else {
+    const i = dst.plans.findIndex((p) => !isFilled(p));
+    if (i < 0) return 'That day already has 4 plans.';
+    target = i;
+  }
+  const moved: Slot = { ...slot, status: slot.status === 'missed' ? 'pending' : slot.status };
+  mutate((s) => {
+    const a = s.days[from] ?? emptyDay();
+    const b = from === to ? a : s.days[to] ?? emptyDay();
+    if (ref === 'goal') a.goal = emptySlot(); else if (ref === 'workout') a.workout = emptySlot(); else a.plans[ref] = emptySlot();
+    if (target === 'goal') b.goal = moved; else if (target === 'workout') b.workout = moved; else b.plans[target] = moved;
+    s.days[from] = a;
+    s.days[to] = b;
+  }, label);
+  return null;
+};
 
 export const STATUS: Record<Status, { emoji: string; label: string }> = {
   pending: { emoji: '⏳', label: 'to do' },

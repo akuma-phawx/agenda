@@ -8,6 +8,7 @@ import { NumInput, useToast } from '../ui';
 import { DayCard, KgSpark, StatusLegend, StreakTiles } from './Calendar';
 import { DayEditor } from './DayEditor';
 import { payDate } from './Money';
+import { MonthReview, monthReview, reviewMonthForToday } from './Review';
 
 const daysBetween = (a: string, b: string) => Math.round((parse(b).getTime() - parse(a).getTime()) / 86400000);
 const inDays = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n}d`);
@@ -26,8 +27,11 @@ export function Today({ openData }: { openData: () => void }) {
   const t = today();
   const tomorrow = addDays(t, 1);
   const [editing, setEditing] = useState<string | null>(null);
+  const [review, setReview] = useState<string | null>(null);
   const [toast, show] = useToast();
   const day = getDay(s, t);
+  const reviewMonth = reviewMonthForToday();
+  const rv = reviewMonth ? monthReview(s, reviewMonth) : null;
 
   // Most recent weigh-in before today, for the delta.
   const prev = kgSeries(s, '0000-00-00', addDays(t, -1)).pop();
@@ -58,6 +62,13 @@ export function Today({ openData }: { openData: () => void }) {
       <p className="sub">{fmtLong(t)}{driveEnabled() && lastDriveBackupDay() && <> · ☁ {lastDriveBackupDay() === t ? 'backed up today' : `last Drive backup ${fmtShort(lastDriveBackupDay()!)}`}</>}</p>
 
       <BackupBanner onSetup={openData} />
+
+      {reviewMonth && rv?.started && (
+        <button className="card review-card" onClick={() => setReview(reviewMonth)}>
+          <span className="spread"><span className="label">📊 {fmtMonthShort(reviewMonth)} review</span><span className="mono" style={{ color: 'var(--accent)', fontSize: 12 }}>open →</span></span>
+          <span className="mono" style={{ fontSize: 13 }}>{rv.total ? Math.round((rv.done / rv.total) * 100) : 0}% done · {rv.goal.done} goal tasks · {rv.work.done} workouts{rv.kg.length > 1 ? ` · ${(rv.kg[rv.kg.length - 1].kg - rv.kg[0].kg >= 0 ? '+' : '')}${(rv.kg[rv.kg.length - 1].kg - rv.kg[0].kg).toFixed(1)} kg` : ''}</span>
+        </button>
+      )}
 
       <ol className="week">
         <DayCard date={t} s={s} isToday isPast={false} onOpen={setEditing} />
@@ -125,6 +136,7 @@ export function Today({ openData }: { openData: () => void }) {
       )}
 
       {editing && <DayEditor date={editing} onDate={setEditing} onClose={() => setEditing(null)} />}
+      {review && <MonthReview mkey={review} onClose={() => setReview(null)} onOpenDay={(d) => { setReview(null); setEditing(d); }} />}
       {toast}
     </>
   );
