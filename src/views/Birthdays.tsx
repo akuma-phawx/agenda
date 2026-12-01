@@ -2,17 +2,29 @@ import { useState } from 'react';
 import { dow, fmtShort } from '../dates';
 import { daysUntil, nextDate, suggestionsFromAgenda, turns } from '../birthdays';
 import { mutate, uid, useApp } from '../store';
-import type { Birthday } from '../types';
+import type { Birthday, BirthdayGroup } from '../types';
 import { NumInput, Sheet } from '../ui';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export const GROUPS: Record<BirthdayGroup, { ico: string; label: string; plural: string }> = {
+  family: { ico: '🏠', label: 'family', plural: 'family' },
+  friend: { ico: '🫂', label: 'friend', plural: 'friends' },
+  colleague: { ico: '💼', label: 'colleague', plural: 'colleagues' },
+};
+const GROUP_ORDER: BirthdayGroup[] = ['family', 'friend', 'colleague'];
 
 export const whenTxt = (n: number) => (n === 0 ? 'today 🎉' : n === 1 ? 'tomorrow' : `in ${n} days`);
 
 export function Birthdays() {
   const s = useApp();
   const [edit, setEdit] = useState<Birthday | null>(null);
-  const list = s.birthdays.map((b) => ({ b, date: nextDate(b) })).sort((a, z) => a.date.localeCompare(z.date));
+  const [filter, setFilter] = useState<BirthdayGroup | 'all'>('all');
+  const list = s.birthdays
+    .filter((b) => filter === 'all' || b.group === filter)
+    .map((b) => ({ b, date: nextDate(b) }))
+    .sort((a, z) => a.date.localeCompare(z.date));
+  const count = (g: BirthdayGroup) => s.birthdays.filter((b) => b.group === g).length;
   const sugg = suggestionsFromAgenda(s);
 
   const addAll = (items: typeof sugg) =>
@@ -25,6 +37,15 @@ export function Birthdays() {
         <span className="mono faint" style={{ fontSize: 12 }}>{s.birthdays.length} birthday{s.birthdays.length === 1 ? '' : 's'} · repeat every year · never added to plans</span>
         <button className="btn sm accent" onClick={() => setEdit({ id: '', name: '', month: 1, day: 1, year: null, note: '' })}>+ birthday</button>
       </div>
+
+      {s.birthdays.length > 0 && (
+        <div className="row" style={{ marginBottom: 10 }}>
+          <button className={`chip${filter === 'all' ? ' on' : ''}`} onClick={() => setFilter('all')}>all · {s.birthdays.length}</button>
+          {GROUP_ORDER.map((g) => (
+            <button key={g} className={`chip${filter === g ? ' on' : ''}`} onClick={() => setFilter(g)}>{GROUPS[g].ico} {GROUPS[g].plural} · {count(g)}</button>
+          ))}
+        </div>
+      )}
 
       {sugg.length > 0 && (
         <div className="card stack" style={{ marginBottom: 12, borderStyle: 'dashed' }}>
@@ -39,7 +60,7 @@ export function Birthdays() {
         </div>
       )}
 
-      {list.length === 0 && !sugg.length && <p className="empty">no birthdays yet. add one with + birthday.</p>}
+      {list.length === 0 && !sugg.length && <p className="empty">{filter === 'all' ? 'no birthdays yet. add one with + birthday.' : `no ${GROUPS[filter].plural} yet. tap a birthday to set its type.`}</p>}
       {list.length > 0 && (
         <div className="card lines">
           {list.map(({ b, date }) => {
@@ -47,7 +68,7 @@ export function Birthdays() {
             const age = turns(b, date);
             return (
               <button key={b.id} className={`line bday${n <= 7 ? ' soon' : ''}${n === 0 ? ' today' : ''}`} onClick={() => setEdit(b)}>
-                <span className="nm">🎂 {b.name}</span>
+                <span className="nm">🎂 {b.name}{b.group && <span className={`bgroup g-${b.group}`}>{GROUPS[b.group].ico} {GROUPS[b.group].label}</span>}</span>
                 <span className="amt">{b.day} {MONTHS[b.month - 1]}</span>
                 <span className="nt">{dow(date)} {fmtShort(date)} · {whenTxt(n)}{age ? ` · turns ${age}` : ''}{b.note ? ` · ${b.note}` : ''}</span>
               </button>
@@ -84,6 +105,13 @@ function BirthdayEditor({ b: initial, onClose }: { b: Birthday; onClose: () => v
         <label className="field"><span className="label">name</span>
           <input className="input" autoFocus={isNew} value={b.name} onChange={(e) => setB({ ...b, name: e.target.value })} placeholder="name" />
         </label>
+        <div className="field"><span className="label">who</span>
+          <div className="row">
+            {GROUP_ORDER.map((g) => (
+              <button key={g} className={`chip${b.group === g ? ' on' : ''}`} onClick={() => setB({ ...b, group: b.group === g ? undefined : g })}>{GROUPS[g].ico} {GROUPS[g].label}</button>
+            ))}
+          </div>
+        </div>
         <div className="grid3">
           <label className="field"><span className="label">day</span>
             <select className="select" value={b.day} onChange={(e) => setB({ ...b, day: Number(e.target.value) })}>

@@ -10,7 +10,7 @@ import { DayEditor } from './DayEditor';
 import { payDate } from './Money';
 import { MonthReview, monthReview, reviewMonthForToday } from './Review';
 import { daysUntil, nextDate, turns, upcomingBirthdays } from '../birthdays';
-import { whenTxt } from './Birthdays';
+import { GROUPS, whenTxt } from './Birthdays';
 
 const daysBetween = (a: string, b: string) => Math.round((parse(b).getTime() - parse(a).getTime()) / 86400000);
 const inDays = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n}d`);
@@ -76,7 +76,7 @@ export function Today({ openData }: { openData: () => void }) {
         <div className="bday-card">
           {upcomingBirthdays(s, 7).map(({ b, date }) => (
             <button key={b.id} className="spread" onClick={() => setEditing(date)}>
-              <span>🎂 <b>{b.name}</b>{turns(b, date) ? <span className="faint"> turns {turns(b, date)}</span> : null}</span>
+              <span>🎂 <b>{b.name}</b>{turns(b, date) ? <span className="faint"> turns {turns(b, date)}</span> : null}{b.group ? <span className="faint"> · {GROUPS[b.group].ico} {GROUPS[b.group].label}</span> : null}</span>
               <span className="mono" style={{ fontSize: 12, color: daysUntil(date) === 0 ? 'var(--holiday)' : 'var(--muted)' }}>{daysUntil(date) === 0 ? 'today 🎉' : `${dow(date)} · ${whenTxt(daysUntil(date))}`}</span>
             </button>
           ))}

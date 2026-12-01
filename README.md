@@ -93,7 +93,7 @@ Add more with **+ gift**. Tap a gift to edit it, change its type or delete it.
 
 ### Birthdays
 
-**goals → 🎂** is a list of birthdays (name, day, month, optional birth year and a note). They repeat every year and are **reminders only: they never take a goal / workout / plan slot.**
+**goals → 🎂** is a list of birthdays (name, day, month, 🏠 family / 🫂 friend / 💼 colleague, optional birth year and a note), with filter chips per group. They repeat every year and are **reminders only: they never take a goal / workout / plan slot.**
 
 - The day shows a pink **🎂 Name · 32** tag, and month view shows a small 🎂.
 - **Today** shows a 🎂 card for any birthday in the next 7 days ("Alex turns 32 · Fri · in 3 days"), and "coming up" always lists the next one.

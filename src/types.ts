@@ -102,7 +102,10 @@ export interface Birthday {
   day: number; // 1–31
   year: number | null; // birth year if known (for "turns 32")
   note: string;
+  group?: BirthdayGroup; // missing on older entries = not set
 }
+
+export type BirthdayGroup = 'family' | 'friend' | 'colleague';
 
 export type GiftKind = 'main' | 'fun' | 'shared' | 'gift';
 

@@ -6,6 +6,7 @@ import type { Day, MarkKind, Slot, State } from '../types';
 import { DayEditor } from './DayEditor';
 import { Flag } from '../flags';
 import { birthdaysOn, turns } from '../birthdays';
+import { GROUPS } from './Birthdays';
 import { MonthReview } from './Review';
 import { Search } from './Search';
 
@@ -124,7 +125,7 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
             </span>
           ))}
           {birthdaysOn(s, date).map((b) => (
-            <span key={b.id} className="tag bday">🎂 {b.name}{turns(b, date) ? ` · ${turns(b, date)}` : ''}</span>
+            <span key={b.id} className="tag bday">🎂 {b.name}{turns(b, date) ? ` · ${turns(b, date)}` : ''}{b.group ? ` ${GROUPS[b.group].ico}` : ''}</span>
           ))}
           {day.kg != null && <span className="kg">⚖ {day.kg.toFixed(2)} kg</span>}
           {counted.length > 0 && (

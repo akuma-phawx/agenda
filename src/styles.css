@@ -419,3 +419,5 @@ button.line.bday.today .nm { color: #ff9ad5; font-weight: 600; }
 .ylegend { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; margin-top: 14px; font: 11px var(--mono); color: var(--faint); }
 .ylegend .yc { width: 11px; display: inline-block; vertical-align: -1px; }
 .ylegend span { display: inline-flex; align-items: center; gap: 4px; }
+.bgroup { font: 10px var(--mono); margin-left: 8px; padding: 1px 6px; border-radius: 5px; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); vertical-align: 2px; text-transform: uppercase; letter-spacing: 0.04em; }
+.bgroup.g-family { --c: #f5b86b; } .bgroup.g-friend { --c: #7cc4ff; } .bgroup.g-colleague { --c: #b9a4ff; }
