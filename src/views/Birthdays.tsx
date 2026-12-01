@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { dow, fmtShort } from '../dates';
-import { daysUntil, nextDate, suggestionsFromAgenda, turns } from '../birthdays';
+import { daysUntil, nextDate, turns } from '../birthdays';
 import { mutate, uid, useApp } from '../store';
 import type { Birthday, BirthdayGroup } from '../types';
 import { NumInput, Sheet } from '../ui';
@@ -25,11 +25,6 @@ export function Birthdays() {
     .map((b) => ({ b, date: nextDate(b) }))
     .sort((a, z) => a.date.localeCompare(z.date));
   const count = (g: BirthdayGroup) => s.birthdays.filter((b) => b.group === g).length;
-  const sugg = suggestionsFromAgenda(s);
-
-  const addAll = (items: typeof sugg) =>
-    mutate((st) => { items.forEach((x) => st.birthdays.push({ id: uid(), name: x.name, month: x.month, day: x.day, year: null, note: '' })); },
-      `added ${items.length} birthday${items.length === 1 ? '' : 's'}`);
 
   return (
     <>
@@ -47,20 +42,7 @@ export function Birthdays() {
         </div>
       )}
 
-      {sugg.length > 0 && (
-        <div className="card stack" style={{ marginBottom: 12, borderStyle: 'dashed' }}>
-          <span className="label">found in your agenda</span>
-          {sugg.map((x) => (
-            <div key={x.name} className="spread">
-              <span>🎂 {x.name} <span className="mono faint" style={{ fontSize: 12 }}>· {x.day} {MONTHS[x.month - 1]}</span></span>
-              <button className="btn sm" onClick={() => addAll([x])}>+ add</button>
-            </div>
-          ))}
-          {sugg.length > 1 && <button className="btn sm primary" style={{ alignSelf: 'flex-start' }} onClick={() => addAll(sugg)}>add all {sugg.length}</button>}
-        </div>
-      )}
-
-      {list.length === 0 && !sugg.length && <p className="empty">{filter === 'all' ? 'no birthdays yet. add one with + birthday.' : `no ${GROUPS[filter].plural} yet. tap a birthday to set its type.`}</p>}
+      {list.length === 0 && <p className="empty">{filter === 'all' ? 'no birthdays yet. add one with + birthday.' : `no ${GROUPS[filter].plural} yet. tap a birthday to set its type.`}</p>}
       {list.length > 0 && (
         <div className="card lines">
           {list.map(({ b, date }) => {

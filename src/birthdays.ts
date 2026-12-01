@@ -33,30 +33,3 @@ export const upcomingBirthdays = (s: State, days: number, from = today()) => {
     .filter((x) => x.date <= end)
     .sort((a, z) => a.date.localeCompare(z.date));
 };
-
-const BDAY_RE = /birthday|b-?day|γενέθλια|🎂/i;
-
-/** Birthdays mentioned in agenda items ("🎂 alex birthday") that aren't in the list yet. */
-export const suggestionsFromAgenda = (s: State) => {
-  const known = new Set(s.birthdays.map((b) => b.name.toLowerCase()));
-  const found = new Map<string, { name: string; month: number; day: number }>();
-  for (const [date, day] of Object.entries(s.days)) {
-    for (const sl of [day.goal, day.workout, ...day.plans]) {
-      if (!BDAY_RE.test(sl.text)) continue;
-      const name = sl.text
-        .replace(/\p{Extended_Pictographic}|️|‍/gu, '')
-        .replace(/\b\d{1,2}:\d{2}\b/g, '')
-        .replace(/birthday|b-?day|γενέθλια|party|gift/gi, '')
-        .replace(/'s\b|’s\b/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-      if (!name) continue;
-      const nice = name.charAt(0).toUpperCase() + name.slice(1);
-      const key = nice.toLowerCase();
-      if (known.has(key) || found.has(key)) continue;
-      const d = parse(date);
-      found.set(key, { name: nice, month: d.getMonth() + 1, day: d.getDate() });
-    }
-  }
-  return [...found.values()];
-};

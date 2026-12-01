@@ -98,7 +98,6 @@ Add more with **+ gift**. Tap a gift to edit it, change its type or delete it.
 - The day shows a pink **🎂 Name · 32** tag, and month view shows a small 🎂.
 - **Today** shows a 🎂 card for any birthday in the next 7 days ("Alex turns 32 · Fri · in 3 days"), and "coming up" always lists the next one.
 - The list is sorted by the next birthday, with how many days are left.
-- **Found in your agenda:** items like "🎂 alex birthday" are picked up as one-tap suggestions.
 - 29 February shows on the 28th in non-leap years.
 
 ### Year heatmap
