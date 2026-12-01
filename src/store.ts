@@ -26,6 +26,7 @@ export const emptyState = (): State => ({
   house: { price: 0, mortgage: 0, deedYear: new Date().getFullYear(), starter: false, ownerOccupied: true, myMoney: 0, items: [] },
   settings: { kgGoal: null },
   gifts: [],
+  birthdays: [],
 });
 
 let state: State = emptyState();

@@ -3,6 +3,7 @@ import { daysUntilMonthEnd, fmtMonthShort, fmtShort, today } from '../dates';
 import { isDone, mutate, uid, useApp } from '../store';
 import type { Goal, GoalStatus, Priority } from '../types';
 import { Gifts } from './Gifts';
+import { Birthdays } from './Birthdays';
 import { Sheet } from '../ui';
 
 const STATUS_LABEL: Record<GoalStatus, string> = { preparing: '📋 preparing', progress: '⏳ in progress', done: '✅ completed' };
@@ -10,18 +11,20 @@ const NEXT: Record<GoalStatus, GoalStatus> = { preparing: 'progress', progress: 
 const PRIO_ORDER: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
 
 export function Goals() {
-  const [view, setView] = useState<'goals' | 'gifts'>(() => (localStorage.getItem('goalsView') as 'goals' | 'gifts') || 'goals');
-  const set = (v: 'goals' | 'gifts') => { setView(v); localStorage.setItem('goalsView', v); };
+  type V = 'goals' | 'gifts' | 'bdays';
+  const [view, setView] = useState<V>(() => (localStorage.getItem('goalsView') as V) || 'goals');
+  const set = (v: V) => { setView(v); localStorage.setItem('goalsView', v); };
   return (
     <>
       <header className="top">
-        <h1><span className="num">02</span>{view === 'goals' ? 'goals' : 'gifts'}</h1>
+        <h1><span className="num">02</span>{view === 'goals' ? 'goals' : view === 'gifts' ? 'gifts' : 'birthdays'}</h1>
         <div className="seg">
           <button className={view === 'goals' ? 'on' : ''} onClick={() => set('goals')}>goals</button>
-          <button className={view === 'gifts' ? 'on' : ''} onClick={() => set('gifts')}>🎄 gifts</button>
+          <button className={view === 'gifts' ? 'on' : ''} onClick={() => set('gifts')} aria-label="Christmas gifts">🎄</button>
+          <button className={view === 'bdays' ? 'on' : ''} onClick={() => set('bdays')} aria-label="Birthdays">🎂</button>
         </div>
       </header>
-      {view === 'goals' ? <GoalList /> : <Gifts />}
+      {view === 'goals' ? <GoalList /> : view === 'gifts' ? <Gifts /> : <Birthdays />}
     </>
   );
 }

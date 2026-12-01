@@ -29,8 +29,8 @@ It uses the same dark, techy look as my [portfolio](https://github.com/akuma-pha
 | Tab | What it does |
 | --- | --- |
 | **◉ today** | **⏰ Next up** (next timed item with a countdown), items left over from the past week, today's and tomorrow's day cards. In the last days of a month and the first days of the next, a card opens that month's review. Quick weigh-in with a goal line on a 30-day chart. Goal-task and workout streaks. **Coming up**: next on call, day off, holiday and payday with a countdown. The three goals due next. A backup reminder when needed. ⚙ opens **data**. |
-| **▦ agenda** | **Week** view (cards per day) and **month** view (calendar grid). Swipe left/right or use prev / this / next. Tap a day to edit it. In month view, **tap sets** marks days off, on-call days or holidays with one tap each. **🔍 Search** finds any item across the year. **📊 Month review** sums up a month. |
-| **◎ goals** | Life goals grouped **by area** or **by date**, with priority, status (📋 preparing → ⏳ in progress → ✅ completed, tap to advance), time left, and how many days you worked on each one. Switch to **🎄 gifts** at the top for the Christmas gift list. |
+| **▦ agenda** | **Week** view (cards per day), **month** view (calendar grid) and **year** heatmap. Swipe left/right or use prev / this / next. Tap a day to edit it. In month view, **tap sets** marks days off, on-call days or holidays with one tap each. **🔍 Search** finds any item across the year. **📊 Month review** sums up a month. |
+| **◎ goals** | Life goals grouped **by area** or **by date**, with priority, status (📋 preparing → ⏳ in progress → ✅ completed, tap to advance), time left, and how many days you worked on each one. Switch at the top to **🎄** the Christmas gift list or **🎂** birthdays. |
 | **€ money** | Monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. Next payday countdown. |
 | **⌂ house** | Dutch house-purchase calculator: down payment, deposit fee, transfer tax (starter exemption, 2% / 8%), 5% buffer, and a running total compared with the cash you have. |
 | **⚙ data** | Export / import a JSON backup, Google Drive backup, storage status. |
@@ -78,7 +78,7 @@ All of these can be undone.
 
 ### Christmas gifts
 
-**goals → 🎄 gifts** is a simple list of who you're buying for this Christmas. Each person has their gifts, each with a note of what it is and a ✓ when it's bought. The header counts down to the 25th and shows how many you've bought; **to buy** hides what's done.
+**goals → 🎄** is a simple list of who you're buying for this Christmas. Each person has their gifts, each with a note of what it is and a ✓ when it's bought. The header counts down to the 25th and shows how many you've bought; **to buy** hides what's done.
 
 To create the list, paste one line per gift:
 
@@ -91,9 +91,23 @@ Nick                      → one gift
 
 Add more with **+ gift**. Tap a gift to edit it, change its type or delete it.
 
+### Birthdays
+
+**goals → 🎂** is a list of birthdays (name, day, month, optional birth year and a note). They repeat every year and are **reminders only: they never take a goal / workout / plan slot.**
+
+- The day shows a pink **🎂 Name · 32** tag, and month view shows a small 🎂.
+- **Today** shows a 🎂 card for any birthday in the next 7 days ("Alex turns 32 · Fri · in 3 days"), and "coming up" always lists the next one.
+- The list is sorted by the next birthday, with how many days are left.
+- **Found in your agenda:** items like "🎂 alex birthday" are picked up as one-tap suggestions.
+- 29 February shows on the 28th in non-leap years.
+
+### Year heatmap
+
+**agenda → year** shows the whole year as 12 small month grids. Each day is coloured by how much of what you planned got done, from dim to full mint. A day where everything planned was missed shows red, and future days with plans show as outlines. Below it: % done, perfect days and the longest run of them, days tracked and workouts. Tap a day to open it, or a month name to jump to that month. Swipe to change year.
+
 ### Undo
 
-Status taps, clear, move, deletes (goals, gifts, budget and house items), ticking gifts and day-type marks all show an **undo** bar for 5 seconds. Typing doesn't, because you can just edit it back.
+Status taps, clear, move, deletes (goals, gifts, birthdays, budget and house items), ticking gifts and day-type marks all show an **undo** bar for 5 seconds. Typing doesn't, because you can just edit it back.
 
 ### Search
 

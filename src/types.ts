@@ -92,6 +92,16 @@ export interface State {
   house: House;
   settings: Settings;
   gifts: Gift[];
+  birthdays: Birthday[];
+}
+
+export interface Birthday {
+  id: string;
+  name: string;
+  month: number; // 1–12
+  day: number; // 1–31
+  year: number | null; // birth year if known (for "turns 32")
+  note: string;
 }
 
 export type GiftKind = 'main' | 'fun' | 'shared' | 'gift';

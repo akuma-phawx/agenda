@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BACKUP_EVERY, backupAge, exportBackup } from '../backup';
 import { backupNow, clientId, connect, driveBackupDue, driveEnabled, lastDriveBackupDay, tokenValid, useDrive } from '../drive';
-import { addDays, addMonths, daysUntilMonthEnd, fmtLong, fmtMonthShort, fmtShort, monthKey, parse, today } from '../dates';
+import { addDays, addMonths, daysUntilMonthEnd, dow, fmtLong, fmtMonthShort, fmtShort, monthKey, parse, today } from '../dates';
 import { getDay, kgSeries, markMissed, moveUnfinished, mutate, nowMins, slotName, timeOf, unfinished, updateDay, useApp, type SlotRef } from '../store';
 import type { MarkKind, State } from '../types';
 import { NumInput, useToast } from '../ui';
@@ -9,6 +9,8 @@ import { DayCard, KgSpark, StatusLegend, StreakTiles } from './Calendar';
 import { DayEditor } from './DayEditor';
 import { payDate } from './Money';
 import { MonthReview, monthReview, reviewMonthForToday } from './Review';
+import { daysUntil, nextDate, turns, upcomingBirthdays } from '../birthdays';
+import { whenTxt } from './Birthdays';
 
 const daysBetween = (a: string, b: string) => Math.round((parse(b).getTime() - parse(a).getTime()) / 86400000);
 const inDays = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n}d`);
@@ -70,6 +72,16 @@ export function Today({ openData }: { openData: () => void }) {
         </button>
       )}
 
+      {upcomingBirthdays(s, 7).length > 0 && (
+        <div className="bday-card">
+          {upcomingBirthdays(s, 7).map(({ b, date }) => (
+            <button key={b.id} className="spread" onClick={() => setEditing(date)}>
+              <span>🎂 <b>{b.name}</b>{turns(b, date) ? <span className="faint"> turns {turns(b, date)}</span> : null}</span>
+              <span className="mono" style={{ fontSize: 12, color: daysUntil(date) === 0 ? 'var(--holiday)' : 'var(--muted)' }}>{daysUntil(date) === 0 ? 'today 🎉' : `${dow(date)} · ${whenTxt(daysUntil(date))}`}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <NextUp s={s} onOpen={setEditing} />
       <CarryOver s={s} />
 
@@ -119,6 +131,15 @@ export function Today({ openData }: { openData: () => void }) {
             {u.m && <span className="amt" style={{ color: u.c }}>{inDays(daysBetween(t, u.m.date))}</span>}
           </div>
         ))}
+        {s.birthdays.length > 0 && (() => {
+          const nb = s.birthdays.map((b) => ({ b, date: nextDate(b, t) })).sort((a, z) => a.date.localeCompare(z.date))[0];
+          return (
+            <div className="line">
+              <span className="nm"><span>🎂</span><span>{nb.b.name}<span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(nb.date)}</span></span></span>
+              <span className="amt" style={{ color: 'var(--holiday)' }}>{inDays(daysBetween(t, nb.date))}</span>
+            </div>
+          );
+        })()}
         {s.budget.salary > 0 && <div className="line">
           <span className="nm"><span>💶</span><span>payday<span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(pay)}</span></span></span>
           <span className="amt" style={{ color: 'var(--accent)' }}>{inDays(daysBetween(t, pay))}</span>

@@ -4,6 +4,7 @@ import { getDay, hasMark, isFilled, moveSlot, moveUnfinished, mutate, unfinished
 import type { Day, Slot, Status } from '../types';
 import { NumInput, Sheet, useToast } from '../ui';
 import { codeToEmoji, COUNTRIES, countryName, emojiToCode, Flag } from '../flags';
+import { birthdaysOn, turns } from '../birthdays';
 
 const DEFAULT_FLAGS = ['🇳🇱', '🇬🇷', '🇧🇬', '🇦🇪', '🇮🇹', '🇩🇪', '🇧🇪'];
 
@@ -59,6 +60,9 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
           ))}
         </div>
 
+        {birthdaysOn(s, date).map((b) => (
+          <div key={b.id} className="bday-line">🎂 <b>{b.name}</b>'s birthday{turns(b, date) ? ` · turns ${turns(b, date)}` : ''}{b.note ? <span className="faint"> · {b.note}</span> : null}</div>
+        ))}
         {unfinished(s, date).length > 0 && (
           <button className="btn sm" style={{ alignSelf: 'flex-start' }}
             onClick={() => { const r = moveUnfinished([date], addDays(date, 1), (n) => `${n} unfinished moved to ${fmtShort(addDays(date, 1))}`); if (r.left && !r.moved) show('Next day is full.'); }}>

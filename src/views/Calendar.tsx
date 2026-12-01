@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { addDays, addMonths, dayNum, dow, fmtMonth, monthGrid, monthKey, today, weekRange, weekStart } from '../dates';
+import { addDays, addMonths, dayNum, daysInMonth, dow, fmtMonth, monthGrid, monthKey, parse, today, weekRange, weekStart } from '../dates';
 import { getDay, goalStreak, hasMark, isDone, isFilled, nextStatus, nowMins, STATUS, timeOf, toggleMark, updateDay, useApp, workoutStreak } from '../store';
 import { useSwipe } from '../ui';
 import type { Day, MarkKind, Slot, State } from '../types';
 import { DayEditor } from './DayEditor';
 import { Flag } from '../flags';
+import { birthdaysOn, turns } from '../birthdays';
 import { MonthReview } from './Review';
 import { Search } from './Search';
 
@@ -15,12 +16,13 @@ export const MARKS: { kind: MarkKind; label: string }[] = [
 ];
 
 export function Calendar() {
-  const [mode, setMode] = useState<'week' | 'month'>(() => (localStorage.getItem('calMode') as 'week' | 'month') || 'week');
+  type Mode = 'week' | 'month' | 'year';
+  const [mode, setMode] = useState<Mode>(() => (localStorage.getItem('calMode') as Mode) || 'week');
   const [anchor, setAnchor] = useState(today());
   const [editing, setEditing] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [review, setReview] = useState<string | null>(null);
-  const setM = (m: 'week' | 'month') => { setMode(m); localStorage.setItem('calMode', m); };
+  const setM = (m: Mode) => { setMode(m); localStorage.setItem('calMode', m); };
 
   return (
     <>
@@ -31,13 +33,14 @@ export function Calendar() {
         <div className="seg" role="group" aria-label="View">
           <button className={mode === 'week' ? 'on' : ''} onClick={() => setM('week')}>week</button>
           <button className={mode === 'month' ? 'on' : ''} onClick={() => setM('month')}>month</button>
+          <button className={mode === 'year' ? 'on' : ''} onClick={() => setM('year')}>year</button>
         </div>
         </div>
       </header>
 
-      {mode === 'week'
-        ? <Week start={weekStart(anchor)} setAnchor={setAnchor} onOpen={setEditing} />
-        : <Month mkey={monthKey(anchor)} setAnchor={setAnchor} onOpen={setEditing} onWeek={(d) => { setAnchor(d); setM('week'); }} onReview={setReview} />}
+      {mode === 'year' && <Year year={Number(anchor.slice(0, 4))} setAnchor={setAnchor} onOpen={setEditing} onMonth={(m) => { setAnchor(m + '-01'); setM('month'); }} />}
+      {mode === 'week' && <Week start={weekStart(anchor)} setAnchor={setAnchor} onOpen={setEditing} />}
+      {mode === 'month' && <Month mkey={monthKey(anchor)} setAnchor={setAnchor} onOpen={setEditing} onWeek={(d) => { setAnchor(d); setM('week'); }} onReview={setReview} />}
 
       {editing && <DayEditor date={editing} onDate={setEditing} onClose={() => setEditing(null)} />}
       {searching && <Search onClose={() => setSearching(false)} onOpen={(d) => { setSearching(false); setAnchor(d); setEditing(d); }} />}
@@ -119,6 +122,9 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
               {m.kind === 'oncall' && <i className="ping" aria-hidden="true" />}
               {m.kind === 'off' ? '🏖 ' : m.kind === 'holiday' ? '🎉 ' : ''}{m.label}
             </span>
+          ))}
+          {birthdaysOn(s, date).map((b) => (
+            <span key={b.id} className="tag bday">🎂 {b.name}{turns(b, date) ? ` · ${turns(b, date)}` : ''}</span>
           ))}
           {day.kg != null && <span className="kg">⚖ {day.kg.toFixed(2)} kg</span>}
           {counted.length > 0 && (
@@ -254,6 +260,7 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
               <span className="n">{dayNum(d)}</span>
               <span className="f"><Flag loc={day.loc} size="sm" /></span>
               {hasMark(s, 'oncall', d) && <i className="ping corner" aria-label="on call" />}
+              {birthdaysOn(s, d).length > 0 && <span className="mbday" aria-label="birthday">🎂</span>}
               <span className="dots">
                 {slots.filter((sl) => sl.status !== 'free').slice(0, 6).map((sl, i) => <i key={i} className={`s-${sl.status}`} />)}
               </span>
@@ -329,6 +336,86 @@ export function KgSpark({ points, goal }: { points: { d: string; kg: number }[];
           - - goal {goal} kg · {toGo <= 0 ? `reached ✓ (${Math.abs(toGo).toFixed(2)} under)` : `${toGo.toFixed(2)} kg to go`}
         </div>
       )}
+    </>
+  );
+}
+
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** How a day did: share of planned items that got done (past/today only). */
+const dayLevel = (s: State, date: string, t: string) => {
+  const d = getDay(s, date);
+  const sl = [d.goal, d.workout, ...d.plans].filter((x) => isFilled(x) && x.status !== 'free');
+  if (date > t) return sl.length ? 'f' : 'e';
+  if (!sl.length) return 'e';
+  const r = sl.filter(isDone).length / sl.length;
+  if (r === 0) return sl.some((x) => x.status === 'missed') ? 'x' : 'p';
+  return r < 0.5 ? 'l1' : r < 0.8 ? 'l2' : r < 1 ? 'l3' : 'l4';
+};
+
+function Year({ year, setAnchor, onOpen, onMonth }: { year: number; setAnchor: (d: string) => void; onOpen: (d: string) => void; onMonth: (m: string) => void }) {
+  const s = useApp();
+  const t = today();
+  const swipe = useSwipe(() => setAnchor(`${year + 1}-01-01`), () => setAnchor(`${year - 1}-01-01`));
+
+  const stats = useMemo(() => {
+    let tracked = 0, perfect = 0, done = 0, total = 0, workouts = 0, best = 0, cur = 0;
+    for (let d = `${year}-01-01`; d <= `${year}-12-31` && d <= t; d = addDays(d, 1)) {
+      const day = getDay(s, d);
+      const sl = [day.goal, day.workout, ...day.plans].filter((x) => isFilled(x) && x.status !== 'free');
+      if (['done', 'star', 'fire'].includes(day.workout.status)) workouts++;
+      if (!sl.length) continue;
+      tracked++;
+      const n = sl.filter(isDone).length;
+      done += n; total += sl.length;
+      if (n === sl.length) { perfect++; best = Math.max(best, ++cur); } else cur = 0;
+    }
+    return { tracked, perfect, pct: total ? Math.round((done / total) * 100) : 0, done, workouts, best };
+  }, [s, year, t]);
+
+  return (
+    <>
+      <div className="cal-toolbar">
+        <span className="cal-range">{year}</span>
+        <div className="cal-nav">
+          <button className="btn" onClick={() => setAnchor(`${year - 1}-01-01`)}>← {year - 1}</button>
+          <button className="btn accent" onClick={() => setAnchor(t)}>this year</button>
+          <button className="btn" onClick={() => setAnchor(`${year + 1}-01-01`)}>{year + 1} →</button>
+        </div>
+      </div>
+
+      <div className="year" key={year} {...swipe}>
+        {MON.map((m, i) => {
+          const mkey = `${year}-${String(i + 1).padStart(2, '0')}`;
+          const first = parse(mkey + '-01');
+          const lead = (first.getDay() + 6) % 7;
+          const n = daysInMonth(mkey);
+          return (
+            <div key={m} className="ymonth">
+              <button className="yname" onClick={() => onMonth(mkey)}>{m}</button>
+              <div className="ygrid">
+                {Array.from({ length: lead }, (_, k) => <i key={'b' + k} className="yc blank" />)}
+                {Array.from({ length: n }, (_, k) => {
+                  const d = `${mkey}-${String(k + 1).padStart(2, '0')}`;
+                  return <button key={d} className={`yc ${dayLevel(s, d, t)}${d === t ? ' now' : ''}`} onClick={() => onOpen(d)} aria-label={d} />;
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="ylegend">
+        <span>less</span><i className="yc p" /><i className="yc l1" /><i className="yc l2" /><i className="yc l3" /><i className="yc l4" /><span>more</span>
+        <span style={{ marginLeft: 10 }}><i className="yc x" /> missed</span>
+        <span><i className="yc f" /> planned</span>
+      </div>
+
+      <div className="stats">
+        <div className="stat"><div className="v">{stats.pct}%</div><div className="k">done · {stats.done} items</div></div>
+        <div className="stat"><div className="v">{stats.perfect}</div><div className="k">perfect days · best run {stats.best}</div></div>
+        <div className="stat"><div className="v">{stats.tracked}</div><div className="k">days tracked</div></div>
+        <div className="stat"><div className="v">{stats.workouts}</div><div className="k">workouts done</div></div>
+      </div>
     </>
   );
 }
