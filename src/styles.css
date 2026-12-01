@@ -375,3 +375,16 @@ button.country.on { color: var(--accent); }
 .carry li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .carry li .d { font: 11px var(--mono); color: var(--faint); margin-right: 6px; }
 .carry-today { display: flex; justify-content: center; margin-top: -2px; margin-bottom: 4px; }
+
+/* gifts */
+.gift-person { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
+.gift-person.all { border-color: color-mix(in srgb, var(--s-done) 40%, var(--line)); }
+.gift-who { font-size: 16px; font-weight: 600; }
+.gift-row { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; align-items: center; }
+.gift-check { width: 30px; height: 30px; border-radius: 8px; border: 1.5px solid var(--line-2); background: var(--surface-2); color: var(--accent-ink); font: 700 16px var(--mono); display: grid; place-items: center; }
+.gift-row.bought .gift-check { background: var(--s-done); border-color: var(--s-done); }
+.gift-body { display: flex; flex-direction: column; gap: 1px; border: 0; background: none; padding: 4px 0; text-align: left; min-width: 0; }
+.gift-kind { font: 10px var(--mono); color: var(--faint); text-transform: uppercase; letter-spacing: 0.06em; }
+.gift-note { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.gift-note.empty { color: var(--faint); font: 12px var(--mono); }
+.gift-row.bought .gift-note { color: var(--muted); }

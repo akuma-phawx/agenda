@@ -91,6 +91,18 @@ export interface State {
   transactions: Tx[];
   house: House;
   settings: Settings;
+  gifts: Gift[];
+}
+
+export type GiftKind = 'main' | 'fun' | 'shared' | 'gift';
+
+export interface Gift {
+  id: string;
+  occasion: string; // e.g. "Christmas 2026"
+  who: string;
+  kind: GiftKind;
+  note: string; // what it is
+  bought: boolean;
 }
 
 export interface Settings {

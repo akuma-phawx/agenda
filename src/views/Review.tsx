@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { addMonths, daysInMonth, dow, fmtMonth, fmtShort, monthKey, today } from '../dates';
-import { eur, getDay, hasMark, isDone, isFilled, useApp } from '../store';
+import { getDay, hasMark, isDone, isFilled, useApp } from '../store';
 import type { Day, Slot, State, Status } from '../types';
 import { Sheet } from '../ui';
 import { KgSpark } from './Calendar';
@@ -36,13 +36,6 @@ export function monthReview(s: State, mkey: string) {
   const places = new Map<string, number>();
   ds.forEach((x) => x.day.loc && places.set(x.day.loc, (places.get(x.day.loc) ?? 0) + 1));
 
-  const txs = s.transactions.filter((tx) => tx.date.startsWith(mkey));
-  const inc = txs.filter((x) => x.kind === 'in').reduce((a, x) => a + x.amount, 0);
-  const out = txs.filter((x) => x.kind === 'out').reduce((a, x) => a + x.amount, 0);
-  const fixed = new Set(s.budget.groups.flatMap((g) => g.items.map((i) => i.name)));
-  const cats = new Map<string, number>();
-  txs.filter((x) => x.kind === 'out' && !fixed.has(x.category)).forEach((x) => cats.set(x.category || '📦 Other', (cats.get(x.category || '📦 Other') ?? 0) + x.amount));
-
   const best = ds
     .map((x) => {
       const sl = [x.day.goal, x.day.workout, ...x.day.plans].filter(counted);
@@ -77,7 +70,6 @@ export function monthReview(s: State, mkey: string) {
     kg,
     marks: { off: all.filter((d) => hasMark(s, 'off', d)).length, oncall: all.filter((d) => hasMark(s, 'oncall', d)).length, holiday: all.filter((d) => hasMark(s, 'holiday', d)).length },
     places: [...places.entries()].sort((a, b) => b[1] - a[1]),
-    money: { inc, out, net: inc - out, cats: [...cats.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3), hasTx: txs.length > 0 },
     best,
     goalWork,
   };
@@ -156,15 +148,6 @@ export function MonthReview({ mkey: initial, onClose, onOpenDay }: { mkey: strin
             </>
           )}
 
-          <div className="section-title" style={{ margin: '8px 0 0' }}>money</div>
-          {!r.money.hasTx ? <p className="empty" style={{ margin: 0 }}>no money entries this month.</p> : (
-            <div className="card lines">
-              <div className="line"><span className="nm">income</span><span className="amt in">{eur(r.money.inc, 0)}</span></div>
-              <div className="line"><span className="nm">outcome</span><span className="amt">{eur(r.money.out, 0)}</span></div>
-              <div className="line total"><span className="nm">net</span><span className="amt" style={{ color: r.money.net >= 0 ? undefined : 'var(--danger)' }}>{eur(r.money.net, 0)}</span></div>
-              {r.money.cats.length > 0 && <div className="line"><span className="nm faint">top spending</span><span className="amt" style={{ fontSize: 12 }}>{r.money.cats.map(([c, v]) => `${c.split(' ')[0]} ${eur(v, 0)}`).join(' · ')}</span></div>}
-            </div>
-          )}
         </div>
       )}
     </Sheet>

@@ -45,7 +45,7 @@ export function Data({ onBack }: { onBack: () => void }) {
           Everything lives in this browser's local database on your phone. Nothing is sent anywhere unless you turn on Drive backup below. If the phone is lost or Safari data is cleared, a backup is the only copy.
         </p>
         <div className="mono faint" style={{ fontSize: 12 }}>
-          {days.length} days ({days[0] ?? '—'} → {days[days.length - 1] ?? '—'}) · {s.goals.length} goals · {s.transactions.length} money entries
+          {days.length} days ({days[0] ?? '—'} → {days[days.length - 1] ?? '—'}) · {s.goals.length} goals
           {usage && ` · ${usage}`}
         </div>
         <div className="mono" style={{ fontSize: 12, color: last || driveEnabled() ? 'var(--muted)' : 'var(--holiday)' }}>last file export: {last ?? 'never'}{driveEnabled() ? ' · Drive backup is on' : ''}</div>

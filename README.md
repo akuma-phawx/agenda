@@ -30,8 +30,8 @@ It uses the same dark, techy look as my [portfolio](https://github.com/akuma-pha
 | --- | --- |
 | **◉ today** | **⏰ Next up** (next timed item with a countdown), items left over from the past week, today's and tomorrow's day cards. In the last days of a month and the first days of the next, a card opens that month's review. Quick weigh-in with a goal line on a 30-day chart. Goal-task and workout streaks. **Coming up**: next on call, day off, holiday and payday with a countdown. The three goals due next. A backup reminder when needed. ⚙ opens **data**. |
 | **▦ agenda** | **Week** view (cards per day) and **month** view (calendar grid). Swipe left/right or use prev / this / next. Tap a day to edit it. In month view, **tap sets** marks days off, on-call days or holidays with one tap each. **🔍 Search** finds any item across the year. **📊 Month review** sums up a month. |
-| **◎ goals** | Life goals grouped **by area** or **by date**, with priority, status (📋 preparing → ⏳ in progress → ✅ completed, tap to advance), time left, and how many days you worked on each one. |
-| **€ money** | **flow**: monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. **log**: real income and outcome per month, compared with the plan, with a "where it went" breakdown. One tap logs the month's salary and fixed costs. |
+| **◎ goals** | Life goals grouped **by area** or **by date**, with priority, status (📋 preparing → ⏳ in progress → ✅ completed, tap to advance), time left, and how many days you worked on each one. Switch to **🎄 gifts** at the top for the Christmas gift list. |
+| **€ money** | Monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. Next payday countdown. |
 | **⌂ house** | Dutch house-purchase calculator: down payment, deposit fee, transfer tax (starter exemption, 2% / 8%), 5% buffer, and a running total compared with the cash you have. |
 | **⚙ data** | Export / import a JSON backup, Google Drive backup, storage status. |
 
@@ -43,7 +43,7 @@ It uses the same dark, techy look as my [portfolio](https://github.com/akuma-pha
 </tr>
 <tr>
 <td><img src="docs/screenshots/month.png" width="240" alt="Month"></td>
-<td><img src="docs/screenshots/money-log.png" width="240" alt="Money log"></td>
+<td><img src="docs/screenshots/money-flow.png" width="240" alt="Money flow"></td>
 <td><img src="docs/screenshots/data.png" width="240" alt="Data and backup"></td>
 </tr>
 </table>
@@ -76,9 +76,24 @@ In the day editor:
 
 All of these can be undone.
 
+### Christmas gifts
+
+**goals → 🎄 gifts** is a simple list of who you're buying for this Christmas. Each person has their gifts, each with a note of what it is and a ✓ when it's bought. The header counts down to the 25th and shows how many you've bought; **to buy** hides what's done.
+
+To create the list, paste one line per gift:
+
+```
+Anna 1                    → main gift
+Anna 2                    → fun gift
+Anna & Nick common gift   → common gift
+Nick                      → one gift
+```
+
+Add more with **+ gift**. Tap a gift to edit it, change its type or delete it.
+
 ### Undo
 
-Status taps, clear, move, deletes (goals, money entries, budget and house items), day-type marks and "log salary + fixed" all show an **undo** bar for 5 seconds. Typing doesn't, because you can just edit it back.
+Status taps, clear, move, deletes (goals, gifts, budget and house items), ticking gifts and day-type marks all show an **undo** bar for 5 seconds. Typing doesn't, because you can just edit it back.
 
 ### Search
 
@@ -93,7 +108,6 @@ Status taps, clear, move, deletes (goals, money entries, budget and house items)
 - best goal and workout streaks, and the best day
 - weight chart, days off / on call / holidays, and where you were
 - life goals worked on
-- income, outcome, net and top spending
 
 ← / → switch months. The current month shows "so far".
 
