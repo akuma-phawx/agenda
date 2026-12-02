@@ -209,7 +209,7 @@ export const WORKOUT_STATUSES: Status[] = ['pending', 'done', 'star', 'fire', 'a
 
 /** Quick-tap cycle on a status badge. */
 export const nextStatus = (s: Status): Status =>
-  ({ pending: 'done', done: 'star', star: 'missed', missed: 'pending' } as Partial<Record<Status, Status>>)[s] ?? 'pending';
+  ({ pending: 'done', done: 'star', star: 'fire', fire: 'missed', missed: 'pending' } as Partial<Record<Status, Status>>)[s] ?? 'pending';
 
 export const isFilled = (slot: Slot) => slot.text.trim() !== '' || ['active', 'potato'].includes(slot.status);
 export const isDone = (slot: Slot) => ['done', 'star', 'fire', 'active', 'potato'].includes(slot.status);

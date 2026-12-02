@@ -139,7 +139,7 @@ Each item's colour bar shows its status; the small label (GOAL / WORKOUT / PLAN)
 | ❌ | missed | didn't happen (red, struck through) | |
 | 🆓 | free | nothing planned | |
 
-Tap the emoji on a card to cycle ⏳ → ✅ → ⭐ → ❌. The day editor has every option.
+Tap the emoji on a card to cycle ⏳ → ✅ → ⭐ → 🔥 → ❌. The day editor has every option.
 
 **Streaks** count goal tasks and workouts done in a row, going back from today. Free days and rest days don't break a streak, a missed or unfinished past day does, and today only counts once it's marked.
 
