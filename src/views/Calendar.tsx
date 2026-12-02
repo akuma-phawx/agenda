@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { addDays, addMonths, dayNum, daysInMonth, dow, fmtMonth, monthGrid, monthKey, parse, today, weekRange, weekStart } from '../dates';
-import { getDay, goalStreak, hasMark, isDone, isFilled, nextStatus, nowMins, STATUS, timeOf, toggleMark, updateDay, useApp, workoutStreak } from '../store';
+import { addDays, addMonths, dayNum, daysInMonth, dow, fmtMonth, fmtShort, monthGrid, monthKey, parse, today, weekRange, weekStart } from '../dates';
+import { getDay, goalStreak, hasMark, isDone, isFilled, kgSeries, nextStatus, nowMins, STATUS, timeOf, toggleMark, updateDay, useApp, workoutStreak } from '../store';
 import { useSwipe } from '../ui';
 import type { Day, MarkKind, Slot, State } from '../types';
 import { DayEditor } from './DayEditor';
@@ -212,6 +212,9 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
   const inMonth = grid.filter((d) => d.startsWith(mkey));
   const [tapMode, setTapMode] = useState<'open' | MarkKind>('open');
   const swipe = useSwipe(() => setAnchor(addMonths(mkey, 1) + '-01'), () => setAnchor(addMonths(mkey, -1) + '-01'));
+  const [kgRange, setKgRange] = useKgRange();
+  // 30-day window ends today, or at the end of the month you're looking at if that's earlier.
+  const kgEnd = inMonth[inMonth.length - 1] < t ? inMonth[inMonth.length - 1] : t;
 
   const stats = useMemo(() => {
     const ds = inMonth.map((d) => getDay(s, d));
@@ -284,8 +287,11 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
         <div className="stat"><div className="v">{stats.oncall}</div><div className="k">on-call days</div></div>
       </div>
 
-      <div className="section-title">kg · {fmtMonth(mkey)}</div>
-      <div className="card"><KgSpark points={stats.kg} goal={s.settings.kgGoal} /></div>
+      <div className="spread" style={{ margin: '22px 0 10px' }}>
+        <span className="section-title" style={{ margin: 0 }}>kg · {kgRange === '30d' ? `30 days to ${fmtShort(kgEnd)}` : fmtMonth(mkey)}</span>
+        <KgRangeToggle value={kgRange} onChange={setKgRange} />
+      </div>
+      <div className="card"><KgSpark points={kgRange === '30d' ? kgSeries(s, addDays(kgEnd, -29), kgEnd) : stats.kg} goal={s.settings.kgGoal} /></div>
 
       <div className="row" style={{ marginTop: 14 }}>
         <button className="btn primary" onClick={() => onReview(mkey)}>📊 month review</button>
@@ -303,6 +309,21 @@ export function StreakTiles({ s }: { s: State }) {
       <div className="stat streak"><div className="v">{g > 0 ? '🔥 ' : ''}{g}</div><div className="k">goal tasks in a row</div></div>
       <div className="stat streak"><div className="v">{w > 0 ? '💪 ' : ''}{w}</div><div className="k">workouts in a row · rest days don't break it</div></div>
     </>
+  );
+}
+
+export type KgRange = '30d' | 'month';
+/** Weight chart range, shared by Today and the month view; remembered on this device. Default: last 30 days. */
+export function useKgRange() {
+  const [r, setR] = useState<KgRange>(() => (localStorage.getItem('kgRange') as KgRange) || '30d');
+  return [r, (v: KgRange) => { setR(v); localStorage.setItem('kgRange', v); }] as const;
+}
+export function KgRangeToggle({ value, onChange }: { value: KgRange; onChange: (v: KgRange) => void }) {
+  return (
+    <div className="seg seg-sm" role="group" aria-label="Weight range">
+      <button className={value === '30d' ? 'on' : ''} onClick={() => onChange('30d')}>30 days</button>
+      <button className={value === 'month' ? 'on' : ''} onClick={() => onChange('month')}>this month</button>
+    </div>
   );
 }
 

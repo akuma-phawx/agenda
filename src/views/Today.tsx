@@ -5,7 +5,7 @@ import { addDays, addMonths, daysUntilMonthEnd, dow, fmtLong, fmtMonthShort, fmt
 import { getDay, kgSeries, markMissed, moveUnfinished, mutate, nowMins, slotName, timeOf, unfinished, updateDay, useApp, type SlotRef } from '../store';
 import type { MarkKind, State } from '../types';
 import { NumInput, useToast } from '../ui';
-import { DayCard, KgSpark, StatusLegend, StreakTiles } from './Calendar';
+import { DayCard, KgRangeToggle, KgSpark, StatusLegend, StreakTiles, useKgRange } from './Calendar';
 import { DayEditor } from './DayEditor';
 import { payDate } from './Money';
 import { MonthReview, monthReview, reviewMonthForToday } from './Review';
@@ -37,7 +37,8 @@ export function Today({ openData }: { openData: () => void }) {
 
   // Most recent weigh-in before today, for the delta.
   const prev = kgSeries(s, '0000-00-00', addDays(t, -1)).pop();
-  const series = kgSeries(s, addDays(t, -30), t);
+  const [kgRange, setKgRange] = useKgRange();
+  const series = kgSeries(s, kgRange === '30d' ? addDays(t, -29) : monthKey(t) + '-01', t);
 
   let pay = payDate(monthKey(t), s.budget.payday);
   if (pay < t) pay = payDate(addMonths(monthKey(t), 1), s.budget.payday);
@@ -116,7 +117,10 @@ export function Today({ openData }: { openData: () => void }) {
           </span>
         )}
         <KgSpark points={series} goal={s.settings.kgGoal} />
-        <span className="mono faint" style={{ fontSize: 11 }}>last 30 days</span>
+        <div className="spread">
+          <span className="mono faint" style={{ fontSize: 11 }}>{kgRange === '30d' ? 'last 30 days' : 'this month'}</span>
+          <KgRangeToggle value={kgRange} onChange={setKgRange} />
+        </div>
       </div>
 
       <div className="stats"><StreakTiles s={s} /></div>
