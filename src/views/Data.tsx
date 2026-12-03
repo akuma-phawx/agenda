@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { exportBackup, lastBackup } from '../backup';
-import { importState, useApp } from '../store';
+import { today } from '../dates';
+import { eraseAll, importState, legacyState, useApp } from '../store';
 import { backupNow, clientId, connect, disconnect, downloadBackup, driveEnabled, KEEP, lastDriveBackup, listBackups, redirectUri, setClientId, tokenValid, useDrive, type DriveFile } from '../drive';
 import { Sheet } from '../ui';
 import { useToast } from '../ui';
@@ -20,11 +21,22 @@ export function Data({ onBack }: { onBack: () => void }) {
 
   const doExport = async () => { if (await exportBackup()) show('backup saved ✓'); };
 
+  // The pre-simplify agenda (goal / workout / plans A–D) stays on the device under its own key.
+  const downloadOld = async () => {
+    const old = await legacyState();
+    if (!old) return show('no old agenda on this device');
+    const blob = new Blob([JSON.stringify(old, null, 1)], { type: 'application/json' });
+    const name = `agenda-old-before-simplify-${today()}.json`;
+    const f = new File([blob], name, { type: 'application/json' });
+    if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: name }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; } }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  };
+
   const doImport = async (f: File) => {
     try {
       const raw = JSON.parse(await f.text());
       const n = raw?.days ? Object.keys(raw.days).length : 0;
-      if (!confirm(`Replace everything in the app with "${f.name}" (${n} days, ${raw?.goals?.length ?? 0} goals)?`)) return;
+      if (!confirm(`Replace everything in the app with "${f.name}" (${n} days, ${raw?.goals?.length ?? 0} goals)?${Object.values(raw?.days ?? {}).some((d: any) => d && 'plans' in d) ? '\n\nThis is an old-version file: goals, gifts, birthdays, money, house, kg, locations and day tags come in; the old agenda items do not.' : ''}`)) return;
       await importState(raw);
       show('imported ✓');
     } catch (e) {
@@ -52,6 +64,7 @@ export function Data({ onBack }: { onBack: () => void }) {
         <div className="row">
           <button className="btn primary" onClick={doExport}>⬇ export backup</button>
           <button className="btn" onClick={() => file.current?.click()}>⬆ import file</button>
+          <button className="btn" onClick={downloadOld}>⬇ old agenda</button>
           <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) doImport(f); e.target.value = ''; }} />
         </div>
       </div>
@@ -65,6 +78,19 @@ export function Data({ onBack }: { onBack: () => void }) {
         </div>
         <div className="line"><span className="nm">Persistent storage</span><span className="amt">{persisted == null ? '?' : persisted ? '✅' : '—'}</span></div>
         <div className="line"><span className="nm">Works offline</span><span className="amt">✅</span></div>
+      </div>
+
+      <div className="section-title" style={{ color: 'var(--danger)' }}>erase</div>
+      <div className="card stack" style={{ borderColor: 'color-mix(in srgb, var(--danger) 40%, var(--line))' }}>
+        <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+          Deletes everything this app stored on this phone: agenda, goals, gifts, birthdays, money, house and the old-version data. Backups you exported and files in Google Drive are not touched.
+        </p>
+        <button className="btn danger" style={{ alignSelf: 'flex-start' }} onClick={async () => {
+          const ok = prompt('This deletes ALL app data on this phone and cannot be undone.\nExport a backup first if you might need it.\n\nType ERASE to confirm.');
+          if (ok?.trim().toUpperCase() !== 'ERASE') return;
+          await eraseAll();
+          show('all data erased');
+        }}>🗑 erase all data on this phone</button>
       </div>
     </>
   );

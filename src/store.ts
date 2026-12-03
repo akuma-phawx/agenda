@@ -1,23 +1,19 @@
 import { useSyncExternalStore } from 'react';
-import { get, set } from 'idb-keyval';
+import { del, get, set } from 'idb-keyval';
 import { addDays, today } from './dates';
-import type { Day, MarkKind, Slot, State, Status } from './types';
+import { SLOTS, type Day, type MarkKind, type Slot, type State, type Status } from './types';
 
-const KEY = 'agenda-state-v1';
+/** v2 = 5 simple slots per day. v1 (goal / workout / plans A–D) is kept untouched under its own key. */
+const KEY = 'agenda-state-v2';
+const LEGACY_KEY = 'agenda-state-v1';
 
 export const uid = () => Math.random().toString(36).slice(2, 12);
 
 export const emptySlot = (): Slot => ({ text: '', status: 'free' });
-export const emptyDay = (): Day => ({
-  loc: '',
-  kg: null,
-  goal: emptySlot(),
-  workout: emptySlot(),
-  plans: [emptySlot(), emptySlot(), emptySlot(), emptySlot()],
-});
+export const emptyDay = (): Day => ({ loc: '', kg: null, slots: Array.from({ length: SLOTS }, emptySlot) });
 
 export const emptyState = (): State => ({
-  version: 1,
+  version: 2,
   days: {},
   marks: { off: [], oncall: [], holiday: [] },
   goals: [],
@@ -97,6 +93,14 @@ export const load = async () => {
   try {
     const saved = await get<State>(KEY);
     if (saved) state = normalize(saved);
+    else {
+      // First run of the simplified version: bring everything over from v1 except the old agenda items.
+      const old = await get<Record<string, unknown>>(LEGACY_KEY);
+      if (old) {
+        state = fromV1(old);
+        await set(KEY, state);
+      }
+    }
   } catch (e) {
     console.error(e);
   }
@@ -105,6 +109,8 @@ export const load = async () => {
   // Ask the browser not to evict our data under storage pressure.
   navigator.storage?.persist?.().catch(() => {});
 };
+
+const VALID: Status[] = ['free', 'pending', 'done', 'missed'];
 
 const normalize = (raw: Partial<State>): State => {
   const base = emptyState();
@@ -115,22 +121,57 @@ const normalize = (raw: Partial<State>): State => {
     budget: { ...base.budget, ...(raw.budget ?? {}) },
     house: { ...base.house, ...(raw.house ?? {}) },
     settings: { ...base.settings, ...(raw.settings ?? {}) },
-    version: 1,
+    version: 2,
   };
   for (const k of Object.keys(s.days)) {
-    const d = { ...emptyDay(), ...s.days[k] };
-    while (d.plans.length < 4) d.plans.push(emptySlot());
-    d.plans = d.plans.slice(0, 4);
+    const d: Day = { ...emptyDay(), ...s.days[k] };
+    d.slots = Array.from({ length: SLOTS }, (_, i) => {
+      const sl = d.slots?.[i];
+      return sl ? { text: sl.text ?? '', status: VALID.includes(sl.status) ? sl.status : 'pending' } : emptySlot();
+    });
     s.days[k] = d;
   }
   return s;
 };
 
+/** Is this a backup from the old (goal / workout / plans) version? */
+const isV1 = (raw: Record<string, unknown>) =>
+  Object.values((raw.days ?? {}) as Record<string, Record<string, unknown>>).some((d) => d && ('plans' in d || 'goal' in d));
+
+/**
+ * Old version → simplified: keeps goals, gifts, birthdays, money, house, settings, day tags,
+ * and each day's location + kg. Agenda items start fresh (they stay in the v1 data / backups).
+ */
+const fromV1 = (raw: Record<string, unknown>): State => {
+  const days: Record<string, Day> = {};
+  for (const [k, v] of Object.entries((raw.days ?? {}) as Record<string, { loc?: string; kg?: number | null }>)) {
+    if (v?.loc || v?.kg != null) days[k] = { ...emptyDay(), loc: v.loc ?? '', kg: v.kg ?? null };
+  }
+  return normalize({ ...(raw as Partial<State>), days });
+};
+
 export const importState = (raw: unknown) => {
   if (!raw || typeof raw !== 'object' || !('days' in raw)) throw new Error('Not an agenda file');
-  state = normalize(raw as Partial<State>);
+  const r = raw as Record<string, unknown>;
+  state = isV1(r) ? fromV1(r) : normalize(r as Partial<State>);
   emit();
   return set(KEY, state);
+};
+
+/** The old version's data on this device, if any (for "download old agenda"). */
+export const legacyState = () => get<Record<string, unknown>>(LEGACY_KEY);
+
+/** Wipe everything this app stored on the device (current and old version). Files in Google Drive are not touched. */
+export const eraseAll = async () => {
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  await del(KEY);
+  await del(LEGACY_KEY);
+  ['lastBackup', 'drive.last', 'drive.lastAt'].forEach((k) => localStorage.removeItem(k));
+  state = emptyState();
+  undo = null;
+  emit();
+  emitUndo();
 };
 
 export const exportState = () => ({ app: 'agenda', exportedAt: new Date().toISOString(), ...state });
@@ -159,34 +200,24 @@ export const toggleMark = (kind: MarkKind, date: string) => {
   }, `${MARK_LABEL[kind]} ${on ? 'removed' : 'set'}`);
 };
 
-export type SlotRef = 'goal' | 'workout' | number; // number = plan index 0–3
-export const slotName = (r: SlotRef) => (r === 'goal' ? 'goal task' : r === 'workout' ? 'workout' : `plan ${'ABCD'[r]}`);
+export const slotName = (i: number) => `slot ${i + 1}`;
 
 /**
- * Move a goal / workout / plan to another day. Plans go into the first free plan slot there.
+ * Move one slot's item to another day, into the first free slot there.
  * Returns an error message, or null when moved.
  */
-export const moveSlot = (from: string, ref: SlotRef, to: string, label: string): string | null => {
+export const moveSlot = (from: string, i: number, to: string, label: string): string | null => {
   if (from === to) return 'Pick a different day.';
-  const src = getDay(state, from);
-  const slot = ref === 'goal' ? src.goal : ref === 'workout' ? src.workout : src.plans[ref];
+  const slot = getDay(state, from).slots[i];
   if (!isFilled(slot)) return 'Nothing to move.';
-  const dst = getDay(state, to);
-  let target: SlotRef;
-  if (ref === 'goal' || ref === 'workout') {
-    if (isFilled(dst[ref]) && dst[ref].status !== 'free') return `That day already has a ${slotName(ref)}.`;
-    target = ref;
-  } else {
-    const i = dst.plans.findIndex((p) => !isFilled(p));
-    if (i < 0) return 'That day already has 4 plans.';
-    target = i;
-  }
-  const moved: Slot = { ...slot, status: slot.status === 'missed' ? 'pending' : slot.status };
+  const j = getDay(state, to).slots.findIndex((p) => !isFilled(p));
+  if (j < 0) return `That day already has ${SLOTS} things.`;
+  const moved: Slot = { ...slot, status: 'pending' };
   mutate((s) => {
     const a = s.days[from] ?? emptyDay();
-    const b = from === to ? a : s.days[to] ?? emptyDay();
-    if (ref === 'goal') a.goal = emptySlot(); else if (ref === 'workout') a.workout = emptySlot(); else a.plans[ref] = emptySlot();
-    if (target === 'goal') b.goal = moved; else if (target === 'workout') b.workout = moved; else b.plans[target] = moved;
+    const b = s.days[to] ?? emptyDay();
+    a.slots[i] = emptySlot();
+    b.slots[j] = moved;
     s.days[from] = a;
     s.days[to] = b;
   }, label);
@@ -196,51 +227,41 @@ export const moveSlot = (from: string, ref: SlotRef, to: string, label: string):
 export const STATUS: Record<Status, { emoji: string; label: string }> = {
   pending: { emoji: '⏳', label: 'to do' },
   done: { emoji: '✅', label: 'done' },
-  star: { emoji: '⭐', label: 'above & beyond' },
-  fire: { emoji: '🔥', label: 'ahead' },
-  active: { emoji: '🚶', label: 'active rest' },
-  potato: { emoji: '🥔', label: 'potato' },
   missed: { emoji: '❌', label: 'missed' },
-  free: { emoji: '🆓', label: 'free' },
+  free: { emoji: '·', label: 'free' },
 };
 
-export const SLOT_STATUSES: Status[] = ['pending', 'done', 'star', 'fire', 'missed', 'free'];
-export const WORKOUT_STATUSES: Status[] = ['pending', 'done', 'star', 'fire', 'active', 'potato', 'missed', 'free'];
-
-/** Quick-tap cycle on a status badge. */
+/** Quick-tap cycle on a status badge: ⏳ → ✅ → ❌ → ⏳ */
 export const nextStatus = (s: Status): Status =>
-  ({ pending: 'done', done: 'star', star: 'fire', fire: 'missed', missed: 'pending' } as Partial<Record<Status, Status>>)[s] ?? 'pending';
+  ({ pending: 'done', done: 'missed', missed: 'pending' } as Partial<Record<Status, Status>>)[s] ?? 'pending';
 
-export const isFilled = (slot: Slot) => slot.text.trim() !== '' || ['active', 'potato'].includes(slot.status);
-export const isDone = (slot: Slot) => ['done', 'star', 'fire', 'active', 'potato'].includes(slot.status);
+export const isFilled = (slot: Slot) => slot.text.trim() !== '';
+export const isDone = (slot: Slot) => slot.status === 'done';
+/** The planned (non-empty) slots of a day. */
+export const planned = (d: Day) => d.slots.filter(isFilled);
 
 export const eur = (n: number, digits = 2) =>
   new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n || 0);
 
-const GOOD = new Set<Status>(['done', 'star', 'fire']);
-
 /**
- * Consecutive days (back from today) where the slot was done.
- * Today still open doesn't break it; days in `skip` (or empty) are passed over; missed / undone past days end it.
+ * Perfect-day streak: consecutive days (back from today) where everything planned got done.
+ * Today doesn't count against you until it's complete; days with nothing planned are skipped.
  */
-export const streak = (s: State, pick: (d: Day) => Slot, skip: Status[]) => {
+export const perfectStreak = (s: State) => {
   const first = Object.keys(s.days).sort()[0];
   if (!first) return 0;
+  const perfect = (d: Day) => { const p = planned(d); return p.length > 0 && p.every(isDone); };
   let d = today();
-  const t = pick(getDay(s, d));
-  if (!GOOD.has(t.status) && t.status !== 'missed') d = addDays(d, -1);
+  if (!perfect(getDay(s, d))) d = addDays(d, -1);
   let n = 0;
   for (; d >= first; d = addDays(d, -1)) {
-    const sl = pick(getDay(s, d));
-    if (GOOD.has(sl.status)) n++;
-    else if (!isFilled(sl) || skip.includes(sl.status)) continue;
+    const day = getDay(s, d);
+    if (!planned(day).length) continue;
+    if (perfect(day)) n++;
     else break;
   }
   return n;
 };
-
-export const goalStreak = (s: State) => streak(s, (d) => d.goal, ['free']);
-export const workoutStreak = (s: State) => streak(s, (d) => d.workout, ['free', 'active', 'potato']);
 
 /** Weigh-ins in [from, to], oldest first. */
 export const kgSeries = (s: State, from: string, to: string) =>
@@ -264,18 +285,12 @@ export const timeOf = (text: string): Timed | null => {
 export const nowMins = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 
 // ---- bulk: unfinished items ----
-/** Slots on a day that are planned but still ⏳. */
-export const unfinished = (s: State, date: string): SlotRef[] => {
-  const d = getDay(s, date);
-  const refs: SlotRef[] = [];
-  if (isFilled(d.goal) && d.goal.status === 'pending') refs.push('goal');
-  if (isFilled(d.workout) && d.workout.status === 'pending') refs.push('workout');
-  d.plans.forEach((p, i) => isFilled(p) && p.status === 'pending' && refs.push(i));
-  return refs;
-};
+/** Indexes of slots on a day that are planned but still ⏳. */
+export const unfinished = (s: State, date: string): number[] =>
+  getDay(s, date).slots.flatMap((p, i) => (isFilled(p) && p.status === 'pending' ? [i] : []));
 
 /**
- * Move every ⏳ item from the given days to `to` (goal/workout into empty slots, plans into free plan slots).
+ * Move every ⏳ item from the given days into free slots on `to`.
  * Items that don't fit stay where they are. One undo step.
  */
 export const moveUnfinished = (from: string[], to: string, label: (moved: number) => string) => {
@@ -287,25 +302,17 @@ export const moveUnfinished = (from: string[], to: string, label: (moved: number
       if (date === to) continue;
       const src = s.days[date];
       if (!src) continue;
-      for (const ref of unfinished(s, date)) {
-        const slot = ref === 'goal' ? src.goal : ref === 'workout' ? src.workout : src.plans[ref];
-        if (ref === 'goal' || ref === 'workout') {
-          if (isFilled(dst[ref]) && dst[ref].status !== 'free') { left++; continue; }
-          dst[ref] = { ...slot };
-          src[ref] = emptySlot();
-        } else {
-          const i = dst.plans.findIndex((p) => !isFilled(p));
-          if (i < 0) { left++; continue; }
-          dst.plans[i] = { ...slot };
-          src.plans[ref] = emptySlot();
-        }
+      for (const i of unfinished(s, date)) {
+        const j = dst.slots.findIndex((p) => !isFilled(p));
+        if (j < 0) { left++; continue; }
+        dst.slots[j] = { ...src.slots[i] };
+        src.slots[i] = emptySlot();
         moved++;
       }
     }
     s.days[to] = dst;
   });
-  // Register undo with the final count in the label.
-  if (moved) { undoSet(label(moved) + (left ? ` · ${left} didn't fit` : ''), prevState); }
+  if (moved) undoSet(label(moved) + (left ? ` · ${left} didn't fit` : ''), prevState);
   else state = prevState, emit();
   return { moved, left };
 };
@@ -318,12 +325,7 @@ export const markMissed = (dates: string[]) => {
     for (const date of dates) {
       const d = s.days[date];
       if (!d) continue;
-      for (const ref of unfinished(s, date)) {
-        if (ref === 'goal') d.goal.status = 'missed';
-        else if (ref === 'workout') d.workout.status = 'missed';
-        else d.plans[ref].status = 'missed';
-        n++;
-      }
+      for (const i of unfinished(s, date)) { d.slots[i].status = 'missed'; n++; }
     }
   });
   if (n) undoSet(`${n} item${n === 1 ? '' : 's'} marked missed`, prevState);

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { BACKUP_EVERY, backupAge, exportBackup } from '../backup';
 import { backupNow, clientId, connect, driveBackupDue, driveEnabled, lastDriveBackupDay, tokenValid, useDrive } from '../drive';
 import { addDays, addMonths, daysUntilMonthEnd, dow, fmtLong, fmtMonthShort, fmtShort, monthKey, parse, today } from '../dates';
-import { getDay, kgSeries, markMissed, moveUnfinished, mutate, nowMins, slotName, timeOf, unfinished, updateDay, useApp, type SlotRef } from '../store';
+import { getDay, kgSeries, markMissed, moveUnfinished, mutate, nowMins, timeOf, unfinished, updateDay, useApp } from '../store';
 import type { MarkKind, State } from '../types';
 import { NumInput, useToast } from '../ui';
 import { DayCard, KgRangeToggle, KgSpark, StatusLegend, StreakTiles, useKgRange } from './Calendar';
@@ -66,10 +66,10 @@ export function Today({ openData }: { openData: () => void }) {
 
       <BackupBanner onSetup={openData} />
 
-      {reviewMonth && rv?.started && (
+      {reviewMonth && rv?.started && rv.total > 0 && (
         <button className="card review-card" onClick={() => setReview(reviewMonth)}>
           <span className="spread"><span className="label">📊 {fmtMonthShort(reviewMonth)} review</span><span className="mono" style={{ color: 'var(--accent)', fontSize: 12 }}>open →</span></span>
-          <span className="mono" style={{ fontSize: 13 }}>{rv.total ? Math.round((rv.done / rv.total) * 100) : 0}% done · {rv.goal.done} goal tasks · {rv.work.done} workouts{rv.kg.length > 1 ? ` · ${(rv.kg[rv.kg.length - 1].kg - rv.kg[0].kg >= 0 ? '+' : '')}${(rv.kg[rv.kg.length - 1].kg - rv.kg[0].kg).toFixed(1)} kg` : ''}</span>
+          <span className="mono" style={{ fontSize: 13 }}>{rv.total ? Math.round((rv.done / rv.total) * 100) : 0}% done · {rv.done}/{rv.total} things · {rv.perfect} perfect days{rv.kg.length > 1 ? ` · ${(rv.kg[rv.kg.length - 1].kg - rv.kg[0].kg >= 0 ? '+' : '')}${(rv.kg[rv.kg.length - 1].kg - rv.kg[0].kg).toFixed(1)} kg` : ''}</span>
         </button>
       )}
 
@@ -221,7 +221,7 @@ function BackupBanner({ onSetup }: { onSetup: () => void }) {
   );
 }
 
-const slotOf = (d: ReturnType<typeof getDay>, r: SlotRef) => (r === 'goal' ? d.goal : r === 'workout' ? d.workout : d.plans[r]);
+const slotOf = (d: ReturnType<typeof getDay>, i: number) => d.slots[i];
 
 /** The next timed ⏳ item: later today, otherwise tomorrow's first one. Re-renders every 30 s. */
 function NextUp({ s, onOpen }: { s: State; onOpen: (d: string) => void }) {
@@ -232,7 +232,7 @@ function NextUp({ s, onOpen }: { s: State; onOpen: (d: string) => void }) {
   const timed = (date: string, from: number) =>
     unfinished(s, date)
       .map((r) => ({ r, tm: timeOf(slotOf(getDay(s, date), r).text) }))
-      .filter((x): x is { r: SlotRef; tm: NonNullable<ReturnType<typeof timeOf>> } => !!x.tm && x.tm.mins >= from)
+      .filter((x): x is { r: number; tm: NonNullable<ReturnType<typeof timeOf>> } => !!x.tm && x.tm.mins >= from)
       .sort((a, b) => a.tm.mins - b.tm.mins)[0];
   let date = t;
   let next = timed(t, now);
@@ -245,7 +245,7 @@ function NextUp({ s, onOpen }: { s: State; onOpen: (d: string) => void }) {
       <span className="when">⏰ {next.tm.label}</span>
       <span style={{ minWidth: 0 }}>
         <span className="what" style={{ display: 'block' }}>{next.tm.rest}</span>
-        <span className="sub2">next up · {slotName(next.r)}{date !== t ? ' · tomorrow' : ''}</span>
+        <span className="sub2">next up{date !== t ? ' · tomorrow' : ' · today'}</span>
       </span>
       <span className="in">{inTxt}</span>
     </button>

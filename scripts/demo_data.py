@@ -16,23 +16,18 @@ days, kg = {}, 76.4
 for n in range(-35, 29):
     d = T + dt.timedelta(days=n)
     past = n < 0
-    def st(p_done=0.85):
+    def st():
         if not past:
             return 'pending'
-        r = random.random()
-        return 'star' if r < 0.12 else 'fire' if r < 0.2 else 'done' if r < p_done else 'missed'
-    goal = S(random.choice(GOALS), st()) if random.random() < 0.8 else F()
-    wr = random.random()
-    workout = (S('🆓 active rest day', 'active') if wr < 0.2 else S('🆓 potato rest day', 'potato') if wr < 0.27
-               else S(random.choice(WORK), st(0.9)))
-    k = random.choice([2, 3, 3, 4])
-    plans = [S(x, st(0.95)) for x in random.sample(PLANS, k)] + [F() for _ in range(4 - k)]
+        return 'done' if random.random() < 0.88 else 'missed'
+    things = random.sample(GOALS + WORK + PLANS, random.choice([3, 4, 4, 5]))
+    slots = [S(x, st()) for x in things] + [F() for _ in range(5 - len(things))]
     if n == 0:
-        plans[0]['status'] = 'done'
+        slots[0]['status'] = 'done'
     if past or n == 0:
         kg += random.uniform(-0.35, 0.25)
     days[d.isoformat()] = {'loc': '🇪🇸' if 10 <= n <= 14 else '🇳🇱', 'kg': round(kg, 2) if (past or n == 0) and random.random() < 0.8 else None,
-                           'goal': goal, 'workout': workout, 'plans': plans}
+                           'slots': slots}
 
 marks = {'oncall': [D(n) for n in (-20, -19, 3, 4, 17)], 'off': [D(n) for n in (10, 11, 12, 13, 14, -8)], 'holiday': [D(n) for n in (-30, 24)]}
 
@@ -47,10 +42,6 @@ goals = [
     {'id': gid(), 'category': '🎯 Personal', 'title': '🇪🇸 Spanish B1', 'target': m(7), 'priority': 'low', 'status': 'progress', 'notes': 'Weekly lessons'},
     {'id': gid(), 'category': '🎯 Personal', 'title': '🎸 Learn 10 songs', 'target': m(-1), 'priority': 'low', 'status': 'done', 'notes': ''},
 ]
-for day in list(days.values())[::3]:
-    if day['goal']['text'] == '💻 side project':
-        day['goal']['goalId'] = goals[0]['id']
-
 it = lambda name, amount, note='': {'id': gid(), 'name': name, 'amount': amount, 'note': note}
 budget = {'salary': 4200, 'payday': 25, 'groups': [
     {'id': gid(), 'name': 'Stays in Wallet', 'items': [it('🏦 Bank fee', 4)]},
@@ -78,7 +69,7 @@ house = {'price': 450000, 'mortgage': 400000, 'deedYear': T.year + 1, 'starter':
     {'id': gid(), 'name': 'Buffer (5%)', 'note': '', 'calc': 'buffer'},
 ]}
 
-out = {'app': 'agenda', 'version': 1, 'days': days, 'marks': marks, 'goals': goals, 'budget': budget,
-       'transactions': tx, 'house': house, 'settings': {'kgGoal': 74}}
+out = {'app': 'agenda', 'version': 2, 'days': days, 'marks': marks, 'goals': goals, 'budget': budget,
+       'transactions': [], 'house': house, 'settings': {'kgGoal': 74}, 'gifts': [], 'birthdays': []}
 json.dump(out, open(sys.argv[1], 'w'), ensure_ascii=False, indent=1)
 print('wrote', sys.argv[1])

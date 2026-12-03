@@ -26,8 +26,7 @@ export function Search({ onClose, onOpen }: { onClose: () => void; onOpen: (date
     if (nq.length < 2) return [] as Hit[];
     const out: Hit[] = [];
     for (const [date, day] of Object.entries(s.days)) {
-      const slots: [string, Slot][] = [['goal', day.goal], ['workout', day.workout], ...day.plans.map((p, i) => [`plan ${'ABCD'[i]}`, p] as [string, Slot])];
-      for (const [kind, slot] of slots) if (isFilled(slot) && norm(slot.text).includes(nq)) out.push({ date, kind, slot });
+      day.slots.forEach((slot: Slot) => { if (isFilled(slot) && norm(slot.text).includes(nq)) out.push({ date, kind: 'agenda', slot }); });
       if (day.loc && (norm(day.loc).includes(nq) || norm(countryName(day.loc)).includes(nq))) out.push({ date, kind: 'location', slot: { text: day.loc, status: 'free' } });
     }
     return out;

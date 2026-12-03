@@ -1,53 +1,33 @@
 import { useMemo, useState } from 'react';
 import { addMonths, daysInMonth, dow, fmtMonth, fmtShort, monthKey, today } from '../dates';
-import { getDay, hasMark, isDone, isFilled, useApp } from '../store';
-import type { Day, Slot, State, Status } from '../types';
+import { getDay, hasMark, isDone, planned, useApp } from '../store';
+import type { State } from '../types';
 import { Sheet } from '../ui';
 import { KgSpark } from './Calendar';
 import { Flag } from '../flags';
-
-const GOOD: Status[] = ['done', 'star', 'fire'];
-const counted = (sl: Slot) => isFilled(sl) && sl.status !== 'free';
-
-/** Longest run of done slots within the given days (skip-statuses and empty days don't break it). */
-const bestRun = (s: State, days: string[], pick: (d: Day) => Slot, skip: Status[]) => {
-  let best = 0, cur = 0;
-  for (const d of days) {
-    const sl = pick(getDay(s, d));
-    if (GOOD.includes(sl.status)) best = Math.max(best, ++cur);
-    else if (!isFilled(sl) || skip.includes(sl.status)) continue;
-    else cur = 0;
-  }
-  return best;
-};
 
 export function monthReview(s: State, mkey: string) {
   const t = today();
   const all = Array.from({ length: daysInMonth(mkey) }, (_, i) => `${mkey}-${String(i + 1).padStart(2, '0')}`);
   const days = all.filter((d) => d <= t);
-  const ds = days.map((d) => ({ d, day: getDay(s, d) }));
-
-  const goal = ds.map((x) => x.day.goal).filter(counted);
-  const work = ds.map((x) => x.day.workout).filter((w) => isFilled(w));
-  const plans = ds.flatMap((x) => x.day.plans).filter(counted);
-  const every = [...goal, ...work.filter((w) => w.status !== 'free'), ...plans];
+  const ds = days.map((d) => ({ d, day: getDay(s, d), items: planned(getDay(s, d)) }));
+  const every = ds.flatMap((x) => x.items);
 
   const kg = ds.filter((x) => x.day.kg != null).map((x) => ({ d: x.d, kg: x.day.kg as number }));
   const places = new Map<string, number>();
   ds.forEach((x) => x.day.loc && places.set(x.day.loc, (places.get(x.day.loc) ?? 0) + 1));
 
-  const best = ds
-    .map((x) => {
-      const sl = [x.day.goal, x.day.workout, ...x.day.plans].filter(counted);
-      return { d: x.d, done: sl.filter(isDone).length, total: sl.length, stars: sl.filter((y) => y.status === 'star' || y.status === 'fire').length };
-    })
-    .filter((x) => x.total > 0)
-    .sort((a, b) => b.done - a.done || b.stars - a.stars || a.total - b.total)[0];
+  // Perfect days (everything planned done) and the longest run of them; empty days don't break a run.
+  let perfect = 0, bestRun = 0, cur = 0;
+  for (const x of ds) {
+    if (!x.items.length) continue;
+    if (x.items.every(isDone)) { perfect++; bestRun = Math.max(bestRun, ++cur); } else cur = 0;
+  }
 
-  const goalWork = s.goals
-    .map((g) => ({ g, n: ds.filter((x) => x.day.goal.goalId === g.id && isDone(x.day.goal)).length }))
-    .filter((x) => x.n > 0)
-    .sort((a, b) => b.n - a.n);
+  const best = ds
+    .map((x) => ({ d: x.d, done: x.items.filter(isDone).length, total: x.items.length }))
+    .filter((x) => x.total > 0)
+    .sort((a, b) => b.done - a.done || a.total - b.total)[0];
 
   return {
     started: days.length > 0,
@@ -55,23 +35,14 @@ export function monthReview(s: State, mkey: string) {
     daysCount: days.length,
     done: every.filter(isDone).length,
     total: every.length,
+    missed: every.filter((x) => x.status === 'missed').length,
     unmarked: every.filter((x) => x.status === 'pending').length,
-    goal: { done: goal.filter(isDone).length, total: goal.length, star: goal.filter((x) => x.status === 'star').length, fire: goal.filter((x) => x.status === 'fire').length, missed: goal.filter((x) => x.status === 'missed').length },
-    work: {
-      done: work.filter((w) => GOOD.includes(w.status)).length,
-      rest: work.filter((w) => w.status === 'active' || w.status === 'potato').length,
-      missed: work.filter((w) => w.status === 'missed').length,
-    },
-    plans: { done: plans.filter(isDone).length, total: plans.length },
-    streak: {
-      goal: bestRun(s, days, (d) => d.goal, ['free']),
-      work: bestRun(s, days, (d) => d.workout, ['free', 'active', 'potato']),
-    },
+    perfect,
+    bestRun,
     kg,
     marks: { off: all.filter((d) => hasMark(s, 'off', d)).length, oncall: all.filter((d) => hasMark(s, 'oncall', d)).length, holiday: all.filter((d) => hasMark(s, 'holiday', d)).length },
     places: [...places.entries()].sort((a, b) => b[1] - a[1]),
     best,
-    goalWork,
   };
 }
 
@@ -115,16 +86,16 @@ export function MonthReview({ mkey: initial, onClose, onOpenDay }: { mkey: strin
           </div>
 
           <div className="stats" style={{ marginTop: 0 }}>
-            <div className="stat"><div className="v">{r.goal.done}<span className="faint">/{r.goal.total}</span></div><div className="k">goal tasks · ⭐ {r.goal.star} · 🔥 {r.goal.fire}{r.goal.missed ? ` · ❌ ${r.goal.missed}` : ''}</div></div>
-            <div className="stat"><div className="v">{r.work.done}</div><div className="k">workouts · {r.work.rest} rest{r.work.missed ? ` · ❌ ${r.work.missed}` : ''}</div></div>
-            <div className="stat"><div className="v">{r.plans.done}<span className="faint">/{r.plans.total}</span></div><div className="k">plans done</div></div>
-            <div className="stat"><div className="v" style={{ fontSize: 17 }}>🔥{r.streak.goal} 💪{r.streak.work}</div><div className="k">best streaks · goal / workout</div></div>
+            <div className="stat"><div className="v">{r.done}<span className="faint">/{r.total}</span></div><div className="k">things done</div></div>
+            <div className="stat"><div className="v">{r.missed}</div><div className="k">missed</div></div>
+            <div className="stat"><div className="v">{r.perfect}</div><div className="k">perfect days</div></div>
+            <div className="stat"><div className="v">🔥 {r.bestRun}</div><div className="k">best perfect run</div></div>
           </div>
 
           {r.best && (
             <button className="card spread" style={{ textAlign: 'left', width: '100%' }} onClick={() => onOpenDay?.(r.best!.d)}>
               <span><span className="label">best day</span><br /><span style={{ fontWeight: 600 }}>{dow(r.best.d)} {fmtShort(r.best.d)}</span></span>
-              <span className="mono" style={{ color: 'var(--s-done)' }}>{r.best.done}/{r.best.total}{r.best.stars ? ` · ${'⭐'.repeat(Math.min(r.best.stars, 4))}` : ''}</span>
+              <span className="mono" style={{ color: 'var(--s-done)' }}>{r.best.done}/{r.best.total}</span>
             </button>
           )}
 
@@ -138,15 +109,6 @@ export function MonthReview({ mkey: initial, onClose, onOpenDay }: { mkey: strin
             <div className="line"><span className="nm">🎉 holidays</span><span className="amt">{r.marks.holiday}</span></div>
             {r.places.length > 0 && <div className="line"><span className="nm">📍 where</span><span className="amt row" style={{ justifyContent: 'flex-end', gap: 10 }}>{r.places.map(([p, n]) => <span key={p} className="row" style={{ gap: 5 }}><Flag loc={p} /> {n}</span>)}</span></div>}
           </div>
-
-          {r.goalWork.length > 0 && (
-            <>
-              <div className="section-title" style={{ margin: '8px 0 0' }}>life goals worked on</div>
-              <div className="card lines">
-                {r.goalWork.map(({ g, n }) => <div key={g.id} className="line"><span className="nm">{g.title}</span><span className="amt">{n} day{n === 1 ? '' : 's'}</span></div>)}
-              </div>
-            </>
-          )}
 
         </div>
       )}

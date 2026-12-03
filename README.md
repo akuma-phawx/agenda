@@ -1,6 +1,6 @@
 # Agenda
 
-My personal life planner, rebuilt from my **Life Plan** Google Sheet as an offline-first phone app (PWA). It shows every day of the year with a goal task, a workout, up to four plans, weight, location and day type, plus life goals, money flow and a house-buying calculator.
+My personal life planner, rebuilt from my **Life Plan** Google Sheet as an offline-first phone app (PWA). Each day is simply **5 things to do**, each ✅ done or ❌ missed, plus weight, location and day type. Around it: life goals, Christmas gifts, birthdays, money flow and a house-buying calculator.
 
 It uses the same dark, techy look as my [portfolio](https://github.com/akuma-phawx/portfolio): `#0b0d10` background, mint `#7cf0c5` accent, Space Grotesk and JetBrains Mono.
 
@@ -28,9 +28,9 @@ It uses the same dark, techy look as my [portfolio](https://github.com/akuma-pha
 
 | Tab | What it does |
 | --- | --- |
-| **◉ today** | **⏰ Next up** (next timed item with a countdown), items left over from the past week, today's and tomorrow's day cards. In the last days of a month and the first days of the next, a card opens that month's review. Quick weigh-in with a goal line on a weight chart (**30 days** by default, or **this month**; the choice is remembered and also applies to the month view). Goal-task and workout streaks. **Coming up**: next on call, day off, holiday and payday with a countdown. The three goals due next. A backup reminder when needed. ⚙ opens **data**. |
+| **◉ today** | **⏰ Next up** (next timed item with a countdown), items left over from the past week, today's and tomorrow's day cards. In the last days of a month and the first days of the next, a card opens that month's review. Quick weigh-in with a goal line on a weight chart (**30 days** by default, or **this month**; the choice is remembered and also applies to the month view). Perfect-day streak. **Coming up**: next on call, day off, holiday and payday with a countdown. The three goals due next. A backup reminder when needed. ⚙ opens **data**. |
 | **▦ agenda** | **Week** view (cards per day), **month** view (calendar grid) and **year** heatmap. Swipe left/right or use prev / this / next. Tap a day to edit it. In month view, **tap sets** marks days off, on-call days or holidays with one tap each. **🔍 Search** finds any item across the year. **📊 Month review** sums up a month. |
-| **◎ goals** | Life goals grouped **by area** or **by date**, with priority, status (📋 preparing → ⏳ in progress → ✅ completed, tap to advance), time left, and how many days you worked on each one. Switch at the top to **🎄** the Christmas gift list or **🎂** birthdays. |
+| **◎ goals** | Life goals grouped **by area** or **by date**, with priority, status (📋 preparing → ⏳ in progress → ✅ completed, tap to advance), and time left. Switch at the top to **🎄** the Christmas gift list or **🎂** birthdays. |
 | **€ money** | Monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. Next payday countdown. |
 | **⌂ house** | Dutch house-purchase calculator: down payment, deposit fee, transfer tax (starter exemption, 2% / 8%), 5% buffer, and a running total compared with the cash you have. |
 | **⚙ data** | Export / import a JSON backup, Google Drive backup, storage status. |
@@ -54,24 +54,22 @@ Each day has:
 
 - **📍 location**: a country (pick from recent flags or **🌍 all**, searchable) or a free-text place. Flags are SVGs from [flag-icons](https://github.com/lipis/flag-icons), so they look the same on every device; each one downloads the first time it's shown and then works offline. "Same until…" fills a whole trip at once.
 - **⚖ kg**: optional weigh-in.
-- **🎯 1 goal task**, or free. It can **count toward a life goal**, which then shows the days you worked on it.
-- **💪 1 workout**, or a 🚶 active rest day / 🥔 potato rest day.
-- **Plans A–D**: max four things.
+- **5 slots**: up to five things to do, in any order. Times inside the text (`19:30 haircut`) are picked up automatically.
 - **Day type**: 🏖 day off, 🚨 on call, 🎉 public holiday.
 
-Empty slots show as dashed **free · tap to add** rows, so you can see how much room the day has left.
+Empty slots show as one dashed **N free · tap to add** row, so you can see how much room the day has left.
 
 In the day editor:
 
-- **Shortcuts:** 💪 workout / 🚶 active rest / 🥔 potato rest on the workout, and 💻 wfh / 🏢 office on empty plans.
-- **move** sends an item to **tomorrow** or any date you pick. A plan goes into the first free plan slot there; if the day already has 4 plans (or a goal task / workout), it says so and nothing moves.
+- **Shortcuts** on an empty slot: 💻 wfh, 🏢 office, 💪 workout.
+- **move** sends an item to **tomorrow** or any date you pick, into the first free slot there. If that day is full (5 things), it says so and nothing moves.
 - **clear** empties the slot.
 
 ### Times, next up and unfinished items
 
 - **Times:** write a time anywhere in an item (`19:30 manos haircut`, `✈️ 10:35 amsterdam -> dubai`) and it shows as a small time tag. Timed plans sort by time after all-day ones (wfh, office…). On today's card, a time that has passed while the item is still ⏳ turns amber.
 - **⏰ Next up** on Today shows the next timed ⏳ item with a countdown ("in 2h 25m"). After the last one today, it shows tomorrow's first. Tap it to open the day.
-- **⏳ Move N unfinished → tomorrow** under today's card (highlighted after 18:00), and **→ next day** in the day editor, move every ⏳ item in one go. Plans go into free plan slots; anything that doesn't fit stays put and the app tells you.
+- **⏳ Move N unfinished → tomorrow** under today's card (highlighted after 18:00), and **→ next day** in the day editor, move every ⏳ item in one go. They go into free slots; anything that doesn't fit stays put and the app tells you.
 - **Left over from the past week:** if any of the last 7 days still has ⏳ items, Today lists them with **→ move to today** or **❌ mark missed**.
 
 All of these can be undone.
@@ -93,7 +91,7 @@ Add more with **+ gift**. Tap a gift to edit it, change its type or delete it.
 
 ### Birthdays
 
-**goals → 🎂** is a list of birthdays (name, day, month, 🏠 family / 🫂 friend / 💼 colleague, optional birth year and a note), with filter chips per group. They repeat every year and are **reminders only: they never take a goal / workout / plan slot.**
+**goals → 🎂** is a list of birthdays (name, day, month, 🏠 family / 🫂 friend / 💼 colleague, optional birth year and a note), with filter chips per group. They repeat every year and are **reminders only: they never take one of your 5 slots.**
 
 - The day shows a pink **🎂 Name · 32** tag, and month view shows a small 🎂.
 - **Today** shows a 🎂 card for any birthday in the next 7 days ("Alex turns 32 · Fri · in 3 days"), and "coming up" always lists the next one.
@@ -102,7 +100,7 @@ Add more with **+ gift**. Tap a gift to edit it, change its type or delete it.
 
 ### Year heatmap
 
-**agenda → year** shows the whole year as 12 small month grids. Each day is coloured by how much of what you planned got done, from dim to full mint. A day where everything planned was missed shows red, and future days with plans show as outlines. Below it: % done, perfect days and the longest run of them, days tracked and workouts. Tap a day to open it, or a month name to jump to that month. Swipe to change year.
+**agenda → year** shows the whole year as 12 small month grids. Each day is coloured by how much of what you planned got done, from dim to full mint. A day where everything planned was missed shows red, and future days with plans show as outlines. Below it: % done, perfect days and the longest run of them, days tracked and things missed. Tap a day to open it, or a month name to jump to that month. Swipe to change year.
 
 ### Undo
 
@@ -110,38 +108,31 @@ Status taps, clear, move, deletes (goals, gifts, birthdays, budget and house ite
 
 ### Search
 
-**🔍** on the agenda tab searches every day's goal task, workout, plans and location. It ignores case and accents and needs at least 2 characters. Results are split into **upcoming** and **past**, with how many past ones were done. Tap a result to open that day.
+**🔍** on the agenda tab searches every day's items and location. It ignores case and accents and needs at least 2 characters. Results are split into **upcoming** and **past**, with how many past ones were done. Tap a result to open that day.
 
 ### Month review
 
 **📊 month review** (month view, or the Today card at month end) shows for any month:
 
 - completion % and items never marked
-- goal tasks with ⭐ / 🔥 / ❌ counts, workouts and rest days, plans done
-- best goal and workout streaks, and the best day
+- things done and missed, perfect days and the longest run of them, and the best day
 - weight chart, days off / on call / holidays, and where you were
-- life goals worked on
 
 ← / → switch months. The current month shows "so far".
 
 ### Statuses
 
-Each item's colour bar shows its status; the small label (GOAL / WORKOUT / PLAN) keeps its category colour.
+Each item's colour bar shows its status:
 
-| | Status | Meaning | Counts as done |
-| --- | --- | --- | --- |
-| ⏳ | to do | planned, not done yet | |
-| ✅ | done | done | ✓ |
-| ⭐ | above & beyond | went above and beyond | ✓ |
-| 🔥 | ahead | done one step ahead | ✓ |
-| 🚶 | active rest | workout slot: active rest day | rest |
-| 🥔 | potato | workout slot: full rest day | rest |
-| ❌ | missed | didn't happen (red, struck through) | |
-| 🆓 | free | nothing planned | |
+| | Status | Meaning |
+| --- | --- | --- |
+| ⏳ | to do | planned, not done yet |
+| ✅ | done | done |
+| ❌ | missed | didn't happen (red, struck through) |
 
-Tap the emoji on a card to cycle ⏳ → ✅ → ⭐ → 🔥 → ❌. The day editor has every option.
+Tap the emoji on a card to cycle ⏳ → ✅ → ❌ → ⏳. The day editor has the same three buttons.
 
-**Streaks** count goal tasks and workouts done in a row, going back from today. Free days and rest days don't break a streak, a missed or unfinished past day does, and today only counts once it's marked.
+The **perfect-day streak** counts days in a row, going back from today, where everything you planned got done. Days with nothing planned don't break it, a day with anything left ⏳ or ❌ does, and today only counts once it's complete.
 
 ### Day types
 
@@ -168,19 +159,30 @@ One JSON object (`src/types.ts` has the full types):
 
 ```jsonc
 {
-  "version": 1,
+  "version": 2,
   "days":   { "2026-12-24": { "loc": "🇦🇪", "kg": 72.4,
-                              "goal":    { "text": "…", "status": "star", "goalId": "…" },
-                              "workout": { "text": "…", "status": "active" },
-                              "plans":   [ { "text": "…", "status": "pending" }, … ×4 ] } },
+                              "slots": [ { "text": "19:30 haircut", "status": "pending" }, … ×5 ] } },
+                              // status: "free" (empty) | "pending" | "done" | "missed"
   "marks":  { "off": ["2026-12-24"], "oncall": ["2026-12-20"], "holiday": ["2026-12-25"] },
   "goals":  [ { "id", "category", "title", "target": "2027-06", "priority", "status", "notes" } ],
   "budget": { "salary", "payday", "groups": [ { "name", "items": [ { "name", "amount", "note" } ], "roundUp"?, "remainder"? } ] },
   "transactions": [ { "date", "kind": "in|out", "amount", "category", "note" } ],
   "house":  { "price", "mortgage", "deedYear", "starter", "ownerOccupied", "myMoney", "items": [ … ] },
-  "settings": { "kgGoal": 71 }
+  "settings": { "kgGoal": 71 },
+  "gifts":     [ { "occasion": "Christmas 2026", "who", "kind": "main|fun|shared|gift", "note", "bought" } ],
+  "birthdays": [ { "name", "month", "day", "year"?, "note", "group"?: "family|friend|colleague" } ]
 }
 ```
+
+### Version 2 (simplified agenda)
+
+The first version had a goal task, a workout and plans A–D per day, with more statuses (⭐ 🔥 🚶 🥔). Version 2 is just 5 slots with ⏳ ✅ ❌.
+
+- Version 2 saves under its **own storage key** (`agenda-state-v2`); the old data (`agenda-state-v1`) is never changed or deleted.
+- On the first open, version 2 brings over **everything except the old agenda items**: goals, gifts, birthdays, money, house, settings, day tags, and each day's kg and location. The agenda starts fresh.
+- **⚙ → ⬇ old agenda** downloads the old data at any time.
+- **⚙ → 🗑 erase all data on this phone** wipes everything (current and old version) after you type `ERASE`. Exported backups and Drive files are not touched.
+- Importing an old-version backup file works the same way: everything comes in except the old agenda items.
 
 ## Install on iPhone
 
@@ -282,7 +284,7 @@ The app was seeded from the **Life Plan** sheet (tabs `agenda_26_27`, `config`, 
    pip install openpyxl
    python3 scripts/xlsx_to_import.py "Life Plan.xlsx" life-plan-import.json
    ```
-3. Move the JSON to the phone (Files / AirDrop), then **⚙ → import file**.
+3. Move the JSON to the phone (Files / AirDrop), then **⚙ → import file**. The sheet produces the old (version 1) format, so its agenda items are left out (see Version 2 above).
 
 Importing **replaces** what's in the app, so export a backup first if you have changes there.
 

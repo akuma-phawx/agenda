@@ -1,18 +1,18 @@
-export type Status = 'free' | 'pending' | 'done' | 'star' | 'fire' | 'active' | 'potato' | 'missed';
+/** A slot is empty ('free'), to do, done or missed. */
+export type Status = 'free' | 'pending' | 'done' | 'missed';
 
 export interface Slot {
   text: string;
   status: Status;
-  /** Daily goal task can count toward a life goal. */
-  goalId?: string;
 }
+
+/** Number of things you can plan per day. */
+export const SLOTS = 5;
 
 export interface Day {
   loc: string;
   kg: number | null;
-  goal: Slot;
-  workout: Slot;
-  plans: Slot[]; // always 4 (Plan A–D)
+  slots: Slot[]; // always SLOTS long
 }
 
 export type MarkKind = 'off' | 'oncall' | 'holiday';
@@ -83,7 +83,7 @@ export interface House {
 }
 
 export interface State {
-  version: 1;
+  version: 2;
   days: Record<string, Day>;
   marks: Record<MarkKind, string[]>;
   goals: Goal[];
