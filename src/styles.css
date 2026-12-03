@@ -71,7 +71,7 @@ button { cursor: pointer; }
 
 .nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: grid; grid-template-columns: repeat(6, 1fr);
   height: calc(var(--nav-h) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
   background: rgba(11, 13, 16, 0.92);
@@ -434,3 +434,29 @@ button.line.bday.today .nm { color: #ff9ad5; font-weight: 600; }
 .slot-ed.s-done .slot-no { color: var(--s-done); } .slot-ed.s-missed .slot-no { color: var(--s-missed); }
 .slot-presets, .slot-actions { padding-left: 30px; }
 .slot-presets .chip { min-height: 28px; font-size: 11px; }
+
+/* travel */
+button.line.trip, .line.trip { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; color: inherit;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.line.trip:last-child { border-bottom: 0; }
+.trip-flag { display: grid; place-items: center; width: 28px; }
+.trip-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.trip-where { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.trip-meta { font: 11px var(--mono); color: var(--faint); }
+.trip-note { font-size: 13px; color: var(--muted); }
+.trip-badge { font: 600 11px var(--mono); padding: 3px 7px; border-radius: 6px; color: var(--plan); background: color-mix(in srgb, var(--plan) 14%, transparent); white-space: nowrap; }
+.trip-badge.now { color: var(--accent-ink); background: var(--accent); }
+button.line.country-line { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; color: inherit; }
+button.line.country-line:last-child { border-bottom: 0; }
+.amt.visits { font: 600 13px var(--mono); color: var(--muted); }
+.amt.visits.home { color: var(--accent); }
+.country-line.bucket .amt { color: var(--holiday); }
+.world { padding: 10px; position: relative; }
+.world-svg { width: 100%; height: auto; display: block; }
+.wm { fill: #1b2129; stroke: var(--bg); stroke-width: 0.4; cursor: pointer; transition: fill 0.15s; }
+.wm.home { fill: var(--accent); }
+.wm.visited { fill: color-mix(in srgb, var(--accent) 55%, var(--surface)); }
+.wm.planned { fill: color-mix(in srgb, var(--plan) 60%, var(--surface)); }
+.wm.bucket { fill: color-mix(in srgb, var(--holiday) 22%, #1b2129); }
+.wm:active { fill: var(--text); }
+.map-credit { margin-top: 6px; text-align: right; font: 9px var(--mono); color: var(--faint); }

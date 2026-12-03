@@ -7,14 +7,16 @@ import { Money } from './views/Money';
 import { HouseView } from './views/House';
 import { Data } from './views/Data';
 import { Today } from './views/Today';
+import { TravelView } from './views/Travel';
 
-type Tab = 'today' | 'cal' | 'goals' | 'money' | 'house' | 'data';
+type Tab = 'today' | 'cal' | 'goals' | 'money' | 'house' | 'travel' | 'data';
 const TABS: { id: Tab; ico: string; label: string }[] = [
   { id: 'today', ico: '◉', label: 'today' },
   { id: 'cal', ico: '▦', label: 'agenda' },
   { id: 'goals', ico: '◎', label: 'goals' },
   { id: 'money', ico: '€', label: 'money' },
   { id: 'house', ico: '⌂', label: 'house' },
+  { id: 'travel', ico: '✈', label: 'travel' },
 ];
 
 export function App() {
@@ -32,6 +34,7 @@ export function App() {
             {tab === 'goals' && <Goals />}
             {tab === 'money' && <Money />}
             {tab === 'house' && <HouseView />}
+            {tab === 'travel' && <TravelView />}
             {tab === 'data' && <Data onBack={() => go('today')} />}
           </>
         )}

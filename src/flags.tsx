@@ -41,3 +41,22 @@ export function Flag({ loc, size = 'md' }: { loc: string; size?: 'sm' | 'md' | '
   }
   return <span className={`loc-text loc-${size}`}>{loc}</span>;
 }
+
+// ---- travel: countries by code, with continent ----
+export type Place = { code: string; name: string; continent: string };
+/** ISO countries plus the UK nations (England, Scotland, Wales, Northern Ireland), A–Z. */
+export const PLACES: Place[] = (countries as { code: string; name: string; iso: boolean; continent?: string }[])
+  .filter((c) => (c.iso || c.code.startsWith('gb-')) && URLS[c.code] && c.continent)
+  .map((c) => ({ code: c.code, name: c.code === 'va' ? 'Vatican' : c.code === 'us' ? 'United States' : c.name, continent: c.continent! }))
+  .sort((a, b) => a.name.localeCompare(b.name));
+const PLACE = new Map(PLACES.map((p) => [p.code, p]));
+export const placeName = (code: string) => PLACE.get(code)?.name ?? code.toUpperCase();
+export const placeContinent = (code: string) => PLACE.get(code)?.continent ?? 'Other';
+/** Emoji used for an agenda day's location (UK nations use 🇬🇧). */
+export const placeEmoji = (code: string) => codeToEmoji(code.startsWith('gb-') ? 'gb' : code.slice(0, 2));
+
+export function FlagCode({ code, size = 'md' }: { code: string; size?: 'sm' | 'md' | 'lg' }) {
+  const url = URLS[code];
+  if (!url) return <span className={`loc-text loc-${size}`}>{code.toUpperCase()}</span>;
+  return <img className={`flag flag-${size}`} src={url} alt={placeName(code)} title={placeName(code)} loading="lazy" decoding="async" />;
+}

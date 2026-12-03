@@ -11,6 +11,8 @@ import { payDate } from './Money';
 import { MonthReview, monthReview, reviewMonthForToday } from './Review';
 import { daysUntil, nextDate, turns, upcomingBirthdays } from '../birthdays';
 import { GROUPS, whenTxt } from './Birthdays';
+import { currentOrNextTrip, tripDays } from '../travel';
+import { FlagCode, placeName } from '../flags';
 
 const daysBetween = (a: string, b: string) => Math.round((parse(b).getTime() - parse(a).getTime()) / 86400000);
 const inDays = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n}d`);
@@ -135,6 +137,17 @@ export function Today({ openData }: { openData: () => void }) {
             {u.m && <span className="amt" style={{ color: u.c }}>{inDays(daysBetween(t, u.m.date))}</span>}
           </div>
         ))}
+        {(() => {
+          const tr = currentOrNextTrip(s, t);
+          if (!tr) return null;
+          const on = tr.from <= t;
+          return (
+            <div className="line">
+              <span className="nm"><span>✈️</span><span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><FlagCode code={tr.country} size="sm" />{tr.cities || placeName(tr.country)}<span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(tr.from)}</span></span></span>
+              <span className="amt" style={{ color: 'var(--plan)' }}>{on ? `day ${daysBetween(tr.from, t) + 1}/${tripDays(tr)}` : inDays(daysBetween(t, tr.from))}</span>
+            </div>
+          );
+        })()}
         {s.birthdays.length > 0 && (() => {
           const nb = s.birthdays.map((b) => ({ b, date: nextDate(b, t) })).sort((a, z) => a.date.localeCompare(z.date))[0];
           return (

@@ -1,6 +1,6 @@
 # Agenda
 
-My personal life planner, rebuilt from my **Life Plan** Google Sheet as an offline-first phone app (PWA). Each day is simply **5 things to do**, each ✅ done or ❌ missed, plus weight, location and day type. Around it: life goals, Christmas gifts, birthdays, money flow and a house-buying calculator.
+My personal life planner, rebuilt from my **Life Plan** Google Sheet as an offline-first phone app (PWA). Each day is simply **5 things to do**, each ✅ done or ❌ missed, plus weight, location and day type. Around it: life goals, Christmas gifts, birthdays, money flow, a house-buying calculator and a travel tracker.
 
 It uses the same dark, techy look as my [portfolio](https://github.com/akuma-phawx/portfolio): `#0b0d10` background, mint `#7cf0c5` accent, Space Grotesk and JetBrains Mono.
 
@@ -33,6 +33,7 @@ It uses the same dark, techy look as my [portfolio](https://github.com/akuma-pha
 | **◎ goals** | Life goals grouped **by area** or **by date**, with priority, status (📋 preparing → ⏳ in progress → ✅ completed, tap to advance), and time left. Switch at the top to **🎄** the Christmas gift list or **🎂** birthdays. |
 | **€ money** | Monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. Next payday countdown. |
 | **⌂ house** | Dutch house-purchase calculator: down payment, deposit fee, transfer tax (starter exemption, 2% / 8%), 5% buffer, and a running total compared with the cash you have. |
+| **✈ travel** | **trips**: trip log by year with the current / next trip and a countdown. **countries**: per continent with visits, cities and home countries, plus a 🪣 bucket list. **map**: world map coloured by home / visited / planned / bucket list, with totals and trips and days away per year. |
 | **⚙ data** | Export / import a JSON backup, Google Drive backup, storage status. |
 
 <table>
@@ -101,6 +102,20 @@ Add more with **+ gift**. Tap a gift to edit it, change its type or delete it.
 ### Year heatmap
 
 **agenda → year** shows the whole year as 12 small month grids. Each day is coloured by how much of what you planned got done, from dim to full mint. A day where everything planned was missed shows red, and future days with plans show as outlines. Below it: % done, perfect days and the longest run of them, days tracked and things missed. Tap a day to open it, or a month name to jump to that month. Swipe to change year.
+
+### Travel
+
+**✈ travel** tracks where you've been and where you're going.
+
+- **Trips:** from / to (inclusive), country, cities (`Osaka / Tokyo / Kyoto`) and a note.
+  - Saving a trip can set that country's flag as 📍 on those days in the agenda (from 1 Dec 2026).
+  - The current or next trip also shows in Today's **coming up** ("✈️ Brussels · in 9d" or "day 2/5").
+- **Countries:**
+  - Visits = **visits outside the log** (from the old sheet's dashboard) + **logged trips that have started**. Future trips show as "planned" and count once they begin.
+  - Cities = the country's own list + cities from your trips.
+  - **Home** countries (🏠 / 🏡) aren't counted as visits.
+  - Any country you haven't visited can go on the **🪣 bucket list**; it leaves the list automatically after your first trip there.
+- **Map:** tap a country to open it. England, Scotland and Wales colour the UK shape.
 
 ### Undo
 
@@ -271,14 +286,18 @@ src/
   backup.ts           file export / backup age
   drive.ts            Google Drive backup (OAuth redirect, upload, prune, restore)
   ui.tsx              Sheet, NumInput, toast, undo bar, swipe hook
-  flags.tsx           flag-icons SVG flags, country list, emoji ↔ code
+  flags.tsx           flag-icons SVG flags, country list, emoji ↔ code, travel places
+  travel.ts           visits, cities, days away, next trip
+  world-map.json      simplified world map (generated, loaded only on the map view)
   styles.css          design tokens + all styles
   views/
     Today.tsx  Calendar.tsx (week, month, day card, kg chart)  DayEditor.tsx
-    Goals.tsx  Money.tsx  House.tsx  Data.tsx
+    Goals.tsx  Money.tsx  House.tsx  Travel.tsx  Data.tsx
 scripts/
   xlsx_to_import.py   Google Sheet (.xlsx) → import JSON
   demo_data.py        fake dataset for screenshots / trying it out
+  travel_to_import.py Travel Log sheet (.xlsx) → travel import JSON
+  build_world_map.mjs @svg-maps/world → src/world-map.json
 ```
 
 ## Importing from the Google Sheet
@@ -299,6 +318,24 @@ Steps:
 3. Move the JSON to the phone (Files / AirDrop), then **⚙ → import file**.
 
 The file contains only the agenda (`days`) and day tags (`marks`) from 1 Dec 2026 on. Importing it replaces those and keeps goals, gifts, birthdays, money and house. ✓ marks map to ⏳ / ✅ / ❌; "free" cells become empty slots.
+
+## Importing the Travel Log sheet
+
+The **Travel Log** sheet (`logs`: From / To / Where / Notes, and `dashboard`: Continent / Country / Times Visited / Cities Visited):
+
+```bash
+python3 scripts/travel_to_import.py "Travel Log.xlsx" travel-import.json
+```
+
+The file contains only `travel`, so importing it replaces the travel data and keeps everything else.
+- The dashboard's visit counts already include the logged trips, so each country's "visits outside the log" = count − logged trips that have started (never below 0).
+- Countries without a count go on the bucket list.
+- 🇬🇧 trips count as England, matching the dashboard.
+
+## Credits
+
+- Flags: [flag-icons](https://github.com/lipis/flag-icons) (MIT).
+- World map: based on [MapSVG](https://mapsvg.com/maps/world) via [@svg-maps/world](https://github.com/VictorCazanave/svg-maps), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Coordinates were rounded to 1 decimal by `scripts/build_world_map.mjs`.
 
 ## Troubleshooting
 

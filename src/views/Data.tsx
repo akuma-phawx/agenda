@@ -39,7 +39,7 @@ export function Data({ onBack }: { onBack: () => void }) {
       if (!parts.length) throw new Error('Not an agenda file');
       const n = raw?.days ? Object.keys(raw.days).length : 0;
       const full = parts.length >= SECTIONS.length - 1;
-      const what = parts.map((p) => (p === 'days' ? `agenda (${n} days)` : p === 'marks' ? 'day off / on call / holidays' : p)).join(', ');
+      const what = parts.map((p) => (p === 'days' ? `agenda (${n} days)` : p === 'marks' ? 'day off / on call / holidays' : p === 'travel' ? `travel (${raw.travel?.trips?.length ?? 0} trips)` : p)).join(', ');
       const old = Object.values(raw?.days ?? {}).some((d: any) => d && 'plans' in d)
         ? '\n\nThis is an old-version file: its agenda items are left out.' : '';
       const msg = full
@@ -59,7 +59,7 @@ export function Data({ onBack }: { onBack: () => void }) {
 
   return (
     <>
-      <header className="top"><h1><span className="num">05</span>data</h1><button className="btn" onClick={onBack}>← today</button></header>
+      <header className="top"><h1><span className="num">06</span>data</h1><button className="btn" onClick={onBack}>← today</button></header>
 
       <div className="card stack">
         <span className="label">{driveEnabled() ? 'stored on this device · backed up to drive' : 'stored only on this device'}</span>

@@ -93,6 +93,29 @@ export interface State {
   settings: Settings;
   gifts: Gift[];
   birthdays: Birthday[];
+  travel: Travel;
+}
+
+export interface Trip {
+  id: string;
+  from: string; // YYYY-MM-DD
+  to: string; // YYYY-MM-DD (inclusive)
+  country: string; // flag-icons code: 'gr', 'jp', 'gb-eng'…
+  cities: string; // "Osaka / Tokyo / Kyoto"
+  note: string;
+}
+
+/** Per-country info that isn't derived from trips. */
+export interface CountryInfo {
+  home?: 1 | 2; // home country (1) / second home (2): not counted as visits
+  baseVisits?: number; // visits before / outside the trip log
+  baseCities?: string[]; // cities from before / outside the trip log
+  bucket?: boolean; // on the bucket list
+}
+
+export interface Travel {
+  trips: Trip[];
+  countries: Record<string, CountryInfo>;
 }
 
 export interface Birthday {

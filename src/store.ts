@@ -23,6 +23,7 @@ export const emptyState = (): State => ({
   settings: { kgGoal: null },
   gifts: [],
   birthdays: [],
+  travel: { trips: [], countries: {} },
 });
 
 let state: State = emptyState();
@@ -123,6 +124,7 @@ const normalize = (raw: Partial<State>): State => {
     budget: { ...base.budget, ...(raw.budget ?? {}) },
     house: { ...base.house, ...(raw.house ?? {}) },
     settings: { ...base.settings, ...(raw.settings ?? {}) },
+    travel: { ...base.travel, ...(raw.travel ?? {}) },
     version: 2,
   };
   // The agenda starts on START: drop anything dated earlier.
@@ -156,7 +158,7 @@ const fromV1 = (raw: Record<string, unknown>): State => {
 };
 
 /** Parts of the data a file can carry. Import replaces only the parts present in the file. */
-export const SECTIONS = ['days', 'marks', 'goals', 'gifts', 'birthdays', 'budget', 'house', 'settings', 'transactions'] as const;
+export const SECTIONS = ['days', 'marks', 'goals', 'gifts', 'birthdays', 'budget', 'house', 'settings', 'transactions', 'travel'] as const;
 export const sectionsIn = (raw: Record<string, unknown>) => SECTIONS.filter((k) => k in raw);
 
 export const importState = (raw: unknown) => {
