@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { addMonths, daysInMonth, dow, fmtMonth, fmtShort, monthKey, today } from '../dates';
+import { addMonths, daysInMonth, dow, fmtMonth, fmtShort, monthKey, START, today } from '../dates';
 import { getDay, hasMark, isDone, planned, useApp } from '../store';
 import type { State } from '../types';
 import { Sheet } from '../ui';
@@ -51,7 +51,7 @@ export const reviewMonthForToday = () => {
   const t = today();
   const d = Number(t.slice(8));
   if (d >= daysInMonth(monthKey(t)) - 2) return monthKey(t);
-  if (d <= 5) return addMonths(monthKey(t), -1);
+  if (d <= 5) { const prev = addMonths(monthKey(t), -1); return prev >= monthKey(START) ? prev : null; }
   return null;
 };
 
@@ -65,7 +65,7 @@ export function MonthReview({ mkey: initial, onClose, onOpenDay }: { mkey: strin
     <Sheet
       title={<span className="mono" style={{ fontSize: 15 }}>📊 {fmtMonth(mkey)}</span>}
       onClose={onClose}
-      left={<button className="btn icon" onClick={() => setMkey(addMonths(mkey, -1))} aria-label="Previous month">←</button>}
+      left={<button className="btn icon" disabled={mkey <= monthKey(START)} onClick={() => setMkey(addMonths(mkey, -1))} aria-label="Previous month">←</button>}
       right={
         <div className="row" style={{ flexWrap: 'nowrap' }}>
           <button className="btn icon" onClick={() => setMkey(addMonths(mkey, 1))} aria-label="Next month">→</button>

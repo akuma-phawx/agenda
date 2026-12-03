@@ -9,6 +9,10 @@ export const parse = (s: string) => {
 
 export const today = () => iso(new Date());
 
+/** The agenda starts here: nothing earlier is shown or kept. */
+export const START = '2026-12-01';
+export const clampStart = (d: string) => (d < START ? START : d);
+
 export const addDays = (s: string, n: number) => {
   const d = parse(s);
   d.setDate(d.getDate() + n);

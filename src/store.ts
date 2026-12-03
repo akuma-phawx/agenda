@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { del, get, set } from 'idb-keyval';
-import { addDays, today } from './dates';
+import { addDays, START, today } from './dates';
 import { SLOTS, type Day, type MarkKind, type Slot, type State, type Status } from './types';
 
 /** v2 = 5 simple slots per day. v1 (goal / workout / plans A–D) is kept untouched under its own key. */
@@ -92,8 +92,10 @@ export const mutate = (fn: (draft: State) => void, label?: string) => {
 export const load = async () => {
   try {
     const saved = await get<State>(KEY);
-    if (saved) state = normalize(saved);
-    else {
+    if (saved) {
+      state = normalize(saved);
+      await set(KEY, state); // persist the clean-up (e.g. days before START removed)
+    } else {
       // First run of the simplified version: bring everything over from v1 except the old agenda items.
       const old = await get<Record<string, unknown>>(LEGACY_KEY);
       if (old) {
@@ -123,6 +125,9 @@ const normalize = (raw: Partial<State>): State => {
     settings: { ...base.settings, ...(raw.settings ?? {}) },
     version: 2,
   };
+  // The agenda starts on START: drop anything dated earlier.
+  for (const k of Object.keys(s.days)) if (k < START) delete s.days[k];
+  for (const kind of Object.keys(s.marks) as MarkKind[]) s.marks[kind] = s.marks[kind].filter((d) => d >= START);
   for (const k of Object.keys(s.days)) {
     const d: Day = { ...emptyDay(), ...s.days[k] };
     d.slots = Array.from({ length: SLOTS }, (_, i) => {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { addDays, addMonths, dayNum, daysInMonth, dow, fmtMonth, fmtShort, monthGrid, monthKey, parse, today, weekRange, weekStart } from '../dates';
+import { addDays, addMonths, clampStart, dayNum, daysInMonth, dow, fmtMonth, fmtShort, monthGrid, monthKey, parse, START, today, weekRange, weekStart } from '../dates';
 import { getDay, hasMark, isDone, isFilled, kgSeries, nextStatus, nowMins, STATUS, timeOf, toggleMark, updateDay, useApp, planned, perfectStreak } from '../store';
 import { useSwipe } from '../ui';
 import type { Day, MarkKind, Slot, State } from '../types';
@@ -56,7 +56,8 @@ function Week({ start, setAnchor, onOpen }: { start: string; setAnchor: (d: stri
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const todayRef = useRef<HTMLLIElement>(null);
   const [dir, setDir] = useState<'next' | 'prev' | ''>('');
-  const go = (n: number) => { setDir(n > 0 ? 'next' : 'prev'); setAnchor(addDays(start, n)); };
+  const canPrev = start > weekStart(START);
+  const go = (n: number) => { if (n < 0 && !canPrev) return; setDir(n > 0 ? 'next' : 'prev'); setAnchor(clampStart(addDays(start, n))); };
   const swipe = useSwipe(() => go(7), () => go(-7));
   useEffect(() => {
     if (todayRef.current) todayRef.current.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -68,18 +69,18 @@ function Week({ start, setAnchor, onOpen }: { start: string; setAnchor: (d: stri
       <div className="cal-toolbar">
         <span className="cal-range">{weekRange(start)}</span>
         <div className="cal-nav">
-          <button className="btn" onClick={() => go(-7)}>← prev</button>
+          <button className="btn" disabled={!canPrev} onClick={() => go(-7)}>← prev</button>
           <button className="btn accent" onClick={() => { setDir(''); setAnchor(t); }}>this week</button>
           <button className="btn" onClick={() => go(7)}>next →</button>
         </div>
       </div>
       <ol className={`week slide-${dir || 'none'}`} key={start} {...swipe}>
-        {days.map((d) => (
+        {days.filter((d) => d >= START).map((d) => (
           <DayCard key={d} date={d} s={s} isToday={d === t} isPast={d < t} onOpen={onOpen} ref={d === t ? todayRef : undefined} />
         ))}
       </ol>
       <StatusLegend />
-      <WeekStats s={s} days={days} />
+      <WeekStats s={s} days={days.filter((d) => d >= START)} />
     </>
   );
 }
@@ -200,7 +201,8 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
   const grid = monthGrid(mkey);
   const inMonth = grid.filter((d) => d.startsWith(mkey));
   const [tapMode, setTapMode] = useState<'open' | MarkKind>('open');
-  const swipe = useSwipe(() => setAnchor(addMonths(mkey, 1) + '-01'), () => setAnchor(addMonths(mkey, -1) + '-01'));
+  const canPrev = mkey > monthKey(START);
+  const swipe = useSwipe(() => setAnchor(addMonths(mkey, 1) + '-01'), () => canPrev && setAnchor(addMonths(mkey, -1) + '-01'));
   const [kgRange, setKgRange] = useKgRange();
   // 30-day window ends today, or at the end of the month you're looking at if that's earlier.
   const kgEnd = inMonth[inMonth.length - 1] < t ? inMonth[inMonth.length - 1] : t;
@@ -219,6 +221,7 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
   }, [s, mkey]);
 
   const onCell = (d: string) => {
+    if (d < START) return;
     if (tapMode === 'open') onOpen(d);
     else toggleMark(tapMode, d);
   };
@@ -228,7 +231,7 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
       <div className="cal-toolbar">
         <span className="cal-range">{fmtMonth(mkey)}</span>
         <div className="cal-nav">
-          <button className="btn" onClick={() => setAnchor(addMonths(mkey, -1) + '-01')}>← prev</button>
+          <button className="btn" disabled={!canPrev} onClick={() => setAnchor(addMonths(mkey, -1) + '-01')}>← prev</button>
           <button className="btn accent" onClick={() => setAnchor(t)}>this month</button>
           <button className="btn" onClick={() => setAnchor(addMonths(mkey, 1) + '-01')}>next →</button>
         </div>
@@ -249,7 +252,7 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
           const day = getDay(s, d);
           const slots = planned(day);
           return (
-            <button key={d} className={`mcell${d.startsWith(mkey) ? '' : ' out'}${d === t ? ' today' : ''}${(['off', 'oncall', 'holiday'] as MarkKind[]).filter((k) => hasMark(s, k, d)).map((k) => ' m-' + k).join('')}`} onClick={() => onCell(d)}>
+            <button key={d} disabled={d < START} className={`mcell${d.startsWith(mkey) && d >= START ? '' : ' out'}${d === t ? ' today' : ''}${(['off', 'oncall', 'holiday'] as MarkKind[]).filter((k) => hasMark(s, k, d)).map((k) => ' m-' + k).join('')}`} onClick={() => onCell(d)}>
               <span className="marks">{(['off', 'oncall', 'holiday'] as MarkKind[]).filter((k) => hasMark(s, k, d)).map((k) => <i key={k} className={k} />)}</span>
               <span className="n">{dayNum(d)}</span>
               <span className="f"><Flag loc={day.loc} size="sm" /></span>
@@ -367,7 +370,7 @@ const dayLevel = (s: State, date: string, t: string) => {
 function Year({ year, setAnchor, onOpen, onMonth }: { year: number; setAnchor: (d: string) => void; onOpen: (d: string) => void; onMonth: (m: string) => void }) {
   const s = useApp();
   const t = today();
-  const swipe = useSwipe(() => setAnchor(`${year + 1}-01-01`), () => setAnchor(`${year - 1}-01-01`));
+  const swipe = useSwipe(() => setAnchor(`${year + 1}-01-01`), () => year > Number(START.slice(0, 4)) && setAnchor(`${year - 1}-01-01`));
 
   const stats = useMemo(() => {
     let tracked = 0, perfect = 0, done = 0, total = 0, missed = 0, best = 0, cur = 0;
@@ -388,7 +391,7 @@ function Year({ year, setAnchor, onOpen, onMonth }: { year: number; setAnchor: (
       <div className="cal-toolbar">
         <span className="cal-range">{year}</span>
         <div className="cal-nav">
-          <button className="btn" onClick={() => setAnchor(`${year - 1}-01-01`)}>← {year - 1}</button>
+          <button className="btn" disabled={year <= Number(START.slice(0, 4))} onClick={() => setAnchor(`${year - 1}-01-01`)}>← {year - 1}</button>
           <button className="btn accent" onClick={() => setAnchor(t)}>this year</button>
           <button className="btn" onClick={() => setAnchor(`${year + 1}-01-01`)}>{year + 1} →</button>
         </div>
@@ -397,6 +400,7 @@ function Year({ year, setAnchor, onOpen, onMonth }: { year: number; setAnchor: (
       <div className="year" key={year} {...swipe}>
         {MON.map((m, i) => {
           const mkey = `${year}-${String(i + 1).padStart(2, '0')}`;
+          if (mkey < monthKey(START)) return null;
           const first = parse(mkey + '-01');
           const lead = (first.getDay() + 6) % 7;
           const n = daysInMonth(mkey);

@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { addDays, fmtLong, fmtShort } from '../dates';
+import { addDays, fmtLong, fmtShort, START } from '../dates';
 import { getDay, hasMark, isFilled, moveSlot, moveUnfinished, mutate, unfinished, slotName, STATUS, toggleMark, updateDay, useApp } from '../store';
 import { SLOTS, type Status as SlotStatus } from '../types';
 import type { Day, Slot, Status } from '../types';
@@ -45,7 +45,7 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
     <Sheet
       title={<span className="mono" style={{ fontSize: 15 }}>{fmtLong(date)}</span>}
       onClose={onClose}
-      left={<button className="btn icon" onClick={() => onDate(addDays(date, -1))} aria-label="Previous day">←</button>}
+      left={<button className="btn icon" disabled={date <= START} onClick={() => onDate(addDays(date, -1))} aria-label="Previous day">←</button>}
       right={
         <div className="row" style={{ flexWrap: 'nowrap' }}>
           <button className="btn icon" onClick={() => onDate(addDays(date, 1))} aria-label="Next day">→</button>
@@ -191,7 +191,7 @@ function SlotEditor({ label, slot, placeholder, onChange, presets, date, onMove 
       {moving && filled && (
         <div className="move-row">
           <button className="btn sm primary" onClick={() => { onMove(addDays(date, 1)); setMoving(false); }}>→ tomorrow</button>
-          <input type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} />
+          <input type="date" className="input" value={to} min={START} onChange={(e) => setTo(e.target.value)} />
           <button className="btn sm" onClick={() => { onMove(to); setMoving(false); }}>move</button>
         </div>
       )}

@@ -120,6 +120,13 @@ Status taps, clear, move, deletes (goals, gifts, birthdays, budget and house ite
 
 ← / → switch months. The current month shows "so far".
 
+### Start date
+
+The agenda starts on **1 December 2026** (`START` in `src/dates.ts`):
+- Anything dated earlier (days, weights, locations, day tags) is removed when the app loads, and from imported files.
+- You can't go back before it in the week, month, year, day editor or month review.
+- The old version's saved data isn't affected.
+
 ### Statuses
 
 Each item's colour bar shows its status:
