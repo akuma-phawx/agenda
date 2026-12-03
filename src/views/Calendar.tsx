@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, addMonths, dayNum, daysInMonth, dow, fmtMonth, fmtShort, monthGrid, monthKey, parse, today, weekRange, weekStart } from '../dates';
-import { getDay, goalStreak, hasMark, isDone, isFilled, kgSeries, nextStatus, nowMins, STATUS, timeOf, toggleMark, updateDay, useApp, workoutStreak } from '../store';
+import { getDay, hasMark, isDone, isFilled, kgSeries, nextStatus, nowMins, STATUS, timeOf, toggleMark, updateDay, useApp, planned, perfectStreak } from '../store';
 import { useSwipe } from '../ui';
 import type { Day, MarkKind, Slot, State } from '../types';
 import { DayEditor } from './DayEditor';
@@ -88,26 +88,13 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
   date: string; s: State; isToday: boolean; isPast: boolean; onOpen: (d: string) => void; ref?: React.Ref<HTMLLIElement>; label?: string;
 }) {
   const day = getDay(s, date);
-  const linked = day.goal.goalId ? s.goals.find((g) => g.id === day.goal.goalId) : undefined;
   const marks = MARKS.filter((m) => hasMark(s, m.kind, date));
-  type Row = { key: string; cls: string; label: string; slot: Slot | null; set?: (d: Day, v: Slot) => void };
-  const rows: Row[] = [];
-  rows.push({ key: 'g', cls: 'goal', label: linked ? `goal → ${linked.title}` : 'goal', slot: isFilled(day.goal) ? day.goal : null, set: (d, v) => (d.goal = v) });
-  rows.push({ key: 'w', cls: 'workout', label: 'workout', slot: isFilled(day.workout) ? day.workout : null, set: (d, v) => (d.workout = v) });
-  const freePlans: string[] = [];
-  const planRows: Row[] = [];
-  day.plans.forEach((p, i) => {
-    if (isFilled(p)) planRows.push({ key: 'p' + i, cls: 'plan', label: 'plan ' + 'ABCD'[i], slot: p, set: (d, v) => (d.plans[i] = v) });
-    else freePlans.push('ABCD'[i]);
-  });
-  // All-day plans (wfh, office…) first, then timed ones in time order.
-  const tm = (r: Row) => (r.slot ? timeOf(r.slot.text)?.mins ?? -1 : -1);
-  rows.push(...planRows.sort((a, b) => tm(a) - tm(b)));
-  if (freePlans.length) rows.push({ key: 'pf', cls: 'plan', label: freePlans.length === 1 ? `plan ${freePlans[0]}` : `plans ${freePlans.join(' ')}`, slot: null });
-
-  const counted = rows.filter((r): r is Row & { slot: Slot } => !!r.slot && r.slot.status !== 'free');
-  const done = counted.filter((r) => isDone(r.slot)).length;
-  const missed = counted.some((r) => r.slot.status === 'missed');
+  // Untimed things (wfh, gym…) first, then timed ones in time order.
+  const tm = (i: number) => timeOf(day.slots[i].text)?.mins ?? -1;
+  const rows = day.slots.map((_, i) => i).filter((i) => isFilled(day.slots[i])).sort((a, b) => tm(a) - tm(b) || a - b);
+  const free = day.slots.length - rows.length;
+  const done = rows.filter((i) => isDone(day.slots[i])).length;
+  const missed = rows.some((i) => day.slots[i].status === 'missed');
 
   return (
     <li ref={ref} className={`day${isToday ? ' today' : ''}${isPast && !isToday ? ' past' : ''}${marks.map((m) => ' m-' + m.kind).join('')}`}>
@@ -128,39 +115,43 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
             <span key={b.id} className="tag bday">🎂 {b.name}{turns(b, date) ? ` · ${turns(b, date)}` : ''}{b.group ? ` ${GROUPS[b.group].ico}` : ''}</span>
           ))}
           {day.kg != null && <span className="kg">⚖ {day.kg.toFixed(2)} kg</span>}
-          {counted.length > 0 && (
-            <span className={`day-score${done === counted.length ? ' all' : missed ? ' bad' : ''}`}>{done}/{counted.length}</span>
+          {rows.length > 0 && (
+            <span className={`day-score${done === rows.length ? ' all' : missed ? ' bad' : ''}`}>{done}/{rows.length}</span>
           )}
         </div>
         <ul className="items">
-          {rows.map((r) => r.slot ? (
-            <li key={r.key} className={`item ${r.cls} s-${r.slot.status}`}>
+          {rows.map((i) => {
+            const sl = day.slots[i];
+            return (
+              <li key={i} className={`item slot s-${sl.status}`}>
+                <button className="item-text" onClick={() => onOpen(date)}>
+                  <ItemText slot={sl} late={isToday && sl.status === 'pending'} />
+                </button>
+                <button
+                  className="st"
+                  aria-label={`Status: ${STATUS[sl.status].label}. Tap to change`}
+                  onClick={() => { const ns = nextStatus(sl.status); updateDay(date, (d) => { d.slots[i].status = ns; }, `${short(sl.text)} → ${STATUS[ns].emoji} ${STATUS[ns].label}`); }}
+                >
+                  {STATUS[sl.status].emoji}
+                </button>
+              </li>
+            );
+          })}
+          {free > 0 && (
+            <li className="item slot free-slot">
               <button className="item-text" onClick={() => onOpen(date)}>
-                <span className="k">{r.label}</span>
-                <ItemText slot={r.slot} late={isToday && r.slot.status === 'pending'} />
-              </button>
-              <button
-                className="st"
-                aria-label={`Status: ${STATUS[r.slot.status].label}. Tap to change`}
-                onClick={() => { const ns = nextStatus(r.slot!.status); updateDay(date, (d) => r.set!(d, { ...r.slot!, status: ns }), `${r.label.split(' →')[0]} → ${STATUS[ns].emoji} ${STATUS[ns].label}`); }}
-              >
-                {STATUS[r.slot.status].emoji}
-              </button>
-            </li>
-          ) : (
-            <li key={r.key} className={`item ${r.cls} free-slot`}>
-              <button className="item-text" onClick={() => onOpen(date)}>
-                <span className="k">{r.label}</span>
-                <span className="t">free · tap to add</span>
+                <span className="t">{free === day.slots.length ? 'free day · tap to plan' : `${free} free · tap to add`}</span>
               </button>
               <span className="st" aria-hidden="true">＋</span>
             </li>
-          ))}
+          )}
         </ul>
       </div>
     </li>
   );
 }
+
+const short = (t: string) => (t.length > 24 ? t.slice(0, 23) + '…' : t);
 
 /** Item text with its time pulled out into a small tag ("19:30"); amber if it's already past on today's card. */
 function ItemText({ slot, late }: { slot: Slot; late: boolean }) {
@@ -173,10 +164,7 @@ function ItemText({ slot, late }: { slot: Slot; late: boolean }) {
   );
 }
 
-const LEGEND: [string, string][] = [
-  ['pending', 'to do'], ['done', 'done'], ['star', 'above & beyond'], ['fire', 'ahead'],
-  ['active', 'active rest'], ['potato', 'potato'], ['missed', 'missed'],
-];
+const LEGEND: [string, string][] = [['pending', 'to do'], ['done', 'done'], ['missed', 'missed']];
 export function StatusLegend() {
   return (
     <div className="status-legend">
@@ -187,16 +175,17 @@ export function StatusLegend() {
 
 function WeekStats({ s, days }: { s: State; days: string[] }) {
   const ds = days.map((d) => getDay(s, d));
-  const workouts = ds.filter((d) => ['done', 'star', 'fire'].includes(d.workout.status)).length;
-  const goals = ds.filter((d) => isFilled(d.goal) && isDone(d.goal)).length;
+  const items = ds.flatMap(planned);
+  const done = items.filter(isDone).length;
+  const perfect = ds.filter((d) => planned(d).length > 0 && planned(d).every(isDone)).length;
   const kgs = ds.map((d) => d.kg).filter((k): k is number => k != null);
   const avg = kgs.length ? kgs.reduce((a, b) => a + b, 0) / kgs.length : null;
   const oncall = days.filter((d) => hasMark(s, 'oncall', d)).length;
   return (
     <div className="stats">
       <StreakTiles s={s} />
-      <div className="stat"><div className="v">{goals}<span className="faint">/7</span></div><div className="k">goal tasks done</div></div>
-      <div className="stat"><div className="v">{workouts}<span className="faint">/7</span></div><div className="k">workouts done</div></div>
+      <div className="stat"><div className="v">{done}<span className="faint">/{items.length}</span></div><div className="k">done this week</div></div>
+      <div className="stat"><div className="v">{perfect}<span className="faint">/7</span></div><div className="k">perfect days</div></div>
       <div className="stat"><div className="v">{avg ? avg.toFixed(1) : '—'}</div><div className="k">avg kg</div></div>
       <div className="stat"><div className="v">{oncall}</div><div className="k">on-call days</div></div>
     </div>
@@ -221,8 +210,9 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
     const count = (k: MarkKind) => inMonth.filter((d) => hasMark(s, k, d)).length;
     return {
       off: count('off'), oncall: count('oncall'), holiday: count('holiday'),
-      workouts: ds.filter((d) => ['done', 'star', 'fire'].includes(d.workout.status)).length,
-      goals: ds.filter((d) => isFilled(d.goal) && isDone(d.goal)).length,
+      done: ds.flatMap(planned).filter(isDone).length,
+      total: ds.flatMap(planned).length,
+      perfect: ds.filter((d) => planned(d).length > 0 && planned(d).every(isDone)).length,
       kg: inMonth.map((d) => ({ d, kg: getDay(s, d).kg })).filter((x): x is { d: string; kg: number } => x.kg != null),
       away: [...new Set(ds.map((d) => d.loc).filter(Boolean))],
     };
@@ -257,7 +247,7 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="dow">{d}</div>)}
         {grid.map((d) => {
           const day = getDay(s, d);
-          const slots = [day.goal, day.workout, ...day.plans].filter(isFilled);
+          const slots = planned(day);
           return (
             <button key={d} className={`mcell${d.startsWith(mkey) ? '' : ' out'}${d === t ? ' today' : ''}${(['off', 'oncall', 'holiday'] as MarkKind[]).filter((k) => hasMark(s, k, d)).map((k) => ' m-' + k).join('')}`} onClick={() => onCell(d)}>
               <span className="marks">{(['off', 'oncall', 'holiday'] as MarkKind[]).filter((k) => hasMark(s, k, d)).map((k) => <i key={k} className={k} />)}</span>
@@ -281,8 +271,8 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
       <StatusLegend />
 
       <div className="stats">
-        <div className="stat"><div className="v">{stats.goals}</div><div className="k">goal tasks done</div></div>
-        <div className="stat"><div className="v">{stats.workouts}</div><div className="k">workouts done</div></div>
+        <div className="stat"><div className="v">{stats.done}<span className="faint">/{stats.total}</span></div><div className="k">things done</div></div>
+        <div className="stat"><div className="v">{stats.perfect}</div><div className="k">perfect days</div></div>
         <div className="stat"><div className="v">{stats.off}<span className="faint"> / {stats.holiday}</span></div><div className="k">days off / holidays</div></div>
         <div className="stat"><div className="v">{stats.oncall}</div><div className="k">on-call days</div></div>
       </div>
@@ -303,12 +293,12 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
 }
 
 export function StreakTiles({ s }: { s: State }) {
-  const g = goalStreak(s), w = workoutStreak(s);
+  const n = perfectStreak(s);
   return (
-    <>
-      <div className="stat streak"><div className="v">{g > 0 ? '🔥 ' : ''}{g}</div><div className="k">goal tasks in a row</div></div>
-      <div className="stat streak"><div className="v">{w > 0 ? '💪 ' : ''}{w}</div><div className="k">workouts in a row · rest days don't break it</div></div>
-    </>
+    <div className="stat streak" style={{ gridColumn: '1 / -1' }}>
+      <div className="v">{n > 0 ? '🔥 ' : ''}{n}</div>
+      <div className="k">perfect days in a row · everything planned done (empty days don't break it)</div>
+    </div>
   );
 }
 
@@ -366,8 +356,7 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 
 /** How a day did: share of planned items that got done (past/today only). */
 const dayLevel = (s: State, date: string, t: string) => {
-  const d = getDay(s, date);
-  const sl = [d.goal, d.workout, ...d.plans].filter((x) => isFilled(x) && x.status !== 'free');
+  const sl = planned(getDay(s, date));
   if (date > t) return sl.length ? 'f' : 'e';
   if (!sl.length) return 'e';
   const r = sl.filter(isDone).length / sl.length;
@@ -381,18 +370,17 @@ function Year({ year, setAnchor, onOpen, onMonth }: { year: number; setAnchor: (
   const swipe = useSwipe(() => setAnchor(`${year + 1}-01-01`), () => setAnchor(`${year - 1}-01-01`));
 
   const stats = useMemo(() => {
-    let tracked = 0, perfect = 0, done = 0, total = 0, workouts = 0, best = 0, cur = 0;
+    let tracked = 0, perfect = 0, done = 0, total = 0, missed = 0, best = 0, cur = 0;
     for (let d = `${year}-01-01`; d <= `${year}-12-31` && d <= t; d = addDays(d, 1)) {
-      const day = getDay(s, d);
-      const sl = [day.goal, day.workout, ...day.plans].filter((x) => isFilled(x) && x.status !== 'free');
-      if (['done', 'star', 'fire'].includes(day.workout.status)) workouts++;
+      const sl = planned(getDay(s, d));
+      missed += sl.filter((x) => x.status === 'missed').length;
       if (!sl.length) continue;
       tracked++;
       const n = sl.filter(isDone).length;
       done += n; total += sl.length;
       if (n === sl.length) { perfect++; best = Math.max(best, ++cur); } else cur = 0;
     }
-    return { tracked, perfect, pct: total ? Math.round((done / total) * 100) : 0, done, workouts, best };
+    return { tracked, perfect, pct: total ? Math.round((done / total) * 100) : 0, done, missed, best };
   }, [s, year, t]);
 
   return (
@@ -436,7 +424,7 @@ function Year({ year, setAnchor, onOpen, onMonth }: { year: number; setAnchor: (
         <div className="stat"><div className="v">{stats.pct}%</div><div className="k">done · {stats.done} items</div></div>
         <div className="stat"><div className="v">{stats.perfect}</div><div className="k">perfect days · best run {stats.best}</div></div>
         <div className="stat"><div className="v">{stats.tracked}</div><div className="k">days tracked</div></div>
-        <div className="stat"><div className="v">{stats.workouts}</div><div className="k">workouts done</div></div>
+        <div className="stat"><div className="v">{stats.missed}</div><div className="k">missed</div></div>
       </div>
     </>
   );

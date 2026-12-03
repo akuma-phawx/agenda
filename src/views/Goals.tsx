@@ -47,21 +47,6 @@ function GoalList() {
   }
   const categories = [...new Set(s.goals.map((g) => g.category).filter(Boolean))];
 
-  // Days where the daily goal task was linked to each life goal.
-  const work = useMemo(() => {
-    const t = today();
-    const m = new Map<string, { done: number; planned: number; last: string | null }>();
-    for (const [d, day] of Object.entries(s.days)) {
-      const id = day.goal.goalId;
-      if (!id) continue;
-      const w = m.get(id) ?? { done: 0, planned: 0, last: null };
-      if (isDone(day.goal)) { w.done++; if (!w.last || d > w.last) w.last = d; }
-      else if (d >= t && day.goal.status === 'pending') w.planned++;
-      m.set(id, w);
-    }
-    return m;
-  }, [s.days]);
-
   return (
     <>
 
@@ -91,7 +76,7 @@ function GoalList() {
         <section key={k}>
           <div className="section-title">{k}</div>
           <div className="stack">
-            {gs.map((g) => <GoalCard key={g.id} g={g} work={work.get(g.id)} onEdit={() => setEditing(g)} />)}
+            {gs.map((g) => <GoalCard key={g.id} g={g} onEdit={() => setEditing(g)} />)}
           </div>
         </section>
       ))}
@@ -101,7 +86,7 @@ function GoalList() {
   );
 }
 
-function GoalCard({ g, work, onEdit }: { g: Goal; work?: { done: number; planned: number; last: string | null }; onEdit: () => void }) {
+function GoalCard({ g, onEdit }: { g: Goal; onEdit: () => void }) {
   const left = daysUntilMonthEnd(g.target);
   const due = g.status === 'done' || left == null ? null
     : left < 0 ? { cls: 'late', txt: `${-left}d overdue` }
@@ -111,11 +96,6 @@ function GoalCard({ g, work, onEdit }: { g: Goal; work?: { done: number; planned
     <div className={`card goal-card${g.status === 'done' ? ' done' : ''}`}>
       <button className="title" style={{ border: 0, background: 'none', padding: 0, textAlign: 'left' }} onClick={onEdit}>{g.title}</button>
       {g.notes && <div className="muted" style={{ fontSize: 13 }}>{g.notes}</div>}
-      {work && (
-        <div className="goal-days">
-          🗓 {work.done} day{work.done === 1 ? '' : 's'} worked{work.last ? ` · last ${fmtShort(work.last)}` : ''}{work.planned ? ` · ${work.planned} planned` : ''}
-        </div>
-      )}
       <div className="row">
         <button className={`pill ${g.status}`} onClick={() => mutate((s) => { const x = s.goals.find((y) => y.id === g.id); if (x) x.status = NEXT[x.status]; }, `${g.title} → ${STATUS_LABEL[NEXT[g.status]]}`)}>
           {STATUS_LABEL[g.status]}

@@ -423,3 +423,14 @@ button.line.bday.today .nm { color: #ff9ad5; font-weight: 600; }
 .bgroup.g-family { --c: #f5b86b; } .bgroup.g-friend { --c: #7cc4ff; } .bgroup.g-colleague { --c: #b9a4ff; }
 .seg.seg-sm { padding: 2px; border-radius: 8px; }
 .seg.seg-sm button { padding: 4px 9px; font-size: 11px; }
+
+/* v2: five simple slots */
+.item.slot { --c: var(--muted); }
+.slot-ed { --s: var(--line-2); border-left: 3px solid var(--s); padding: 8px 0 8px 10px; display: flex; flex-direction: column; gap: 8px; border-radius: 2px; }
+.slot-ed.s-pending { --s: var(--s-pending); } .slot-ed.s-done { --s: var(--s-done); } .slot-ed.s-missed { --s: var(--s-missed); }
+.slot-ed .status-row button.on { border-color: var(--s); background: color-mix(in srgb, var(--s) 16%, transparent); }
+.slot-ed-row { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; align-items: center; }
+.slot-no { font: 600 13px var(--mono); color: var(--faint); text-align: center; }
+.slot-ed.s-done .slot-no { color: var(--s-done); } .slot-ed.s-missed .slot-no { color: var(--s-missed); }
+.slot-presets, .slot-actions { padding-left: 30px; }
+.slot-presets .chip { min-height: 28px; font-size: 11px; }
