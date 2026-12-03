@@ -181,6 +181,7 @@ The first version had a goal task, a workout and plans A–D per day, with more 
 - Version 2 saves under its **own storage key** (`agenda-state-v2`); the old data (`agenda-state-v1`) is never changed or deleted.
 - On the first open, version 2 brings over **everything except the old agenda items**: goals, gifts, birthdays, money, house, settings, day tags, and each day's kg and location. The agenda starts fresh.
 - **⚙ → ⬇ old agenda** downloads the old data at any time.
+- **⚙ → 🗑 erase all data on this phone** wipes everything (current and old version) after you type `ERASE`. Exported backups and Drive files are not touched.
 - Importing an old-version backup file works the same way: everything comes in except the old agenda items.
 
 ## Install on iPhone

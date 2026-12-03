@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { exportBackup, lastBackup } from '../backup';
 import { today } from '../dates';
-import { importState, legacyState, useApp } from '../store';
+import { eraseAll, importState, legacyState, useApp } from '../store';
 import { backupNow, clientId, connect, disconnect, downloadBackup, driveEnabled, KEEP, lastDriveBackup, listBackups, redirectUri, setClientId, tokenValid, useDrive, type DriveFile } from '../drive';
 import { Sheet } from '../ui';
 import { useToast } from '../ui';
@@ -78,6 +78,19 @@ export function Data({ onBack }: { onBack: () => void }) {
         </div>
         <div className="line"><span className="nm">Persistent storage</span><span className="amt">{persisted == null ? '?' : persisted ? '✅' : '—'}</span></div>
         <div className="line"><span className="nm">Works offline</span><span className="amt">✅</span></div>
+      </div>
+
+      <div className="section-title" style={{ color: 'var(--danger)' }}>erase</div>
+      <div className="card stack" style={{ borderColor: 'color-mix(in srgb, var(--danger) 40%, var(--line))' }}>
+        <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+          Deletes everything this app stored on this phone: agenda, goals, gifts, birthdays, money, house and the old-version data. Backups you exported and files in Google Drive are not touched.
+        </p>
+        <button className="btn danger" style={{ alignSelf: 'flex-start' }} onClick={async () => {
+          const ok = prompt('This deletes ALL app data on this phone and cannot be undone.\nExport a backup first if you might need it.\n\nType ERASE to confirm.');
+          if (ok?.trim().toUpperCase() !== 'ERASE') return;
+          await eraseAll();
+          show('all data erased');
+        }}>🗑 erase all data on this phone</button>
       </div>
     </>
   );

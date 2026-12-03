@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { get, set } from 'idb-keyval';
+import { del, get, set } from 'idb-keyval';
 import { addDays, today } from './dates';
 import { SLOTS, type Day, type MarkKind, type Slot, type State, type Status } from './types';
 
@@ -160,6 +160,19 @@ export const importState = (raw: unknown) => {
 
 /** The old version's data on this device, if any (for "download old agenda"). */
 export const legacyState = () => get<Record<string, unknown>>(LEGACY_KEY);
+
+/** Wipe everything this app stored on the device (current and old version). Files in Google Drive are not touched. */
+export const eraseAll = async () => {
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  await del(KEY);
+  await del(LEGACY_KEY);
+  ['lastBackup', 'drive.last', 'drive.lastAt'].forEach((k) => localStorage.removeItem(k));
+  state = emptyState();
+  undo = null;
+  emit();
+  emitUndo();
+};
 
 export const exportState = () => ({ app: 'agenda', exportedAt: new Date().toISOString(), ...state });
 
