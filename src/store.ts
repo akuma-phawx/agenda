@@ -155,10 +155,18 @@ const fromV1 = (raw: Record<string, unknown>): State => {
   return normalize({ ...(raw as Partial<State>), days });
 };
 
+/** Parts of the data a file can carry. Import replaces only the parts present in the file. */
+export const SECTIONS = ['days', 'marks', 'goals', 'gifts', 'birthdays', 'budget', 'house', 'settings', 'transactions'] as const;
+export const sectionsIn = (raw: Record<string, unknown>) => SECTIONS.filter((k) => k in raw);
+
 export const importState = (raw: unknown) => {
-  if (!raw || typeof raw !== 'object' || !('days' in raw)) throw new Error('Not an agenda file');
+  if (!raw || typeof raw !== 'object' || !SECTIONS.some((k) => k in raw)) throw new Error('Not an agenda file');
   const r = raw as Record<string, unknown>;
-  state = isV1(r) ? fromV1(r) : normalize(r as Partial<State>);
+  const incoming = isV1(r) ? fromV1(r) : normalize(r as Partial<State>);
+  // A full backup has every section; a partial file (e.g. only the agenda) leaves the rest as it is.
+  const merged = { ...state } as Record<string, unknown>;
+  for (const k of sectionsIn(r)) merged[k] = (incoming as unknown as Record<string, unknown>)[k];
+  state = normalize(merged as Partial<State>);
   emit();
   return set(KEY, state);
 };

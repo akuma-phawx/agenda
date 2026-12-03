@@ -157,7 +157,7 @@ The **perfect-day streak** counts days in a row, going back from today, where ev
 - **Backups:**
   - **data → export backup** saves a dated `agenda-backup-YYYY-MM-DD.json` through the iPhone share sheet (Save to Files / AirDrop).
   - **Google Drive backup** (optional) does this automatically once a day. See below.
-  - **import file** / **restore from drive** **replaces** everything in the app with the chosen backup.
+  - **import file** replaces **only the parts in the file**. A full backup replaces everything; an agenda-only file (from the sheet) replaces the agenda and day tags and keeps goals, gifts, birthdays, money and house. **restore from drive** restores a full backup.
 - If there is no backup at all, Today shows a reminder every 14 days.
 
 ### File format
@@ -283,17 +283,22 @@ scripts/
 
 ## Importing from the Google Sheet
 
-The app was seeded from the **Life Plan** sheet (tabs `agenda_26_27`, `config`, `life_plan_26_27`, `budget_overview`, `house_tracker`). To redo it:
+The **Life Plan** sheet's agenda tab can be imported into the app:
+
+- `agenda_26_27`: `Day | 📍 | KGs | Plan A | ✓ | Plan B | ✓ | … | Plan E | ✓`
+- `config`: `daysoff | oncall | holidays`
+
+Steps:
 
 1. In Google Sheets: **File → Download → Microsoft Excel (.xlsx)**.
 2. Run:
    ```bash
    pip install openpyxl
-   python3 scripts/xlsx_to_import.py "Life Plan.xlsx" life-plan-import.json
+   python3 scripts/xlsx_to_import.py "Life Plan.xlsx" agenda-import.json
    ```
-3. Move the JSON to the phone (Files / AirDrop), then **⚙ → import file**. The sheet produces the old (version 1) format, so its agenda items are left out (see Version 2 above).
+3. Move the JSON to the phone (Files / AirDrop), then **⚙ → import file**.
 
-Importing **replaces** what's in the app, so export a backup first if you have changes there.
+The file contains only the agenda (`days`) and day tags (`marks`) from 1 Dec 2026 on. Importing it replaces those and keeps goals, gifts, birthdays, money and house. ✓ marks map to ⏳ / ✅ / ❌; "free" cells become empty slots.
 
 ## Troubleshooting
 

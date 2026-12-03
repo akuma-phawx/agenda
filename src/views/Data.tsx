@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { exportBackup, lastBackup } from '../backup';
 import { today } from '../dates';
-import { eraseAll, importState, legacyState, useApp } from '../store';
+import { eraseAll, importState, legacyState, SECTIONS, sectionsIn, useApp } from '../store';
 import { backupNow, clientId, connect, disconnect, downloadBackup, driveEnabled, KEEP, lastDriveBackup, listBackups, redirectUri, setClientId, tokenValid, useDrive, type DriveFile } from '../drive';
 import { Sheet } from '../ui';
 import { useToast } from '../ui';
@@ -35,14 +35,24 @@ export function Data({ onBack }: { onBack: () => void }) {
   const doImport = async (f: File) => {
     try {
       const raw = JSON.parse(await f.text());
+      const parts = sectionsIn(raw);
+      if (!parts.length) throw new Error('Not an agenda file');
       const n = raw?.days ? Object.keys(raw.days).length : 0;
-      if (!confirm(`Replace everything in the app with "${f.name}" (${n} days, ${raw?.goals?.length ?? 0} goals)?${Object.values(raw?.days ?? {}).some((d: any) => d && 'plans' in d) ? '\n\nThis is an old-version file: goals, gifts, birthdays, money, house, kg, locations and day tags come in; the old agenda items do not.' : ''}`)) return;
+      const full = parts.length >= SECTIONS.length - 1;
+      const what = parts.map((p) => (p === 'days' ? `agenda (${n} days)` : p === 'marks' ? 'day off / on call / holidays' : p)).join(', ');
+      const old = Object.values(raw?.days ?? {}).some((d: any) => d && 'plans' in d)
+        ? '\n\nThis is an old-version file: its agenda items are left out.' : '';
+      const msg = full
+        ? `Replace everything in the app with "${f.name}"?${old}`
+        : `Import "${f.name}"?\n\nReplaces: ${what}.\nKeeps everything else as it is.${old}`;
+      if (!confirm(msg)) return;
       await importState(raw);
       show('imported ✓');
     } catch (e) {
       alert('Could not import: ' + (e as Error).message);
     }
   };
+
 
   const days = Object.keys(s.days).sort();
   const last = lastBackup();
