@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, addMonths, clampStart, dayNum, daysInMonth, dow, fmtMonth, fmtShort, monthGrid, monthKey, parse, START, today, weekRange, weekStart } from '../dates';
 import { getDay, hasMark, isDone, isFilled, kgSeries, nextStatus, nowMins, STATUS, timeOf, toggleMark, updateDay, useApp, planned, perfectStreak } from '../store';
-import { useSwipe } from '../ui';
+import { CrownIcon, useSwipe } from '../ui';
 import type { Day, MarkKind, Slot, State } from '../types';
 import { DayEditor } from './DayEditor';
 import { Flag } from '../flags';
@@ -117,7 +117,7 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
           ))}
           {day.kg != null && <span className="kg">⚖ {day.kg.toFixed(2)} kg</span>}
           {rows.length > 0 && (
-            <span className={`day-score${done === rows.length ? ' all' : missed ? ' bad' : ''}`}>{done}/{rows.length}</span>
+            <span className={`day-score${done === rows.length ? ' all' : missed ? ' bad' : ''}`}>{done === rows.length && <CrownIcon size={11} className="score-crown" />}{done}/{rows.length}</span>
           )}
         </div>
         <ul className="items">
@@ -258,9 +258,13 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
               <span className="f"><Flag loc={day.loc} size="sm" /></span>
               {hasMark(s, 'oncall', d) && <i className="ping corner" aria-label="on call" />}
               {birthdaysOn(s, d).length > 0 && <span className="mbday" aria-label="birthday">🎂</span>}
-              <span className="dots">
-                {slots.filter((sl) => sl.status !== 'free').slice(0, 6).map((sl, i) => <i key={i} className={`s-${sl.status}`} />)}
-              </span>
+              {slots.length > 0 && slots.every(isDone) ? (
+                <span className="mcrown"><CrownIcon size={15} /></span>
+              ) : (
+                <span className="dots">
+                  {slots.filter((sl) => sl.status !== 'free').slice(0, 6).map((sl, i) => <i key={i} className={`s-${sl.status}`} />)}
+                </span>
+              )}
             </button>
           );
         })}
@@ -269,7 +273,7 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
         <span style={{ ['--c' as string]: 'var(--off)' }}><i />day off</span>
         <span style={{ ['--c' as string]: 'var(--oncall)' }}><i />on call</span>
         <span style={{ ['--c' as string]: 'var(--holiday)' }}><i />holiday</span>
-        <span className="faint">dots = items, coloured by status</span>
+        <span className="faint row" style={{ gap: 4 }}>dots = items by status · <CrownIcon size={11} /> = all done</span>
       </div>
       <StatusLegend />
 
@@ -364,7 +368,7 @@ const dayLevel = (s: State, date: string, t: string) => {
   if (!sl.length) return 'e';
   const r = sl.filter(isDone).length / sl.length;
   if (r === 0) return sl.some((x) => x.status === 'missed') ? 'x' : 'p';
-  return r < 0.5 ? 'l1' : r < 0.8 ? 'l2' : r < 1 ? 'l3' : 'l4';
+  return r < 0.5 ? 'l1' : r < 0.8 ? 'l2' : r < 1 ? 'l3' : 'crown';
 };
 
 function Year({ year, setAnchor, onOpen, onMonth }: { year: number; setAnchor: (d: string) => void; onOpen: (d: string) => void; onMonth: (m: string) => void }) {
@@ -411,7 +415,8 @@ function Year({ year, setAnchor, onOpen, onMonth }: { year: number; setAnchor: (
                 {Array.from({ length: lead }, (_, k) => <i key={'b' + k} className="yc blank" />)}
                 {Array.from({ length: n }, (_, k) => {
                   const d = `${mkey}-${String(k + 1).padStart(2, '0')}`;
-                  return <button key={d} className={`yc ${dayLevel(s, d, t)}${d === t ? ' now' : ''}`} onClick={() => onOpen(d)} aria-label={d} />;
+                  const lv = dayLevel(s, d, t);
+                  return <button key={d} className={`yc ${lv}${d === t ? ' now' : ''}`} onClick={() => onOpen(d)} aria-label={d}>{lv === 'crown' && <CrownIcon size={8} className="ycrown" />}</button>;
                 })}
               </div>
             </div>
@@ -419,7 +424,8 @@ function Year({ year, setAnchor, onOpen, onMonth }: { year: number; setAnchor: (
         })}
       </div>
       <div className="ylegend">
-        <span>less</span><i className="yc p" /><i className="yc l1" /><i className="yc l2" /><i className="yc l3" /><i className="yc l4" /><span>more</span>
+        <span>less</span><i className="yc p" /><i className="yc l1" /><i className="yc l2" /><i className="yc l3" /><span>more</span>
+        <span style={{ marginLeft: 10 }}><i className="yc crown"><CrownIcon size={7} className="ycrown" /></i> all done</span>
         <span style={{ marginLeft: 10 }}><i className="yc x" /> missed</span>
         <span><i className="yc f" /> planned</span>
       </div>

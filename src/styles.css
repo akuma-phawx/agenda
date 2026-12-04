@@ -460,3 +460,12 @@ button.line.country-line:last-child { border-bottom: 0; }
 .wm.bucket { fill: color-mix(in srgb, var(--holiday) 22%, #1b2129); }
 .wm:active { fill: var(--text); }
 .map-credit { margin-top: 6px; text-align: right; font: 9px var(--mono); color: var(--faint); }
+
+/* crown (lucide) on all-done days */
+.crown-ico { color: var(--s-star); flex: none; filter: drop-shadow(0 0 3px rgba(247, 215, 116, 0.45)); }
+.mcrown { margin-top: auto; line-height: 0; }
+.mcell:has(.mcrown) { border-color: color-mix(in srgb, var(--s-star) 45%, var(--line)); }
+.score-crown { vertical-align: -1px; margin-right: 4px; }
+.yc.crown { background: var(--s-star); display: grid; place-items: center; }
+.yc.crown .ycrown { color: #3d2f00; filter: none; }
+.ylegend .yc.crown { display: inline-grid; }

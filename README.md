@@ -154,6 +154,11 @@ Each item's colour bar shows its status:
 
 Tap the emoji on a card to cycle ⏳ → ✅ → ❌ → ⏳. The day editor has the same three buttons.
 
+A day where **everything you planned got done** gets a gold **crown** (Lucide icon):
+- on the week card's score
+- in place of the dots in month view
+- as a gold square in the year heatmap
+
 The **perfect-day streak** counts days in a row, going back from today, where everything you planned got done. Days with nothing planned don't break it, a day with anything left ⏳ or ❌ does, and today only counts once it's complete.
 
 ### Day types
@@ -335,6 +340,7 @@ The file contains only `travel`, so importing it replaces the travel data and ke
 ## Credits
 
 - Flags: [flag-icons](https://github.com/lipis/flag-icons) (MIT).
+- Icons: [Lucide](https://lucide.dev) (ISC).
 - World map: based on [MapSVG](https://mapsvg.com/maps/world) via [@svg-maps/world](https://github.com/VictorCazanave/svg-maps), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Coordinates were rounded to 1 decimal by `scripts/build_world_map.mjs`.
 
 ## Troubleshooting

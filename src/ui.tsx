@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Crown } from 'lucide-react';
 import { dismissUndo, undoLast, useUndo } from './store';
 
 export function Sheet({ title, onClose, children, left, right }: {
@@ -103,3 +104,8 @@ export function UndoBar() {
     </div>
   );
 }
+
+/** Gold crown (lucide) for days where everything planned got done. */
+export const CrownIcon = ({ size = 14, className = '' }: { size?: number; className?: string }) => (
+  <Crown size={size} strokeWidth={2.2} fill="currentColor" className={`crown-ico ${className}`} aria-label="all done" />
+);
