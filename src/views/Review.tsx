@@ -5,6 +5,7 @@ import type { State } from '../types';
 import { Sheet } from '../ui';
 import { KgSpark } from './Calendar';
 import { Flag } from '../flags';
+import { ChartColumn, Check, ChevronLeft, ChevronRight, Flame, Hourglass, Ic, MapPin, MARK_ICON } from '../icons';
 
 export function monthReview(s: State, mkey: string) {
   const t = today();
@@ -63,13 +64,13 @@ export function MonthReview({ mkey: initial, onClose, onOpenDay }: { mkey: strin
 
   return (
     <Sheet
-      title={<span className="mono" style={{ fontSize: 15 }}>📊 {fmtMonth(mkey)}</span>}
+      title={<span className="mono ico-line" style={{ fontSize: 15 }}><Ic i={ChartColumn} />{fmtMonth(mkey)}</span>}
       onClose={onClose}
-      left={<button className="btn icon" disabled={mkey <= monthKey(START)} onClick={() => setMkey(addMonths(mkey, -1))} aria-label="Previous month">←</button>}
+      left={<button className="btn icon" disabled={mkey <= monthKey(START)} onClick={() => setMkey(addMonths(mkey, -1))} aria-label="Previous month"><Ic i={ChevronLeft} /></button>}
       right={
         <div className="row" style={{ flexWrap: 'nowrap' }}>
-          <button className="btn icon" onClick={() => setMkey(addMonths(mkey, 1))} aria-label="Next month">→</button>
-          <button className="btn icon accent" onClick={onClose} aria-label="Close">✓</button>
+          <button className="btn icon" onClick={() => setMkey(addMonths(mkey, 1))} aria-label="Next month"><Ic i={ChevronRight} /></button>
+          <button className="btn icon accent" onClick={onClose} aria-label="Close"><Ic i={Check} /></button>
         </div>
       }
     >
@@ -82,14 +83,14 @@ export function MonthReview({ mkey: initial, onClose, onOpenDay }: { mkey: strin
             </div>
             <span className="big" style={{ color: pct >= 80 ? 'var(--s-done)' : pct >= 50 ? 'var(--holiday)' : 'var(--s-missed)' }}>{pct}%</span>
             <div className="bar"><i style={{ width: `${pct}%`, background: pct >= 80 ? undefined : pct >= 50 ? 'var(--holiday)' : 'var(--s-missed)' }} /></div>
-            {r.unmarked > 0 && <span className="mono" style={{ fontSize: 12, color: 'var(--holiday)' }}>⏳ {r.unmarked} past item{r.unmarked === 1 ? '' : 's'} never marked</span>}
+            {r.unmarked > 0 && <span className="tag warn" style={{ alignSelf: 'flex-start' }}><Ic i={Hourglass} />{r.unmarked} past item{r.unmarked === 1 ? '' : 's'} never marked</span>}
           </div>
 
           <div className="stats" style={{ marginTop: 0 }}>
             <div className="stat"><div className="v">{r.done}<span className="faint">/{r.total}</span></div><div className="k">things done</div></div>
             <div className="stat"><div className="v">{r.missed}</div><div className="k">missed</div></div>
             <div className="stat"><div className="v">{r.perfect}</div><div className="k">perfect days</div></div>
-            <div className="stat"><div className="v">🔥 {r.bestRun}</div><div className="k">best perfect run</div></div>
+            <div className="stat"><div className="v streak-v">{r.bestRun > 0 && <Ic i={Flame} className="flame" />}{r.bestRun}</div><div className="k">best perfect run</div></div>
           </div>
 
           {r.best && (
@@ -104,10 +105,10 @@ export function MonthReview({ mkey: initial, onClose, onOpenDay }: { mkey: strin
 
           <div className="section-title" style={{ margin: '8px 0 0' }}>days</div>
           <div className="card lines">
-            <div className="line"><span className="nm">🏖 days off</span><span className="amt">{r.marks.off}</span></div>
-            <div className="line"><span className="nm">🚨 on call</span><span className="amt">{r.marks.oncall}</span></div>
-            <div className="line"><span className="nm">🎉 holidays</span><span className="amt">{r.marks.holiday}</span></div>
-            {r.places.length > 0 && <div className="line"><span className="nm">📍 where</span><span className="amt row" style={{ justifyContent: 'flex-end', gap: 10 }}>{r.places.map(([p, n]) => <span key={p} className="row" style={{ gap: 5 }}><Flag loc={p} /> {n}</span>)}</span></div>}
+            <div className="line"><span className="nm ico-line"><Ic i={MARK_ICON.off} />days off</span><span className="amt">{r.marks.off}</span></div>
+            <div className="line"><span className="nm ico-line"><Ic i={MARK_ICON.oncall} />on call</span><span className="amt">{r.marks.oncall}</span></div>
+            <div className="line"><span className="nm ico-line"><Ic i={MARK_ICON.holiday} />holidays</span><span className="amt">{r.marks.holiday}</span></div>
+            {r.places.length > 0 && <div className="line"><span className="nm ico-line"><Ic i={MapPin} />where</span><span className="amt row" style={{ justifyContent: 'flex-end', gap: 10 }}>{r.places.map(([p, n]) => <span key={p} className="row" style={{ gap: 5 }}><Flag loc={p} /> {n}</span>)}</span></div>}
           </div>
 
         </div>

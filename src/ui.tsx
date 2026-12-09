@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Crown } from 'lucide-react';
+import { Crown, X } from 'lucide-react';
 import { dismissUndo, undoLast, useUndo } from './store';
 
 export function Sheet({ title, onClose, children, left, right }: {
@@ -20,7 +20,7 @@ export function Sheet({ title, onClose, children, left, right }: {
         <div className="sheet-head">
           {left ?? <span style={{ width: 40 }} />}
           <h2>{title}</h2>
-          {right ?? <button className="btn icon" onClick={onClose} aria-label="Close">✕</button>}
+          {right ?? <button className="btn icon" onClick={onClose} aria-label="Close"><X className="ic" strokeWidth={1.9} aria-hidden="true" /></button>}
         </div>
         {children}
       </div>
@@ -99,7 +99,7 @@ export function UndoBar() {
     <div className="undo" role="status" key={u.at}>
       <span className="grow">{u.label}</span>
       <button className="btn sm accent" onClick={undoLast}>undo</button>
-      <button className="btn sm icon" style={{ width: 34 }} onClick={dismissUndo} aria-label="Dismiss">✕</button>
+      <button className="btn sm icon" style={{ width: 34 }} onClick={dismissUndo} aria-label="Dismiss"><X className="ic" strokeWidth={1.9} aria-hidden="true" /></button>
       <i />
     </div>
   );

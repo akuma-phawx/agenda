@@ -6,6 +6,7 @@ import type { Day, Slot, Status } from '../types';
 import { NumInput, Sheet, useToast } from '../ui';
 import { codeToEmoji, COUNTRIES, countryName, emojiToCode, Flag } from '../flags';
 import { birthdaysOn, turns } from '../birthdays';
+import { ArrowRight, Cake, Check, ChevronLeft, ChevronRight, Globe, Ic, MapPin, MARK_ICON, Scale, StatusIcon, X } from '../icons';
 
 const DEFAULT_FLAGS = ['🇳🇱', '🇬🇷', '🇧🇬', '🇦🇪', '🇮🇹', '🇩🇪', '🇧🇪'];
 
@@ -45,11 +46,11 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
     <Sheet
       title={<span className="mono" style={{ fontSize: 15 }}>{fmtLong(date)}</span>}
       onClose={onClose}
-      left={<button className="btn icon" disabled={date <= START} onClick={() => onDate(addDays(date, -1))} aria-label="Previous day">←</button>}
+      left={<button className="btn icon" disabled={date <= START} onClick={() => onDate(addDays(date, -1))} aria-label="Previous day"><Ic i={ChevronLeft} /></button>}
       right={
         <div className="row" style={{ flexWrap: 'nowrap' }}>
-          <button className="btn icon" onClick={() => onDate(addDays(date, 1))} aria-label="Next day">→</button>
-          <button className="btn icon accent" onClick={onClose} aria-label="Done">✓</button>
+          <button className="btn icon" onClick={() => onDate(addDays(date, 1))} aria-label="Next day"><Ic i={ChevronRight} /></button>
+          <button className="btn icon accent" onClick={onClose} aria-label="Done"><Ic i={Check} /></button>
         </div>
       }
     >
@@ -57,30 +58,30 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
         <div className="row">
           {(['off', 'oncall', 'holiday'] as const).map((k) => (
             <button key={k} className={`chip${hasMark(s, k, date) ? ' on' : ''}`} style={{ ['--c' as string]: `var(--${k})` }} onClick={() => toggleMark(k, date)}>
-              {k === 'off' ? '🏖 day off' : k === 'oncall' ? '🚨 on call' : '🎉 holiday'}
+              <Ic i={MARK_ICON[k]} />{k === 'off' ? 'day off' : k === 'oncall' ? 'on call' : 'holiday'}
             </button>
           ))}
         </div>
 
         {birthdaysOn(s, date).map((b) => (
-          <div key={b.id} className="bday-line">🎂 <b>{b.name}</b>'s birthday{turns(b, date) ? ` · turns ${turns(b, date)}` : ''}{b.note ? <span className="faint"> · {b.note}</span> : null}</div>
+          <div key={b.id} className="bday-line"><Ic i={Cake} /> <b>{b.name}</b>'s birthday{turns(b, date) ? ` · turns ${turns(b, date)}` : ''}{b.note ? <span className="faint"> · {b.note}</span> : null}</div>
         ))}
         {unfinished(s, date).length > 0 && (
           <button className="btn sm" style={{ alignSelf: 'flex-start' }}
             onClick={() => { const r = moveUnfinished([date], addDays(date, 1), (n) => `${n} unfinished moved to ${fmtShort(addDays(date, 1))}`); if (r.left && !r.moved) show('Next day is full.'); }}>
-            ⏳ move {unfinished(s, date).length} unfinished → next day
+            <Ic i={ArrowRight} />move {unfinished(s, date).length} unfinished to the next day
           </button>
         )}
 
         <div className="loc-row">
           <button className="loc-current" onClick={() => setPicking(true)} aria-label="Choose country">
-            <span className="label">📍 location</span>
+            <span className="label"><Ic i={MapPin} />location</span>
             <span className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
               {day.loc ? <><Flag loc={day.loc} size="lg" /><span className="loc-name">{countryName(day.loc)}</span></> : <span className="faint">none · tap to pick</span>}
             </span>
           </button>
           <label className="field" style={{ width: 110 }}>
-            <span className="label">⚖ kg</span>
+            <span className="label"><Ic i={Scale} />kg</span>
             <NumInput value={day.kg} onChange={(n) => set((d) => (d.kg = n))} placeholder="—" />
           </label>
         </div>
@@ -88,7 +89,7 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
           {flags.map((f) => (
             <button key={f} className={`chip flag-chip${day.loc === f ? ' on' : ''}`} onClick={() => set((d) => (d.loc = d.loc === f ? '' : f))} aria-label={countryName(f)}><Flag loc={f} /></button>
           ))}
-          <button className="chip" onClick={() => setPicking(true)}>🌍 all</button>
+          <button className="chip" onClick={() => setPicking(true)}><Ic i={Globe} />all</button>
         </div>
         {day.loc && (
           <div className="field">
@@ -131,7 +132,7 @@ function CountryPicker({ current, onPick, onClose }: { current: string; onPick: 
           <button className="btn" onClick={() => onPick(q.trim())}>use “{q.trim()}” as a place name</button>
         )}
         <div className="card lines" style={{ padding: '0 14px' }}>
-          {current && <button className="country" onClick={() => onPick('')}><span className="faint">✕</span><span>no location</span></button>}
+          {current && <button className="country" onClick={() => onPick('')}><span className="faint"><X className="ic" aria-hidden="true" /></span><span>no location</span></button>}
           {list.map((c) => (
             <button key={c.code} className={`country${cur === c.code ? ' on' : ''}`} onClick={() => onPick(codeToEmoji(c.code))}>
               <Flag loc={codeToEmoji(c.code)} /><span>{c.name}</span>{cur === c.code && <span className="mono" style={{ marginLeft: 'auto', color: 'var(--accent)' }}>✓</span>}
@@ -179,7 +180,7 @@ function SlotEditor({ label, slot, placeholder, onChange, presets, date, onMove 
           <div className="status-row">
             {SLOT_STATUSES.map((st) => (
               <button key={st} className={slot.status === st ? 'on' : ''} onClick={() => onChange({ ...slot, status: st })} aria-label={STATUS[st].label}>
-                {STATUS[st].emoji}{slot.status === st && <small>{STATUS[st].label}</small>}
+                <StatusIcon status={st} size={20} />{slot.status === st && <small>{STATUS[st].label}</small>}
               </button>
             ))}
           </div>
@@ -190,7 +191,7 @@ function SlotEditor({ label, slot, placeholder, onChange, presets, date, onMove 
       )}
       {moving && filled && (
         <div className="move-row">
-          <button className="btn sm primary" onClick={() => { onMove(addDays(date, 1)); setMoving(false); }}>→ tomorrow</button>
+          <button className="btn sm primary" onClick={() => { onMove(addDays(date, 1)); setMoving(false); }}><Ic i={ArrowRight} />tomorrow</button>
           <input type="date" className="input" value={to} min={START} onChange={(e) => setTo(e.target.value)} />
           <button className="btn sm" onClick={() => { onMove(to); setMoving(false); }}>move</button>
         </div>

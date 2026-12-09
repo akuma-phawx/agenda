@@ -5,11 +5,19 @@ import {
   type ConnectResult, type Snapshot,
 } from '../sync';
 import { Sheet, useToast } from '../ui';
+import { Check, CloudOff, History, Ic, RefreshCw, TriangleAlert, Unplug } from '../icons';
+import type { SyncPhase } from '../sync';
 
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never';
 
-const PHASE = { off: '— off', syncing: '⏳ syncing', synced: '✅ synced', offline: '📴 offline', error: '⚠ error' } as const;
+/** Sync state as a pill. */
+export const SyncPill = ({ phase }: { phase: SyncPhase }) =>
+  phase === 'synced' ? <span className="tag ok"><Ic i={Check} />synced</span>
+  : phase === 'syncing' ? <span className="tag info"><Ic i={RefreshCw} className="spin" />syncing</span>
+  : phase === 'offline' ? <span className="tag warn"><Ic i={CloudOff} />offline</span>
+  : phase === 'error' ? <span className="tag bad"><Ic i={TriangleAlert} />error</span>
+  : <span className="tag">off</span>;
 
 /** "server sync" section of the data page. */
 export function SyncSection() {
@@ -80,7 +88,7 @@ export function SyncSection() {
             </label>
             <div className="row">
               <button className="btn primary" disabled={busy || key.trim().length < 16 || (here === false && !url.trim())} onClick={doConnect}>
-                {busy ? '⏳ connecting…' : '⇅ connect'}
+                <Ic i={RefreshCw} className={busy ? 'spin' : ''} />{busy ? 'connecting…' : 'connect'}
               </button>
             </div>
             <span className="mono faint" style={{ fontSize: 11 }}>Setup steps are in the repo README under "DigitalOcean app + database".</span>
@@ -88,16 +96,16 @@ export function SyncSection() {
         ) : (
           <>
             <div className="lines">
-              <div className="line"><span className="nm">Status</span><span className="amt">{PHASE[st.phase]}</span>
+              <div className="line"><span className="nm">Status</span><span className="amt"><SyncPill phase={st.phase} /></span>
                 {st.msg && st.phase !== 'synced' && <span className="nt" style={{ color: st.phase === 'error' ? 'var(--danger)' : undefined }}>{st.msg}</span>}
               </div>
               <div className="line"><span className="nm">Last sync</span><span className="amt">{when(st.at)}</span></div>
               <div className="line"><span className="nm">Server</span><span className="amt mono" style={{ fontSize: 12 }}>{new URL(syncServer()).host}</span></div>
             </div>
             <div className="row">
-              <button className="btn primary" disabled={st.phase === 'syncing'} onClick={() => syncNow()}>⇅ sync now</button>
-              <button className="btn" onClick={openHistory}>history</button>
-              <button className="btn danger" onClick={() => { if (confirm('Stop syncing on this device?\n\nThe data stays on this device and on the server.')) disconnectSync(); }}>disconnect</button>
+              <button className="btn primary" disabled={st.phase === 'syncing'} onClick={() => syncNow()}><Ic i={RefreshCw} />sync now</button>
+              <button className="btn" onClick={openHistory}><Ic i={History} />history</button>
+              <button className="btn danger" onClick={() => { if (confirm('Stop syncing on this device?\n\nThe data stays on this device and on the server.')) disconnectSync(); }}><Ic i={Unplug} />disconnect</button>
             </div>
           </>
         )}

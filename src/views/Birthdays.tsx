@@ -4,17 +4,20 @@ import { daysUntil, nextDate, turns } from '../birthdays';
 import { mutate, uid, useApp } from '../store';
 import type { Birthday, BirthdayGroup } from '../types';
 import { NumInput, Sheet } from '../ui';
+import { Cake, GROUP_ICON, Ic } from '../icons';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-export const GROUPS: Record<BirthdayGroup, { ico: string; label: string; plural: string }> = {
-  family: { ico: '🏠', label: 'family', plural: 'family' },
-  friend: { ico: '🫂', label: 'friend', plural: 'friends' },
-  colleague: { ico: '💼', label: 'colleague', plural: 'colleagues' },
+export const GROUPS: Record<BirthdayGroup, { label: string; plural: string }> = {
+  family: { label: 'family', plural: 'family' },
+  friend: { label: 'friend', plural: 'friends' },
+  colleague: { label: 'colleague', plural: 'colleagues' },
 };
+/** "family" / "friend" / "colleague" as a coloured pill. */
+export const GroupPill = ({ g }: { g: BirthdayGroup }) => <span className={`tag g-${g}`}><Ic i={GROUP_ICON[g]} />{GROUPS[g].label}</span>;
 const GROUP_ORDER: BirthdayGroup[] = ['family', 'friend', 'colleague'];
 
-export const whenTxt = (n: number) => (n === 0 ? 'today 🎉' : n === 1 ? 'tomorrow' : `in ${n} days`);
+export const whenTxt = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
 
 export function Birthdays() {
   const s = useApp();
@@ -37,7 +40,7 @@ export function Birthdays() {
         <div className="row" style={{ marginBottom: 10 }}>
           <button className={`chip${filter === 'all' ? ' on' : ''}`} onClick={() => setFilter('all')}>all · {s.birthdays.length}</button>
           {GROUP_ORDER.map((g) => (
-            <button key={g} className={`chip${filter === g ? ' on' : ''}`} onClick={() => setFilter(g)}>{GROUPS[g].ico} {GROUPS[g].plural} · {count(g)}</button>
+            <button key={g} className={`chip${filter === g ? ' on' : ''}`} onClick={() => setFilter(g)}><Ic i={GROUP_ICON[g]} />{GROUPS[g].plural} · {count(g)}</button>
           ))}
         </div>
       )}
@@ -50,7 +53,7 @@ export function Birthdays() {
             const age = turns(b, date);
             return (
               <button key={b.id} className={`line bday${n <= 7 ? ' soon' : ''}${n === 0 ? ' today' : ''}`} onClick={() => setEdit(b)}>
-                <span className="nm">🎂 {b.name}{b.group && <span className={`bgroup g-${b.group}`}>{GROUPS[b.group].ico} {GROUPS[b.group].label}</span>}</span>
+                <span className="nm ico-line"><Ic i={Cake} />{b.name}{b.group && <GroupPill g={b.group} />}</span>
                 <span className="amt">{b.day} {MONTHS[b.month - 1]}</span>
                 <span className="nt">{dow(date)} {fmtShort(date)} · {whenTxt(n)}{age ? ` · turns ${age}` : ''}{b.note ? ` · ${b.note}` : ''}</span>
               </button>
@@ -82,7 +85,7 @@ function BirthdayEditor({ b: initial, onClose }: { b: Birthday; onClose: () => v
     onClose();
   };
   return (
-    <Sheet title={isNew ? 'new birthday' : `🎂 ${initial.name}`} onClose={onClose} right={<button className="btn primary sm" onClick={save}>save</button>}>
+    <Sheet title={isNew ? 'new birthday' : initial.name} onClose={onClose} right={<button className="btn primary sm" onClick={save}>save</button>}>
       <div className="stack">
         <label className="field"><span className="label">name</span>
           <input className="input" autoFocus={isNew} value={b.name} onChange={(e) => setB({ ...b, name: e.target.value })} placeholder="name" />
@@ -90,7 +93,7 @@ function BirthdayEditor({ b: initial, onClose }: { b: Birthday; onClose: () => v
         <div className="field"><span className="label">who</span>
           <div className="row">
             {GROUP_ORDER.map((g) => (
-              <button key={g} className={`chip${b.group === g ? ' on' : ''}`} onClick={() => setB({ ...b, group: b.group === g ? undefined : g })}>{GROUPS[g].ico} {GROUPS[g].label}</button>
+              <button key={g} className={`chip${b.group === g ? ' on' : ''}`} onClick={() => setB({ ...b, group: b.group === g ? undefined : g })}><Ic i={GROUP_ICON[g]} />{GROUPS[g].label}</button>
             ))}
           </div>
         </div>

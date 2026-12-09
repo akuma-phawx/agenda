@@ -82,7 +82,8 @@ button { cursor: pointer; }
   border: 0; background: none; color: var(--faint);
   font: 11px var(--mono); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
 }
-.nav button .ico { font-size: 19px; line-height: 1; font-family: var(--sans); }
+.nav button .ico { font-size: 19px; line-height: 1; font-family: var(--sans); display: grid; place-items: center; }
+.nav button .ico .ic { font-size: 21px; vertical-align: 0; }
 .nav button.on { color: var(--accent); }
 .nav-brand, .nav .nav-extra { display: none; }
 
@@ -131,10 +132,37 @@ button { cursor: pointer; }
 .chip.on { border-color: var(--c, var(--accent)); color: var(--c, var(--accent)); background: color-mix(in srgb, var(--c, var(--accent)) 12%, transparent); }
 
 .tag {
-  font: 600 10px var(--mono); letter-spacing: 0.05em; text-transform: uppercase;
-  padding: 2px 6px; border-radius: 5px; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent);
+  --c: var(--muted);
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+  font: 500 11px/16px var(--mono); padding: 1px 8px 1px 7px; border-radius: 999px;
+  color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c) 26%, transparent);
 }
+.tag .ic { font-size: 12px; }
 .tag.off { --c: var(--off); } .tag.oncall { --c: var(--oncall); } .tag.holiday { --c: var(--holiday); }
+/* meaning, not decoration: mint = good / done, amber = needs attention, red = urgent, blue = info */
+.tag.ok { --c: var(--accent); } .tag.warn { --c: var(--holiday); } .tag.bad { --c: var(--danger); } .tag.info { --c: var(--plan); }
+.tag.g-family { --c: #f5b86b; } .tag.g-friend { --c: #7cc4ff; } .tag.g-colleague { --c: #b9a4ff; }
+
+/* line icons (lucide): sized by the text around them */
+.ic { width: 1em; height: 1em; flex: none; vertical-align: -0.14em; }
+.btn .ic { font-size: 15px; }
+.btn.sm .ic { font-size: 13px; }
+.label .ic, .section-title .ic { font-size: 13px; margin-right: 6px; vertical-align: -0.18em; }
+.ico-line { display: inline-flex; align-items: center; gap: 8px; }
+.ico-line > .ic { color: var(--faint); font-size: 16px; }
+
+/* drawn status rings */
+.sicon { display: block; transition: transform 0.12s ease; }
+.sicon .ring { fill: none; stroke-width: 1.8; }
+.sicon.s-pending .ring { stroke: var(--s-pending); stroke-dasharray: 3.3 2.7; }
+.sicon.s-free .ring { stroke: var(--s-free); stroke-dasharray: 2 3; }
+.sicon.s-done .fill { fill: var(--s-done); }
+.sicon.s-done .mark { fill: none; stroke: var(--accent-ink); stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+.sicon.s-missed .ring { stroke: var(--s-missed); fill: color-mix(in srgb, var(--s-missed) 16%, transparent); }
+.sicon.s-missed .mark { stroke: var(--s-missed); stroke-width: 2.1; stroke-linecap: round; }
+.st:active .sicon { transform: scale(0.84); }
+@media (prefers-reduced-motion: reduce) { .sicon { transition: none; } }
 
 .empty { font: 12px var(--mono); color: var(--faint); padding: 6px 0; }
 .bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
@@ -181,7 +209,7 @@ button { cursor: pointer; }
 .item.free-slot { --s: var(--line-2); background: transparent; border: 1px dashed var(--line-2); border-left: 3px dashed var(--line-2); padding-block: 5px; }
 .item.free-slot .t { font: 12px var(--mono); color: var(--faint); }
 .item.free-slot .st { color: var(--faint); font-size: 16px; display: grid; place-items: center; }
-.st { border: 0; background: none; font-size: 18px; width: 38px; height: 34px; border-radius: 8px; line-height: 1; }
+.st { border: 0; background: none; font-size: 18px; width: 38px; height: 34px; border-radius: 8px; line-height: 1; display: grid; place-items: center; }
 .st:active { background: var(--line); }
 .day-score { font: 11px var(--mono); color: var(--faint); margin-left: auto; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-2); }
 .day-score.all { color: var(--s-done); border-color: color-mix(in srgb, var(--s-done) 50%, transparent); }
@@ -263,7 +291,11 @@ button { cursor: pointer; }
 .goal-card { display: flex; flex-direction: column; gap: 8px; }
 .goal-card .title { font-size: 16px; font-weight: 600; line-height: 1.3; }
 .goal-card.done .title { color: var(--muted); }
-.pill { font: 11px var(--mono); padding: 3px 8px; border-radius: 6px; border: 1px solid var(--c); color: var(--c); background: none; }
+.pill {
+  display: inline-flex; align-items: center; gap: 4px; font: 500 11px/16px var(--mono); padding: 2px 9px 2px 7px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent);
+}
+.pill .ic { font-size: 12px; }
 .pill.high { --c: #ff8a7a; } .pill.medium { --c: #f5b86b; } .pill.low { --c: #8b93a1; }
 .pill.preparing { --c: #7cc4ff; } .pill.progress { --c: #f5b86b; } .pill.done { --c: #7cf0c5; }
 .due { font: 11px var(--mono); color: var(--faint); }
@@ -475,3 +507,30 @@ button.line.country-line:last-child { border-bottom: 0; }
 .yc.crown .ycrown { color: #3d2f00; filter: none; }
 .ylegend .yc.crown { display: inline-grid; }
 .mitems { display: none; }
+
+/* ---------- icons & pills in context ---------- */
+.seg button { display: inline-flex; align-items: center; gap: 5px; }
+.seg button .ic { font-size: 15px; }
+.chip .ic { font-size: 13px; }
+.ic.dim { opacity: 0.7; }
+.due .ic, .nt .ic, .kg .ic { font-size: 12px; }
+.upcoming .up-ic { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: color-mix(in srgb, currentColor 12%, transparent); flex: none; }
+.upcoming .up-ic .ic { font-size: 14px; }
+.upcoming .amt .tag { margin-left: auto; }
+.streak-v { display: inline-flex; align-items: center; gap: 6px; }
+.streak-v .flame { color: var(--s-fire); font-size: 0.9em; }
+.banner > .ic { font-size: 18px; flex: none; color: var(--holiday); }
+.banner.info > .ic { color: var(--muted); }
+.next-up .when { display: inline-flex; align-items: center; gap: 6px; }
+.next-up .when .ic { font-size: 15px; }
+.gift-check .ic { font-size: 16px; stroke-width: 2.6; }
+.mbday .ic { font-size: 10px; color: #ff9ad5; }
+.cov-tick .ic { font-size: 12px; stroke-width: 2.6; }
+.bday-card .ico-line > .ic, .bday-line .ic { color: #ff9ad5; }
+.owed-meta { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.trip-pill { align-self: center; }
+.status-row button { display: inline-flex; align-items: center; gap: 6px; }
+.status-legend span { gap: 6px; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }

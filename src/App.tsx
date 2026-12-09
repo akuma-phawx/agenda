@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useReady } from './store';
 import { useSync } from './sync';
 import { UndoBar } from './ui';
+import { CalendarDays, Ic, Plane, Settings, Sun, Target, Wallet, House } from './icons';
+import type { LucideIcon } from 'lucide-react';
 import { Calendar } from './views/Calendar';
 import { Goals } from './views/Goals';
 import { Money } from './views/Money';
@@ -11,13 +13,13 @@ import { Today } from './views/Today';
 import { TravelView } from './views/Travel';
 
 type Tab = 'today' | 'cal' | 'goals' | 'money' | 'house' | 'travel' | 'data';
-const TABS: { id: Tab; ico: string; label: string }[] = [
-  { id: 'today', ico: '◉', label: 'today' },
-  { id: 'cal', ico: '▦', label: 'agenda' },
-  { id: 'goals', ico: '◎', label: 'goals' },
-  { id: 'money', ico: '€', label: 'money' },
-  { id: 'house', ico: '⌂', label: 'house' },
-  { id: 'travel', ico: '✈', label: 'travel' },
+const TABS: { id: Tab; ico: LucideIcon; label: string }[] = [
+  { id: 'today', ico: Sun, label: 'today' },
+  { id: 'cal', ico: CalendarDays, label: 'agenda' },
+  { id: 'goals', ico: Target, label: 'goals' },
+  { id: 'money', ico: Wallet, label: 'money' },
+  { id: 'house', ico: House, label: 'house' },
+  { id: 'travel', ico: Plane, label: 'travel' },
 ];
 
 export function App() {
@@ -42,15 +44,15 @@ export function App() {
       </main>
       <UndoBar />
       <nav className="nav">
-        <div className="nav-brand" aria-hidden="true"><span className="num">~/</span>agenda</div>
+        <div className="nav-brand" aria-hidden="true"><img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="brand-mark" /><span className="num">~/</span>agenda</div>
         {TABS.map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
-            <span className="ico">{t.ico}</span>
+            <span className="ico"><Ic i={t.ico} /></span>
             {t.label}
           </button>
         ))}
         <button className={`nav-extra${tab === 'data' ? ' on' : ''}`} onClick={() => go('data')} aria-current={tab === 'data' ? 'page' : undefined}>
-          <span className="ico">⚙</span>
+          <span className="ico"><Ic i={Settings} /></span>
           data & backup
           <SyncDot />
         </button>
