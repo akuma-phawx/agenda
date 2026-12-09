@@ -1,14 +1,15 @@
 import { parse, today } from './dates';
 import { exportState } from './store';
 import { lastDriveBackupDay } from './drive';
+import { lastSyncDay } from './sync';
 
 const KEY = 'lastBackup';
 
 export const lastBackup = () => localStorage.getItem(KEY);
 
-/** Days since the last backup (file export or Drive), or null if never. */
+/** Days since the last backup (file export, Drive or server sync), or null if never. */
 export const backupAge = () => {
-  const l = [lastBackup(), lastDriveBackupDay()].filter((x): x is string => !!x).sort().pop();
+  const l = [lastBackup(), lastDriveBackupDay(), lastSyncDay()].filter((x): x is string => !!x).sort().pop();
   if (!l) return null;
   return Math.round((parse(today()).getTime() - parse(l).getTime()) / 86400000);
 };

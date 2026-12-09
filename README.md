@@ -19,6 +19,7 @@ It's built mobile-first and also works as a **desktop web app**: from 900 px wid
 - [Your data](#your-data)
 - [Install on iPhone](#install-on-iphone)
 - [Google Drive backup](#google-drive-backup)
+- [DigitalOcean app + database (sync)](#digitalocean-app--database-sync)
 - [Deploying](#deploying)
 - [Development](#development)
 - [Importing from the Google Sheet](#importing-from-the-google-sheet)
@@ -173,7 +174,8 @@ The **perfect-day streak** counts days in a row, going back from today, where ev
 
 ## Your data
 
-- **Everything lives on the phone**, in the browser's IndexedDB. There is no server and no account.
+- **Everything lives on the device**, in the browser's IndexedDB, and the app works fully offline.
+- **Optional server sync:** connect it to your own server and Postgres database on DigitalOcean, and your phone and laptop share the same data. See [DigitalOcean app + database](#digitalocean-app--database-sync). Without it there is no server and no account.
 - **The repo and the website contain only code.** `.gitignore` keeps imports, backups and spreadsheets out of git.
 - Changes save automatically, and are written immediately when the app goes to the background.
 - **Backups:**
@@ -267,24 +269,73 @@ On desktop:
 
 Phones and narrow windows get exactly the mobile layout. This was checked by comparing screenshots of every screen before and after.
 
-## Deploying to DigitalOcean (App Platform, free)
+## DigitalOcean app + database (sync)
 
-A static site on DigitalOcean **App Platform** is free and comes with HTTPS on a `*.ondigitalocean.app` address. HTTPS is required for offline use, home-screen install and reliable storage, so a plain `http://IP` droplet isn't a good fit without a domain.
+Host the app on DigitalOcean **App Platform** with a small sync server and your **Managed PostgreSQL** database. Your phone and laptop then share one copy of the data. Each device still keeps its own copy, so the app works offline and syncs when it's back online.
 
-1. DigitalOcean → **Apps → Create App** → GitHub → `akuma-phawx/agenda`, branch `main`. Or use `doctl apps create --spec .do/app.yaml`.
-2. It detects a static site. The settings are in [`.do/app.yaml`](.do/app.yaml):
-   - build `npm ci && npm run build`
-   - output `dist`
-   - `BASE=/`
-   - catch-all `index.html`
-3. Choose the **Starter (static site)** plan, which is free for up to 3 static sites. Every push to `main` redeploys.
-4. On the phone, open the new `https://agenda-xxxxx.ondigitalocean.app` in Safari → **Share → Add to Home Screen**.
+```
+ phone / laptop (the app, offline-first)
+        │  HTTPS + sync key
+        ▼
+ https://agenda-xxxxx.ondigitalocean.app
+   ├─ /       web  static site (the app)                    free
+   └─ /api    api  Node server (server/server.mjs)          $5/month (512 MB)
+                │  TLS, verified with the cluster's CA
+                ▼
+            db  Managed PostgreSQL (your cluster)           billed by the database
+```
 
-**Moving your data:** each web address has its own storage. The DigitalOcean version starts empty, even on the same phone.
-1. In the current app, **⚙ → export backup**.
-2. In the new app, **⚙ → import file** and pick that backup. A full backup restores everything.
+**How syncing works:**
+- **Every change syncs on its own.** A change on one device is sent to the server about 1.5 s later. Every device fetches the server copy when the app opens, comes back to the front, goes online, and every 30 s while it's open.
+- **Two devices edited in between?** Both sets of changes are kept, merged day by day, slot by slot and item by item. Only when the *same* thing was changed on both does the device that syncs last win.
+- **Nothing disappears for good.** The server keeps an **hourly history** (about a month of use). You can restore it from **⚙ → server sync → history**.
+- **Only you can sync.** The server only accepts requests carrying your **sync key** (`SYNC_TOKEN`), and only over HTTPS. After 10 wrong keys from one address, that address is blocked for 15 minutes.
+- **What's stored:** one table, `agenda_state`, holds a single row with all your data as `jsonb`, plus `agenda_snapshots` for the history. The server creates both on first start.
 
-**Google Drive backup:** add the new address to the OAuth client (JavaScript origin `https://agenda-xxxxx.ondigitalocean.app`, redirect URI `https://agenda-xxxxx.ondigitalocean.app/`).
+### Setup (once, about 10 minutes)
+
+1. **Database.** Use the PostgreSQL cluster you created (any size; the smallest is plenty). Note its **name**, e.g. `agenda-db`. Put it in the same region as the app (`ams`, Amsterdam, in the spec).
+2. **Sync key.** Make a long random key, e.g. on a Mac or Linux:
+   ```bash
+   openssl rand -base64 24 | tr -d '/+=' 
+   ```
+   Keep it in your password manager. You type it once on each device.
+3. **Spec.** In [`.do/app.yaml`](.do/app.yaml), set `cluster_name:` to your cluster's name. Commit that (it isn't secret), or just edit it in the DigitalOcean editor in the next step.
+4. **Create the app.** DigitalOcean → **Apps → Create App** → choose to start from an **app spec** and upload `.do/app.yaml`. With the CLI: `doctl apps create --spec .do/app.yaml`. You'll be asked to connect GitHub and allow access to `akuma-phawx/agenda`.
+5. **Set the key.** In the app, go to **Settings → api → Environment Variables → SYNC_TOKEN**, paste your key and tick **Encrypt**. Save, and the app redeploys.
+6. **Check the database connection.** Attaching the database normally adds the app to the cluster's **trusted sources**. If the api's logs show a connection timeout, add the app under **Databases → your cluster → Settings → Trusted sources**.
+7. **Test it.** Open `https://agenda-xxxxx.ondigitalocean.app/api/health`. It should show `{"ok":true,"db":true}`.
+
+### Connecting your devices
+
+1. **The phone you use now** (the GitHub Pages app, with all your data): **⚙ → server sync**. Enter the server address (`https://agenda-xxxxx.ondigitalocean.app`) and your key, then tap **connect**. The server is empty, so your data is uploaded.
+2. **The new address on your phone:** open `https://agenda-xxxxx.ondigitalocean.app` in Safari and choose **Share → Add to Home Screen**. In the new app, go to **⚙ → server sync**, enter the key (the address is filled in automatically) and tap **connect**. It loads everything from the server.
+3. **Laptop:** open the same address in your browser, then **⚙ data & backup → server sync**, enter the key and connect. A dot next to "data & backup" in the sidebar shows the sync status.
+4. Once the new home-screen app shows your data, you can delete the old GitHub Pages icon.
+
+If a device that already has data connects to a server that also has data, it asks which to keep:
+- **use the server's data here**: the right choice for a second device.
+- **replace the server's data with this device's**: the old copy stays in the history.
+
+**Disconnect** stops syncing on that device. Its data and the server's copy both stay. **Erase all data** also disconnects first, so the server copy is never wiped from a device.
+
+### Costs
+
+| part | plan | per month |
+|---|---|---|
+| web (static site) | free inside the app | $0 |
+| api (sync server) | `apps-s-1vcpu-0.5gb` | $5 |
+| database | your Managed PostgreSQL cluster | its own price (the smallest is $15) |
+
+For something cheaper, swap the cluster for an App Platform **dev database** ($7/month). Remove `production: true` and `cluster_name` in the spec. Dev databases are fine for this, but they have no automatic backups, so keep Drive backup or file exports on.
+
+### Updates
+
+Every push to `main` redeploys both the app and the sync server (`deploy_on_push`). GitHub Pages keeps deploying too, so the old address still works. `ALLOWED_ORIGINS` lets the GitHub Pages version sync with your server.
+
+### Google Drive backup on the new address
+
+Add `https://agenda-xxxxx.ondigitalocean.app` as a JavaScript origin, and `https://agenda-xxxxx.ondigitalocean.app/` as a redirect URI, to your OAuth client. With sync on, Drive backup is optional: the server and its history already keep a copy.
 
 ## Deploying to GitHub Pages
 
@@ -305,6 +356,14 @@ npm run build      # type-check + production build into dist/
 npm run preview    # serve the build locally
 ```
 
+Sync server, with a local Postgres:
+
+```bash
+cd server && npm install
+DATABASE_URL=postgresql://postgres@localhost:5432/agenda SYNC_TOKEN=dev-key-1234567890 node server.mjs   # :8080
+# in another terminal, from the repo root: npm run dev  (vite forwards /api to :8080)
+```
+
 Requires Node 22+.
 
 To try it with fake data:
@@ -313,7 +372,7 @@ To try it with fake data:
 python3 scripts/demo_data.py demo-data.json   # then ⚙ → import file
 ```
 
-**Stack:** React + TypeScript + Vite, `vite-plugin-pwa` (offline service worker + manifest), `idb-keyval` (IndexedDB), `flag-icons` (SVG flags), self-hosted fonts. No UI framework and no backend.
+**Stack:** React + TypeScript + Vite, `vite-plugin-pwa` (offline service worker + manifest), `idb-keyval` (IndexedDB), `flag-icons` (SVG flags), self-hosted fonts. No UI framework. The optional sync server (`server/`) is plain Node with `pg` as its only dependency.
 
 ```
 src/
@@ -323,6 +382,8 @@ src/
   types.ts            data model
   dates.ts            local-date helpers (weeks start on Monday)
   backup.ts           file export / backup age
+  sync.ts             server sync: push / pull, connect, history
+  merge.ts            three-way merge used when two devices changed things
   drive.ts            Google Drive backup (OAuth redirect, upload, prune, restore)
   ui.tsx              Sheet, NumInput, toast, undo bar, swipe hook
   flags.tsx           flag-icons SVG flags, country list, emoji ↔ code, travel places
@@ -331,7 +392,11 @@ src/
   styles.css          design tokens + all styles
   views/
     Today.tsx  Calendar.tsx (week, month, day card, kg chart)  DayEditor.tsx
-    Goals.tsx  Money.tsx  House.tsx  Travel.tsx  Data.tsx
+    Goals.tsx  Money.tsx  House.tsx  Travel.tsx  Data.tsx  Sync.tsx
+server/
+  server.mjs          sync API (Postgres): /api/health, /api/state, /api/snapshots
+.do/
+  app.yaml            DigitalOcean App Platform spec (web + api + database)
 scripts/
   xlsx_to_import.py   Google Sheet (.xlsx) → import JSON
   demo_data.py        fake dataset for screenshots / trying it out

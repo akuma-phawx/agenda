@@ -5,8 +5,13 @@ import { VitePWA } from 'vite-plugin-pwa';
 // Served from GitHub Pages at /agenda/. Override with BASE=/ for other hosts.
 const base = process.env.BASE ?? '/agenda/';
 
+// `npm run dev` / `preview` forward /api to a locally running sync server (server/, port 8080).
+const proxy = { '/api': process.env.API ?? 'http://localhost:8080' };
+
 export default defineConfig({
   base,
+  server: { proxy },
+  preview: { proxy },
   build: {
     // Flag SVGs (flag-icons) stay separate files instead of being inlined into the JS bundle.
     assetsInlineLimit: (file: string) => (file.includes('flag-icons') ? false : undefined),
@@ -42,6 +47,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // ~270 flags: don't download them all up front; cache each one the first time it's shown.
         globIgnores: ['flags/**'],
+        // The sync server's API (same address when hosted on DigitalOcean) must never get the app shell.
+        navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [{
           urlPattern: ({ url }) => url.pathname.includes('/flags/'),
           handler: 'CacheFirst',

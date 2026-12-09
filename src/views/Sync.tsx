@@ -1,0 +1,136 @@
+import { useEffect, useState } from 'react';
+import { importState } from '../store';
+import {
+  connect, disconnectSync, finishConnect, getSnapshot, listSnapshots, sameOriginServer, syncNow, syncOn, syncServer, useSync,
+  type ConnectResult, type Snapshot,
+} from '../sync';
+import { Sheet, useToast } from '../ui';
+
+const when = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never';
+
+const PHASE = { off: '— off', syncing: '⏳ syncing', synced: '✅ synced', offline: '📴 offline', error: '⚠ error' } as const;
+
+/** "server sync" section of the data page. */
+export function SyncSection() {
+  const st = useSync();
+  const on = syncOn();
+  const [here, setHere] = useState<boolean | null>(null); // is the sync server at this same address?
+  const [url, setUrl] = useState('');
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [choose, setChoose] = useState<Extract<ConnectResult, { kind: 'choose' }> | null>(null);
+  const [snaps, setSnaps] = useState<Snapshot[] | null>(null);
+  const [toast, show] = useToast();
+
+  useEffect(() => { if (!on) sameOriginServer().then(setHere); }, [on]);
+
+  const doConnect = async () => {
+    setBusy(true);
+    try {
+      const r = await connect(here ? location.origin : url, key);
+      if (r.kind === 'choose') setChoose(r);
+      else show(r.took === 'server' ? 'connected: loaded the data from the server ✓' : 'connected: uploaded this device’s data ✓');
+    } catch (e) {
+      show(e instanceof TypeError ? "can't reach that server" : (e as Error).message);
+    } finally { setBusy(false); }
+  };
+
+  const pick = async (keep: 'server' | 'device') => {
+    if (!choose) return;
+    if (keep === 'device' && !confirm('Replace the data on the server with this device’s data?\n\nThe server keeps an hourly history, so the old copy can still be downloaded from "history".')) return;
+    const v = choose.serverVersion;
+    setChoose(null);
+    setBusy(true);
+    try { await finishConnect(keep, v); show('connected ✓'); } catch (e) { show((e as Error).message); } finally { setBusy(false); }
+  };
+
+  const openHistory = async () => {
+    try { setSnaps(await listSnapshots()); } catch (e) { show((e as Error).message); }
+  };
+  const restore = async (sn: Snapshot) => {
+    if (!confirm(`Replace everything in the app with the server copy from ${when(sn.savedAt)}?\n\nIt syncs to your other devices too. Today’s copy stays in the history.`)) return;
+    try { await importState((await getSnapshot(sn.id)).state); setSnaps(null); show('restored ✓'); }
+    catch (e) { show((e as Error).message); }
+  };
+
+  return (
+    <>
+      <div className="section-title">server sync</div>
+      <div className="card stack">
+        <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+          Keeps a copy in your own database on DigitalOcean, so your phone and laptop show the same agenda and nothing is lost if a device is.
+          The app still works offline: changes sync when you're back online.
+        </p>
+
+        {!on ? (
+          <>
+            {here === false && (
+              <label className="field">
+                <span className="label">server address</span>
+                <input className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://agenda-xxxxx.ondigitalocean.app"
+                  inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+              </label>
+            )}
+            {here && <span className="mono faint" style={{ fontSize: 12 }}>server: this address ({location.host})</span>}
+            <label className="field">
+              <span className="label">sync key</span>
+              <input className="input" type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="SYNC_TOKEN from DigitalOcean"
+                autoCapitalize="off" autoCorrect="off" spellCheck={false} onKeyDown={(e) => e.key === 'Enter' && key.trim() && doConnect()} />
+            </label>
+            <div className="row">
+              <button className="btn primary" disabled={busy || key.trim().length < 16 || (here === false && !url.trim())} onClick={doConnect}>
+                {busy ? '⏳ connecting…' : '⇅ connect'}
+              </button>
+            </div>
+            <span className="mono faint" style={{ fontSize: 11 }}>Setup steps are in the repo README under "DigitalOcean app + database".</span>
+          </>
+        ) : (
+          <>
+            <div className="lines">
+              <div className="line"><span className="nm">Status</span><span className="amt">{PHASE[st.phase]}</span>
+                {st.msg && st.phase !== 'synced' && <span className="nt" style={{ color: st.phase === 'error' ? 'var(--danger)' : undefined }}>{st.msg}</span>}
+              </div>
+              <div className="line"><span className="nm">Last sync</span><span className="amt">{when(st.at)}</span></div>
+              <div className="line"><span className="nm">Server</span><span className="amt mono" style={{ fontSize: 12 }}>{new URL(syncServer()).host}</span></div>
+            </div>
+            <div className="row">
+              <button className="btn primary" disabled={st.phase === 'syncing'} onClick={() => syncNow()}>⇅ sync now</button>
+              <button className="btn" onClick={openHistory}>history</button>
+              <button className="btn danger" onClick={() => { if (confirm('Stop syncing on this device?\n\nThe data stays on this device and on the server.')) disconnectSync(); }}>disconnect</button>
+            </div>
+          </>
+        )}
+      </div>
+
+      {choose && (
+        <Sheet title="both have data" onClose={() => setChoose(null)}>
+          <p className="muted" style={{ marginTop: 0, fontSize: 14 }}>The server and this device both have an agenda. Which one should this device use from now on?</p>
+          <div className="lines">
+            <div className="line"><span className="nm">Server</span><span className="amt mono" style={{ fontSize: 12 }}>{choose.server.days} days · {choose.server.goals} goals · {choose.server.trips} trips</span>
+              <span className="nt">last saved {when(choose.serverAt)}</span></div>
+            <div className="line"><span className="nm">This device</span><span className="amt mono" style={{ fontSize: 12 }}>{choose.device.days} days · {choose.device.goals} goals · {choose.device.trips} trips</span></div>
+          </div>
+          <div className="stack" style={{ marginTop: 14 }}>
+            <button className="btn primary" onClick={() => pick('server')}>use the server’s data here</button>
+            <button className="btn" onClick={() => pick('device')}>replace the server’s data with this device’s</button>
+            <span className="mono faint" style={{ fontSize: 11 }}>Connecting a second device? Use the server’s data.</span>
+          </div>
+        </Sheet>
+      )}
+
+      {snaps && (
+        <Sheet title="server history" onClose={() => setSnaps(null)}>
+          <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>An hourly copy of everything, kept for about a month of use. Tap one to restore it.</p>
+          {snaps.length === 0 ? <p className="empty">no history yet.</p> : snaps.map((sn) => (
+            <button key={sn.id} className="drive-file" onClick={() => restore(sn)}>
+              <span>{when(sn.savedAt)}</span>
+              <span className="faint">{Math.round(sn.bytes / 1024)} KB</span>
+            </button>
+          ))}
+        </Sheet>
+      )}
+      {toast}
+    </>
+  );
+}

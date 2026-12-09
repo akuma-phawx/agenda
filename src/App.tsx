@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useReady } from './store';
+import { useSync } from './sync';
 import { UndoBar } from './ui';
 import { Calendar } from './views/Calendar';
 import { Goals } from './views/Goals';
@@ -51,8 +52,17 @@ export function App() {
         <button className={`nav-extra${tab === 'data' ? ' on' : ''}`} onClick={() => go('data')} aria-current={tab === 'data' ? 'page' : undefined}>
           <span className="ico">⚙</span>
           data & backup
+          <SyncDot />
         </button>
       </nav>
     </>
   );
+}
+
+/** Desktop sidebar: a small dot showing the server sync state (hidden when sync is off). */
+function SyncDot() {
+  const st = useSync();
+  if (st.phase === 'off') return null;
+  const title = st.phase === 'synced' ? 'synced' : st.msg || st.phase;
+  return <span className={`sync-dot ${st.phase}`} title={title} aria-label={`sync: ${title}`} />;
 }

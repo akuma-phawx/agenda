@@ -27,7 +27,12 @@
   .nav button .ico { width: 22px; text-align: center; font-size: 17px; }
   .nav button:hover { background: var(--surface); color: var(--text); }
   .nav button.on { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
-  .nav .nav-extra { margin-top: auto; }
+  .nav .nav-extra { margin-top: auto; align-items: center; }
+  .sync-dot { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .sync-dot.syncing { animation: syncPulse 1s ease-in-out infinite; }
+  @keyframes syncPulse { 50% { opacity: 0.3; } }
+  .sync-dot.offline { background: var(--faint, #6b7280); }
+  .sync-dot.error { background: var(--danger); }
 
   .top { margin: 0 0 22px; }
   .top h1 { font-size: 34px; }

@@ -1,0 +1,16 @@
+{
+  "name": "agenda-sync-server",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Tiny API that stores the Agenda app's data in Postgres so devices can sync.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}
