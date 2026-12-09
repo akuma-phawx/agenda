@@ -74,7 +74,7 @@ function Week({ start, setAnchor, onOpen }: { start: string; setAnchor: (d: stri
           <button className="btn" onClick={() => go(7)}>next →</button>
         </div>
       </div>
-      <ol className={`week slide-${dir || 'none'}`} key={start} {...swipe}>
+      <ol className={`week week-grid slide-${dir || 'none'}`} key={start} {...swipe}>
         {days.filter((d) => d >= START).map((d) => (
           <DayCard key={d} date={d} s={s} isToday={d === t} isPast={d < t} onOpen={onOpen} ref={d === t ? todayRef : undefined} />
         ))}
@@ -258,6 +258,12 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
               <span className="f"><Flag loc={day.loc} size="sm" /></span>
               {hasMark(s, 'oncall', d) && <i className="ping corner" aria-label="on call" />}
               {birthdaysOn(s, d).length > 0 && <span className="mbday" aria-label="birthday">🎂</span>}
+              {slots.length > 0 && (
+                <span className="mitems" aria-hidden="true">
+                  {day.slots.filter((sl) => sl.text).sort((a, b) => (timeOf(a.text)?.mins ?? -1) - (timeOf(b.text)?.mins ?? -1))
+                    .map((sl, i) => <span key={i} className={`mi s-${sl.status}`}>{sl.text}</span>)}
+                </span>
+              )}
               {slots.length > 0 && slots.every(isDone) ? (
                 <span className="mcrown"><CrownIcon size={15} /></span>
               ) : (

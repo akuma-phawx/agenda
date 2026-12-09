@@ -84,6 +84,7 @@ button { cursor: pointer; }
 }
 .nav button .ico { font-size: 19px; line-height: 1; font-family: var(--sans); }
 .nav button.on { color: var(--accent); }
+.nav-brand, .nav .nav-extra { display: none; }
 
 /* ---------- generic ---------- */
 .btn {
@@ -469,3 +470,4 @@ button.line.country-line:last-child { border-bottom: 0; }
 .yc.crown { background: var(--s-star); display: grid; place-items: center; }
 .yc.crown .ycrown { color: #3d2f00; filter: none; }
 .ylegend .yc.crown { display: inline-grid; }
+.mitems { display: none; }

@@ -109,3 +109,16 @@ export function UndoBar() {
 export const CrownIcon = ({ size = 14, className = '' }: { size?: number; className?: string }) => (
   <Crown size={size} strokeWidth={2.2} fill="currentColor" className={`crown-ico ${className}`} aria-label="all done" />
 );
+
+/** True on wide screens (desktop layout). Mobile layout is untouched below this width. */
+export const WIDE_QUERY = '(min-width: 900px)';
+export function useWide() {
+  const [wide, setWide] = useState(() => window.matchMedia(WIDE_QUERY).matches);
+  useEffect(() => {
+    const m = window.matchMedia(WIDE_QUERY);
+    const on = () => setWide(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return wide;
+}

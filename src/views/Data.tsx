@@ -59,7 +59,7 @@ export function Data({ onBack }: { onBack: () => void }) {
 
   return (
     <>
-      <header className="top"><h1><span className="num">06</span>data</h1><button className="btn" onClick={onBack}>← today</button></header>
+      <header className="top data-page"><h1><span className="num">06</span>data</h1><button className="btn" onClick={onBack}>← today</button></header>
 
       <div className="card stack">
         <span className="label">{driveEnabled() ? 'stored on this device · backed up to drive' : 'stored only on this device'}</span>

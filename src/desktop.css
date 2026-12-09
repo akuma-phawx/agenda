@@ -1,0 +1,133 @@
+/*
+ * Desktop / wide-screen layout (≥ 900 px).
+ * Everything here is inside the media query, so phones keep exactly the mobile design.
+ */
+@media (min-width: 900px) {
+  :root { --side-w: 232px; }
+
+  /* ---------- shell: left sidebar instead of the bottom tab bar ---------- */
+  body { background: radial-gradient(1200px 600px at 85% -10%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 60%), var(--bg); }
+  .app {
+    max-width: 1360px;
+    margin: 0 0 0 var(--side-w);
+    padding: 36px 48px 64px;
+  }
+  .nav {
+    top: 0; right: auto; width: var(--side-w); height: 100dvh; padding: 28px 16px;
+    display: flex; flex-direction: column; gap: 4px;
+    border-top: 0; border-right: 1px solid var(--line);
+    background: rgba(11, 13, 16, 0.85);
+  }
+  .nav-brand { display: block; font: 600 20px var(--sans); letter-spacing: -0.02em; padding: 0 12px 22px; }
+  .nav-brand .num { font: 500 13px var(--mono); color: var(--accent); margin-right: 4px; }
+  .nav button, .nav .nav-extra {
+    display: flex; flex-direction: row; justify-content: flex-start; gap: 12px;
+    padding: 10px 12px; border-radius: 10px; font-size: 13px; text-align: left; width: 100%;
+  }
+  .nav button .ico { width: 22px; text-align: center; font-size: 17px; }
+  .nav button:hover { background: var(--surface); color: var(--text); }
+  .nav button.on { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+  .nav .nav-extra { margin-top: auto; }
+
+  .top { margin: 0 0 22px; }
+  .top h1 { font-size: 34px; }
+  .sub { margin: -14px 0 22px; }
+  button, .chip, .btn { transition: border-color 0.15s, color 0.15s, background 0.15s; }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.primary:hover { color: var(--accent-ink); filter: brightness(1.08); }
+  .card { padding: 18px; }
+
+  /* undo bar + toast float above the content, not the (now missing) bottom bar */
+  .undo { bottom: 24px; left: calc(var(--side-w) + 24px); }
+  .toast { bottom: 24px; left: calc(50% + var(--side-w) / 2); }
+
+  /* ---------- dialogs: centred modal instead of a bottom sheet ---------- */
+  .sheet {
+    top: 6vh; bottom: auto; left: 50%; right: auto; transform: translateX(-50%);
+    width: min(620px, calc(100vw - 48px)); max-height: 88vh;
+    border: 1px solid var(--line-2); border-radius: 18px; padding: 8px 24px 24px;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+    animation: pop 0.18s ease;
+  }
+  .sheet-grip { display: none; }
+  .sheet-head { top: -8px; padding-top: 14px; }
+  @keyframes pop { from { transform: translateX(-50%) translateY(12px) scale(0.98); opacity: 0; } }
+
+  /* ---------- generic multi-column helpers ---------- */
+  .cols-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+  .masonry { columns: 2; column-gap: 28px; }
+  .masonry > section { break-inside: avoid; display: inline-block; width: 100%; }
+  .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+  /* ---------- today: main column + side column ---------- */
+  .today-cols { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 32px; align-items: start; }
+  .today-side > .section-title:first-child { margin-top: 0; }
+  .today-side .stats { grid-template-columns: 1fr; }
+
+  /* ---------- agenda: week as 7 columns ---------- */
+  .cal-toolbar { flex-direction: row; align-items: center; justify-content: space-between; }
+  .cal-nav { width: 420px; }
+  .cal-range { font-size: 15px; color: var(--text); }
+  .week.week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+  .week-grid .day { grid-template-columns: 1fr; gap: 10px; padding: 12px 10px; align-content: start; }
+  .week-grid .day-head { flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+  .week-grid .day-head .n { font-size: 22px; order: -1; }
+  .week-grid .flag-slot { margin: 0 0 0 auto; }
+  .week-grid .day-meta { margin-bottom: 6px; }
+  .week-grid .day-score { margin-left: 0; }
+  .week-grid .item { padding: 6px 2px 6px 8px; gap: 4px; }
+  .week-grid .item-text .t { font-size: 13px; }
+  .week-grid .st { width: 30px; height: 30px; font-size: 16px; }
+  .week-grid .time { display: block; width: fit-content; margin: 0 0 3px; }
+  .week-grid .tag { font-size: 9px; }
+
+  /* ---------- month: big cells listing the day's items ---------- */
+  .month { gap: 6px; }
+  .month .dow { font-size: 11px; padding-bottom: 6px; }
+  .mcell { min-height: 128px; align-items: stretch; padding: 8px 8px 6px; gap: 4px; text-align: left; }
+  .mcell .n { font-size: 14px; }
+  .mcell .f { position: absolute; top: 7px; right: 8px; min-height: 0; }
+  .mcell .ping.corner { top: 10px; right: 34px; }
+  .mcell .mbday { top: 9px; left: auto; right: 54px; font-size: 11px; }
+  .mcell .dots { display: none; }
+  .mitems { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .mi {
+    font-size: 11px; line-height: 1.25; padding: 2px 5px; border-radius: 4px; color: var(--text);
+    border-left: 2px solid var(--s); background: color-mix(in srgb, var(--s) 12%, transparent);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .mi.s-pending { --s: var(--s-pending); background: var(--surface-2); }
+  .mi.s-done { --s: var(--s-done); color: var(--muted); }
+  .mi.s-missed { --s: var(--s-missed); text-decoration: line-through; color: var(--faint); }
+  .mcrown { position: absolute; bottom: 6px; right: 8px; margin: 0; }
+  .mcell:hover:not(:disabled) { border-color: var(--line-2); background: color-mix(in srgb, var(--text) 3%, var(--surface)); }
+  .stats { margin-top: 18px; }
+
+  /* ---------- year: 4 × 3 months ---------- */
+  .year { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 28px; }
+  .yname { font-size: 12px; }
+  .ygrid { gap: 3px; }
+  .yc:hover:not(.blank) { outline: 1px solid var(--text); }
+
+  /* ---------- goals / gifts ---------- */
+  .gift-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+
+  /* ---------- money / house ---------- */
+  .money-top > div > .section-title:first-child, .house-cols > div > .section-title:first-child { margin-top: 0; }
+  .house-cols > div:last-child > .section-title:first-child { margin-top: 0; }
+
+  /* ---------- travel ---------- */
+  .map-cols { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr); gap: 28px; align-items: start; }
+  .map-cols .map-side .stats { margin-top: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wm:hover { fill: var(--text); }
+
+  /* ---------- data / birthdays: comfortable reading width ---------- */
+  .app:has(.data-page), .app:has(.bday-page) { max-width: 980px; }
+  /* the sidebar already links to data & backup */
+  .top button[aria-label="Data and backup"] { display: none; }
+}
+
+/* very wide screens: a bit more breathing room */
+@media (min-width: 1500px) {
+  .app { margin-left: calc(var(--side-w) + (100vw - var(--side-w) - 1360px) / 2); }
+}

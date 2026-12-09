@@ -4,6 +4,7 @@ import '@fontsource-variable/space-grotesk';
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/600.css';
 import './styles.css';
+import './desktop.css';
 import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
 import { load } from './store';

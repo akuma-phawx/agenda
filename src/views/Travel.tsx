@@ -74,18 +74,20 @@ function Trips({ onEdit }: { onEdit: (t: Trip) => void }) {
         <button className="btn sm accent" onClick={() => onEdit(blank)}>+ trip</button>
       </div>
       {trips.length === 0 && <p className="empty">no trips yet. add one with + trip, or import your travel file in ⚙.</p>}
-      {live.length > 0 && (
-        <>
-          <div className="section-title">now & upcoming</div>
-          <div className="card lines">{live.map((t) => <button key={t.id} className="line trip" onClick={() => onEdit(t)}><TripLine t={t} /></button>)}</div>
-        </>
-      )}
-      {[...byYear.entries()].map(([y, ts]) => (
-        <section key={y}>
-          <div className="section-title">{y} · {ts.length} trip{ts.length === 1 ? '' : 's'}</div>
-          <div className="card lines">{ts.map((t) => <button key={t.id} className="line trip" onClick={() => onEdit(t)}><TripLine t={t} /></button>)}</div>
-        </section>
-      ))}
+      <div className="masonry">
+        {live.length > 0 && (
+          <section>
+            <div className="section-title">now & upcoming</div>
+            <div className="card lines">{live.map((t) => <button key={t.id} className="line trip" onClick={() => onEdit(t)}><TripLine t={t} /></button>)}</div>
+          </section>
+        )}
+        {[...byYear.entries()].map(([y, ts]) => (
+          <section key={y}>
+            <div className="section-title">{y} · {ts.length} trip{ts.length === 1 ? '' : 's'}</div>
+            <div className="card lines">{ts.map((t) => <button key={t.id} className="line trip" onClick={() => onEdit(t)}><TripLine t={t} /></button>)}</div>
+          </section>
+        ))}
+      </div>
     </>
   );
 }
@@ -205,6 +207,7 @@ function Countries({ onOpen }: { onOpen: (code: string) => void }) {
         <button className="btn sm accent" onClick={() => setAdding(true)}>+ country</button>
       </div>
       {!groups.length && <p className="empty">{filter === 'bucket' ? 'bucket list is empty. add a country with + country.' : 'nothing here yet.'}</p>}
+      <div className="masonry">
       {groups.map((g) => (
         <section key={g.k}>
           <div className="section-title">{g.k} · {g.list.length}</div>
@@ -221,6 +224,7 @@ function Countries({ onOpen }: { onOpen: (code: string) => void }) {
           </div>
         </section>
       ))}
+      </div>
       {adding && <PlacePicker title="add country" onClose={() => setAdding(false)} onPick={(c) => { setAdding(false); onOpen(c); }} />}
     </>
   );
@@ -320,7 +324,7 @@ function MapView({ onOpen }: { onOpen: (code: string) => void }) {
   const next = currentOrNextTrip(s);
 
   return (
-    <>
+    <div className="map-cols">
       <div className="card world">
         {!map ? <div className="empty">loading map…</div> : (
           <svg viewBox={map.viewBox} className="world-svg" role="img" aria-label="World map of visited countries">
@@ -340,6 +344,7 @@ function MapView({ onOpen }: { onOpen: (code: string) => void }) {
         <div className="map-credit">map: MapSVG · CC BY 4.0</div>
       </div>
 
+      <div className="map-side">
       <TravelTotals s={s} />
 
       {next && (
@@ -362,6 +367,7 @@ function MapView({ onOpen }: { onOpen: (code: string) => void }) {
           </div>
         </>
       )}
-    </>
+      </div>
+    </div>
   );
 }

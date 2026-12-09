@@ -6,6 +6,8 @@ It uses the same dark, techy look as my [portfolio](https://github.com/akuma-pha
 
 ![Overview: today, week, month, goals, money, house](docs/screenshots/overview.png)
 
+It's built mobile-first and also works as a **desktop web app**: from 900 px wide it switches to a sidebar layout with a 7-column week, a month grid that lists each day's items, a 4 × 3 year view, multi-column pages and centred dialogs. Below 900 px it's the exact phone layout.
+
 <sub>Screenshots use made-up demo data (`scripts/demo_data.py`).</sub>
 
 ---
@@ -252,7 +254,39 @@ Leaving the app in *Testing* is fine for personal use: only listed test users ca
 **Restore:** ⚙ → **restore from drive** → pick a date. Useful on a new phone.
 **Stop:** ⚙ → **disconnect**. Files already in Drive stay there.
 
-## Deploying
+## Desktop layout
+
+Everything desktop-specific lives in `src/desktop.css`, inside `@media (min-width: 900px)`. The `useWide()` hook covers the two places where the order of blocks changes (Today's two columns).
+
+On desktop:
+- **Sidebar** in place of the bottom tab bar, with ⚙ data & backup at the bottom.
+- **Today:** the agenda (next up, today, tomorrow) on the left; weigh-in, streak and coming up on the right.
+- **Week:** 7 columns, Monday to Sunday. **Month:** each day lists its items, coloured by status, in time order, with 👑 for all-done days. **Year:** 4 × 3 months.
+- **Goals, money, house and travel** use two columns, and the map has its stats alongside.
+- **Dialogs** (day editor, trip, goal…) open as centred modals.
+
+Phones and narrow windows get exactly the mobile layout. This was checked by comparing screenshots of every screen before and after.
+
+## Deploying to DigitalOcean (App Platform, free)
+
+A static site on DigitalOcean **App Platform** is free and comes with HTTPS on a `*.ondigitalocean.app` address. HTTPS is required for offline use, home-screen install and reliable storage, so a plain `http://IP` droplet isn't a good fit without a domain.
+
+1. DigitalOcean → **Apps → Create App** → GitHub → `akuma-phawx/agenda`, branch `main`. Or use `doctl apps create --spec .do/app.yaml`.
+2. It detects a static site. The settings are in [`.do/app.yaml`](.do/app.yaml):
+   - build `npm ci && npm run build`
+   - output `dist`
+   - `BASE=/`
+   - catch-all `index.html`
+3. Choose the **Starter (static site)** plan, which is free for up to 3 static sites. Every push to `main` redeploys.
+4. On the phone, open the new `https://agenda-xxxxx.ondigitalocean.app` in Safari → **Share → Add to Home Screen**.
+
+**Moving your data:** each web address has its own storage. The DigitalOcean version starts empty, even on the same phone.
+1. In the current app, **⚙ → export backup**.
+2. In the new app, **⚙ → import file** and pick that backup. A full backup restores everything.
+
+**Google Drive backup:** add the new address to the OAuth client (JavaScript origin `https://agenda-xxxxx.ondigitalocean.app`, redirect URI `https://agenda-xxxxx.ondigitalocean.app/`).
+
+## Deploying to GitHub Pages
 
 Every push to `main` builds the app and deploys it to GitHub Pages (`.github/workflows/deploy.yml`).
 

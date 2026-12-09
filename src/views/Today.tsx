@@ -4,7 +4,7 @@ import { backupNow, clientId, connect, driveBackupDue, driveEnabled, lastDriveBa
 import { addDays, addMonths, daysUntilMonthEnd, dow, fmtLong, fmtMonthShort, fmtShort, monthKey, parse, today } from '../dates';
 import { getDay, kgSeries, markMissed, moveUnfinished, mutate, nowMins, timeOf, unfinished, updateDay, useApp } from '../store';
 import type { MarkKind, State } from '../types';
-import { NumInput, useToast } from '../ui';
+import { NumInput, useToast, useWide } from '../ui';
 import { DayCard, KgRangeToggle, KgSpark, StatusLegend, StreakTiles, useKgRange } from './Calendar';
 import { DayEditor } from './DayEditor';
 import { payDate } from './Money';
@@ -28,6 +28,7 @@ const nextMark = (s: State, kind: MarkKind, from: string) => {
 
 export function Today({ openData }: { openData: () => void }) {
   const s = useApp();
+  const wide = useWide();
   const t = today();
   const tomorrow = addDays(t, 1);
   const [editing, setEditing] = useState<string | null>(null);
@@ -58,131 +59,144 @@ export function Today({ openData }: { openData: () => void }) {
     .slice(0, 3);
 
 
+  const tomorrowBlock = (
+    <>
+        <div className="section-title">tomorrow</div>
+        <ol className="week">
+          <DayCard date={tomorrow} s={s} isToday={false} isPast={false} onOpen={setEditing} label="tmrw" />
+        </ol>
+        <StatusLegend />
+    </>
+  );
+
   return (
     <>
       <header className="top">
         <h1><span className="num">00</span>today</h1>
         <button className="btn icon" onClick={openData} aria-label="Data and backup">⚙</button>
       </header>
-      <p className="sub">{fmtLong(t)}{driveEnabled() && lastDriveBackupDay() && <> · ☁ {lastDriveBackupDay() === t ? 'backed up today' : `last Drive backup ${fmtShort(lastDriveBackupDay()!)}`}</>}</p>
+      <div className="today-cols">
+        <div className="today-main">
+              <p className="sub">{fmtLong(t)}{driveEnabled() && lastDriveBackupDay() && <> · ☁ {lastDriveBackupDay() === t ? 'backed up today' : `last Drive backup ${fmtShort(lastDriveBackupDay()!)}`}</>}</p>
 
-      <BackupBanner onSetup={openData} />
+              <BackupBanner onSetup={openData} />
 
-      {reviewMonth && rv?.started && rv.total > 0 && (
-        <button className="card review-card" onClick={() => setReview(reviewMonth)}>
-          <span className="spread"><span className="label">📊 {fmtMonthShort(reviewMonth)} review</span><span className="mono" style={{ color: 'var(--accent)', fontSize: 12 }}>open →</span></span>
-          <span className="mono" style={{ fontSize: 13 }}>{rv.total ? Math.round((rv.done / rv.total) * 100) : 0}% done · {rv.done}/{rv.total} things · {rv.perfect} perfect days{rv.kg.length > 1 ? ` · ${(rv.kg[rv.kg.length - 1].kg - rv.kg[0].kg >= 0 ? '+' : '')}${(rv.kg[rv.kg.length - 1].kg - rv.kg[0].kg).toFixed(1)} kg` : ''}</span>
-        </button>
-      )}
+              {reviewMonth && rv?.started && rv.total > 0 && (
+                <button className="card review-card" onClick={() => setReview(reviewMonth)}>
+                  <span className="spread"><span className="label">📊 {fmtMonthShort(reviewMonth)} review</span><span className="mono" style={{ color: 'var(--accent)', fontSize: 12 }}>open →</span></span>
+                  <span className="mono" style={{ fontSize: 13 }}>{rv.total ? Math.round((rv.done / rv.total) * 100) : 0}% done · {rv.done}/{rv.total} things · {rv.perfect} perfect days{rv.kg.length > 1 ? ` · ${(rv.kg[rv.kg.length - 1].kg - rv.kg[0].kg >= 0 ? '+' : '')}${(rv.kg[rv.kg.length - 1].kg - rv.kg[0].kg).toFixed(1)} kg` : ''}</span>
+                </button>
+              )}
 
-      {upcomingBirthdays(s, 7).length > 0 && (
-        <div className="bday-card">
-          {upcomingBirthdays(s, 7).map(({ b, date }) => (
-            <button key={b.id} className="spread" onClick={() => setEditing(date)}>
-              <span>🎂 <b>{b.name}</b>{turns(b, date) ? <span className="faint"> turns {turns(b, date)}</span> : null}{b.group ? <span className="faint"> · {GROUPS[b.group].ico} {GROUPS[b.group].label}</span> : null}</span>
-              <span className="mono" style={{ fontSize: 12, color: daysUntil(date) === 0 ? 'var(--holiday)' : 'var(--muted)' }}>{daysUntil(date) === 0 ? 'today 🎉' : `${dow(date)} · ${whenTxt(daysUntil(date))}`}</span>
-            </button>
-          ))}
+              {upcomingBirthdays(s, 7).length > 0 && (
+                <div className="bday-card">
+                  {upcomingBirthdays(s, 7).map(({ b, date }) => (
+                    <button key={b.id} className="spread" onClick={() => setEditing(date)}>
+                      <span>🎂 <b>{b.name}</b>{turns(b, date) ? <span className="faint"> turns {turns(b, date)}</span> : null}{b.group ? <span className="faint"> · {GROUPS[b.group].ico} {GROUPS[b.group].label}</span> : null}</span>
+                      <span className="mono" style={{ fontSize: 12, color: daysUntil(date) === 0 ? 'var(--holiday)' : 'var(--muted)' }}>{daysUntil(date) === 0 ? 'today 🎉' : `${dow(date)} · ${whenTxt(daysUntil(date))}`}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <NextUp s={s} onOpen={setEditing} />
+              <CarryOver s={s} />
+
+              <ol className="week">
+                <DayCard date={t} s={s} isToday isPast={false} onOpen={setEditing} />
+              </ol>
+              {unfinished(s, t).length > 0 && (
+                <div className="carry-today">
+                  <button
+                    className={`btn sm${new Date().getHours() >= 18 ? ' accent' : ''}`}
+                    onClick={() => { const r = moveUnfinished([t], tomorrow, (n) => `${n} unfinished moved to tomorrow`); if (!r.moved) show('Tomorrow is full · nothing moved'); }}
+                  >⏳ move {unfinished(s, t).length} unfinished → tomorrow</button>
+                </div>
+              )}
+
+            {wide && tomorrowBlock}
         </div>
-      )}
-      <NextUp s={s} onOpen={setEditing} />
-      <CarryOver s={s} />
-
-      <ol className="week">
-        <DayCard date={t} s={s} isToday isPast={false} onOpen={setEditing} />
-      </ol>
-      {unfinished(s, t).length > 0 && (
-        <div className="carry-today">
-          <button
-            className={`btn sm${new Date().getHours() >= 18 ? ' accent' : ''}`}
-            onClick={() => { const r = moveUnfinished([t], tomorrow, (n) => `${n} unfinished moved to tomorrow`); if (!r.moved) show('Tomorrow is full · nothing moved'); }}
-          >⏳ move {unfinished(s, t).length} unfinished → tomorrow</button>
-        </div>
-      )}
-
-      <div className="section-title">weigh-in</div>
-      <div className="card stack">
-        <div className="kg-quick">
-          <label className="field">
-            <span className="label">⚖ today</span>
-            <NumInput value={day.kg} onChange={(n) => updateDay(t, (d) => { d.kg = n; })} placeholder="—" />
-          </label>
-          <label className="field" style={{ width: 110 }}>
-            <span className="label">goal</span>
-            <NumInput value={s.settings.kgGoal} onChange={(n) => mutate((st) => { st.settings.kgGoal = n; })} placeholder="—" />
-          </label>
-        </div>
-        {prev && (
-          <span className="mono faint" style={{ fontSize: 12 }}>
-            last: {prev.kg} kg on {fmtShort(prev.d)}
-            {day.kg != null && <> · {day.kg - prev.kg >= 0 ? '+' : ''}{(day.kg - prev.kg).toFixed(2)}</>}
-          </span>
-        )}
-        <KgSpark points={series} goal={s.settings.kgGoal} />
-        <div className="spread">
-          <span className="mono faint" style={{ fontSize: 11 }}>{kgRange === '30d' ? 'last 30 days' : 'this month'}</span>
-          <KgRangeToggle value={kgRange} onChange={setKgRange} />
-        </div>
-      </div>
-
-      <div className="stats"><StreakTiles s={s} /></div>
-
-      <div className="section-title">coming up</div>
-      <div className="card lines upcoming">
-        {upcoming.map((u) => (
-          <div key={u.label} className="line">
-            <span className="nm"><span>{u.ico}</span>
-              <span>{u.label}{u.m ? <span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(u.m.date)}{u.m.run > 1 ? ` (+${u.m.run - 1} more)` : ''}</span> : <span className="faint"> · none planned</span>}</span>
-            </span>
-            {u.m && <span className="amt" style={{ color: u.c }}>{inDays(daysBetween(t, u.m.date))}</span>}
-          </div>
-        ))}
-        {(() => {
-          const tr = currentOrNextTrip(s, t);
-          if (!tr) return null;
-          const on = tr.from <= t;
-          return (
-            <div className="line">
-              <span className="nm"><span>✈️</span><span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><FlagCode code={tr.country} size="sm" />{tr.cities || placeName(tr.country)}<span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(tr.from)}</span></span></span>
-              <span className="amt" style={{ color: 'var(--plan)' }}>{on ? `day ${daysBetween(tr.from, t) + 1}/${tripDays(tr)}` : inDays(daysBetween(t, tr.from))}</span>
-            </div>
-          );
-        })()}
-        {s.birthdays.length > 0 && (() => {
-          const nb = s.birthdays.map((b) => ({ b, date: nextDate(b, t) })).sort((a, z) => a.date.localeCompare(z.date))[0];
-          return (
-            <div className="line">
-              <span className="nm"><span>🎂</span><span>{nb.b.name}<span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(nb.date)}</span></span></span>
-              <span className="amt" style={{ color: 'var(--holiday)' }}>{inDays(daysBetween(t, nb.date))}</span>
-            </div>
-          );
-        })()}
-        {s.budget.salary > 0 && <div className="line">
-          <span className="nm"><span>💶</span><span>payday<span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(pay)}</span></span></span>
-          <span className="amt" style={{ color: 'var(--accent)' }}>{inDays(daysBetween(t, pay))}</span>
-        </div>}
-      </div>
-
-      <div className="section-title">tomorrow</div>
-      <ol className="week">
-        <DayCard date={tomorrow} s={s} isToday={false} isPast={false} onOpen={setEditing} label="tmrw" />
-      </ol>
-      <StatusLegend />
-
-      {dueGoals.length > 0 && (
-        <>
-          <div className="section-title">goals due next</div>
-          <div className="card lines">
-            {dueGoals.map(({ g, left }) => (
-              <div key={g.id} className="line">
-                <span className="nm">{g.title}</span>
-                <span className={`due ${left < 0 ? 'late' : left <= 45 ? 'soon' : ''}`}>{left < 0 ? `${-left}d late` : `${left}d`}</span>
-                <span className="nt">🎯 {fmtMonthShort(g.target)} · {g.status === 'progress' ? 'in progress' : 'preparing'} · {g.priority}</span>
+        <div className="today-side">
+              <div className="section-title">weigh-in</div>
+              <div className="card stack">
+                <div className="kg-quick">
+                  <label className="field">
+                    <span className="label">⚖ today</span>
+                    <NumInput value={day.kg} onChange={(n) => updateDay(t, (d) => { d.kg = n; })} placeholder="—" />
+                  </label>
+                  <label className="field" style={{ width: 110 }}>
+                    <span className="label">goal</span>
+                    <NumInput value={s.settings.kgGoal} onChange={(n) => mutate((st) => { st.settings.kgGoal = n; })} placeholder="—" />
+                  </label>
+                </div>
+                {prev && (
+                  <span className="mono faint" style={{ fontSize: 12 }}>
+                    last: {prev.kg} kg on {fmtShort(prev.d)}
+                    {day.kg != null && <> · {day.kg - prev.kg >= 0 ? '+' : ''}{(day.kg - prev.kg).toFixed(2)}</>}
+                  </span>
+                )}
+                <KgSpark points={series} goal={s.settings.kgGoal} />
+                <div className="spread">
+                  <span className="mono faint" style={{ fontSize: 11 }}>{kgRange === '30d' ? 'last 30 days' : 'this month'}</span>
+                  <KgRangeToggle value={kgRange} onChange={setKgRange} />
+                </div>
               </div>
-            ))}
-          </div>
-        </>
-      )}
+
+              <div className="stats"><StreakTiles s={s} /></div>
+
+              <div className="section-title">coming up</div>
+              <div className="card lines upcoming">
+                {upcoming.map((u) => (
+                  <div key={u.label} className="line">
+                    <span className="nm"><span>{u.ico}</span>
+                      <span>{u.label}{u.m ? <span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(u.m.date)}{u.m.run > 1 ? ` (+${u.m.run - 1} more)` : ''}</span> : <span className="faint"> · none planned</span>}</span>
+                    </span>
+                    {u.m && <span className="amt" style={{ color: u.c }}>{inDays(daysBetween(t, u.m.date))}</span>}
+                  </div>
+                ))}
+                {(() => {
+                  const tr = currentOrNextTrip(s, t);
+                  if (!tr) return null;
+                  const on = tr.from <= t;
+                  return (
+                    <div className="line">
+                      <span className="nm"><span>✈️</span><span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><FlagCode code={tr.country} size="sm" />{tr.cities || placeName(tr.country)}<span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(tr.from)}</span></span></span>
+                      <span className="amt" style={{ color: 'var(--plan)' }}>{on ? `day ${daysBetween(tr.from, t) + 1}/${tripDays(tr)}` : inDays(daysBetween(t, tr.from))}</span>
+                    </div>
+                  );
+                })()}
+                {s.birthdays.length > 0 && (() => {
+                  const nb = s.birthdays.map((b) => ({ b, date: nextDate(b, t) })).sort((a, z) => a.date.localeCompare(z.date))[0];
+                  return (
+                    <div className="line">
+                      <span className="nm"><span>🎂</span><span>{nb.b.name}<span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(nb.date)}</span></span></span>
+                      <span className="amt" style={{ color: 'var(--holiday)' }}>{inDays(daysBetween(t, nb.date))}</span>
+                    </div>
+                  );
+                })()}
+                {s.budget.salary > 0 && <div className="line">
+                  <span className="nm"><span>💶</span><span>payday<span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(pay)}</span></span></span>
+                  <span className="amt" style={{ color: 'var(--accent)' }}>{inDays(daysBetween(t, pay))}</span>
+                </div>}
+              </div>
+
+            {!wide && tomorrowBlock}
+              {dueGoals.length > 0 && (
+                <>
+                  <div className="section-title">goals due next</div>
+                  <div className="card lines">
+                    {dueGoals.map(({ g, left }) => (
+                      <div key={g.id} className="line">
+                        <span className="nm">{g.title}</span>
+                        <span className={`due ${left < 0 ? 'late' : left <= 45 ? 'soon' : ''}`}>{left < 0 ? `${-left}d late` : `${left}d`}</span>
+                        <span className="nt">🎯 {fmtMonthShort(g.target)} · {g.status === 'progress' ? 'in progress' : 'preparing'} · {g.priority}</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+
+        </div>
+      </div>
 
       {editing && <DayEditor date={editing} onDate={setEditing} onClose={() => setEditing(null)} />}
       {review && <MonthReview mkey={review} onClose={() => setReview(null)} onOpenDay={(d) => { setReview(null); setEditing(d); }} />}
