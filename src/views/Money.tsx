@@ -3,6 +3,7 @@ import { addMonths, fmtShort, iso, monthKey, parse, today } from '../dates';
 import { eur, mutate, uid, useApp } from '../store';
 import type { Budget, BudgetItem, Owed } from '../types';
 import { NumInput, Sheet } from '../ui';
+import { ArrowRight, Briefcase, Check, HandCoins, Ic, Plus } from '../icons';
 
 const subtotal = (items: BudgetItem[]) => items.reduce((a, i) => a + (i.amount || 0), 0);
 
@@ -52,7 +53,7 @@ function Flow() {
       <div className="cols-2 money-top">
         <div>
       <div className="card stack">
-        <span className="label">💼 net salary</span>
+        <span className="label"><Ic i={Briefcase} />net salary</span>
         <div className="grid2">
           <label className="field"><span className="label">amount</span>
             <NumInput value={b.salary} onChange={(n) => mutate((st) => { st.budget.salary = n ?? 0; })} />
@@ -62,7 +63,7 @@ function Flow() {
           </label>
         </div>
         <span className="mono faint" style={{ fontSize: 12 }}>
-          next salary {fmtShort(next)} · {inDays === 0 ? 'today 🎉' : `in ${inDays}d`} · moves to Fri/Mon on weekends
+          next salary {fmtShort(next)} · {inDays === 0 ? 'today' : `in ${inDays}d`} · moves to Fri/Mon on weekends
         </span>
       </div>
 
@@ -72,7 +73,7 @@ function Flow() {
       <div className="card lines">
         {tr.map(({ g, transfer }) => (
           <div key={g.id} className="line">
-            <span className="nm">→ {g.name}</span>
+            <span className="nm ico-line"><Ic i={ArrowRight} />{g.name}</span>
             <span className="amt">{eur(transfer)}</span>
             {g.remainder && <span className="nt">fixed {eur(subtotal(g.items))} + {eur(transfer - subtotal(g.items))} for spending</span>}
             {g.roundUp && <span className="nt">rounded up to next €100</span>}
@@ -81,7 +82,7 @@ function Flow() {
         <div className={`line total`}>
           <span className="nm">total allocated</span>
           <span className="amt" style={{ color: Math.abs(allocated - b.salary) < 0.01 ? undefined : 'var(--danger)' }}>{eur(allocated)}</span>
-          <span className="nt">fixed costs {eur(fixedTotal)} · {Math.abs(allocated - b.salary) < 0.01 ? 'equals salary ✓' : 'does not equal salary'}</span>
+          <span className="nt ico-line">fixed costs {eur(fixedTotal)} {Math.abs(allocated - b.salary) < 0.01 ? <span className="tag ok"><Ic i={Check} />equals salary</span> : <span className="tag bad">does not equal salary</span>}</span>
         </div>
       </div>
 
@@ -101,7 +102,7 @@ function Flow() {
               </div>
             ))}
             <div className="line total"><span className="nm">subtotal</span><span className="amt">{eur(subtotal(g.items))}</span></div>
-            <button className="btn sm" style={{ marginTop: 8 }} onClick={() => setEdit({ gid: g.id, item: { id: '', name: '', amount: 0, note: '' } })}>+ item</button>
+            <button className="btn sm" style={{ marginTop: 8 }} onClick={() => setEdit({ gid: g.id, item: { id: '', name: '', amount: 0, note: '' } })}><Ic i={Plus} />item</button>
           </div>
         </section>
       ))}
@@ -157,7 +158,7 @@ function OwedSection() {
 
   return (
     <section>
-      <div className="section-title">🤝 owed to me</div>
+      <div className="section-title"><Ic i={HandCoins} />owed to me</div>
       <div className="card stack">
         <div className="spread">
           <span className="big">{eur(total)}</span>
@@ -168,7 +169,7 @@ function OwedSection() {
         {open.map((o) => <OwedRow key={o.id} o={o} onEdit={() => setEdit(o)} />)}
         {showPaid && paid.map((o) => <OwedRow key={o.id} o={o} onEdit={() => setEdit(o)} />)}
         <div className="row">
-          <button className="btn sm accent" onClick={() => setEdit(blank())}>+ someone owes me</button>
+          <button className="btn sm accent" onClick={() => setEdit(blank())}><Ic i={Plus} />someone owes me</button>
           {paid.length > 0 && (
             <button className="btn sm" onClick={() => setShowPaid(!showPaid)}>{showPaid ? 'hide paid' : `show paid · ${paid.length}`}</button>
           )}
@@ -185,10 +186,10 @@ function OwedRow({ o, onEdit }: { o: Owed; onEdit: () => void }) {
       o.paid ? `${o.who}: open again` : `${o.who} paid ${eur(o.amount)} ✓`);
   return (
     <div className={`gift-row owed-row${o.paid ? ' bought' : ''}`}>
-      <button className="gift-check" aria-label={o.paid ? 'Mark not paid' : 'Mark paid back'} onClick={toggle}>{o.paid ? '✓' : ''}</button>
+      <button className="gift-check" aria-label={o.paid ? 'Mark not paid' : 'Mark paid back'} onClick={toggle}>{o.paid && <Ic i={Check} />}</button>
       <button className="gift-body" onClick={onEdit}>
         <span className="gift-kind">{o.who}{o.note ? ` · ${o.note}` : ''}</span>
-        <span className="gift-note">{o.paid ? `paid back ${fmtShort(o.paid)}` : `since ${fmtShort(o.since)} · ${ago(o.since)}`}</span>
+        <span className="gift-note owed-meta">{o.paid ? `paid back ${fmtShort(o.paid)}` : <>since {fmtShort(o.since)} <span className={`tag ${daysAgo(o.since) > 60 ? 'bad' : daysAgo(o.since) > 21 ? 'warn' : ''}`}>{ago(o.since)}</span></>}</span>
       </button>
       <span className="owed-amt">{eur(o.amount)}</span>
     </div>
@@ -226,7 +227,7 @@ function OwedEditor({ item, people, onClose }: { item: Owed; people: string[]; o
         </label>
         {o.id && (
           <button className="btn" onClick={() => setO({ ...o, paid: o.paid ? null : today() })}>
-            {o.paid ? `paid back ${fmtShort(o.paid)}: mark open again` : '✓ mark paid back today'}
+            {o.paid ? `paid back ${fmtShort(o.paid)}: mark open again` : <><Ic i={Check} />mark paid back today</>}
           </button>
         )}
         {o.id && <button className="btn danger" onClick={del}>delete</button>}

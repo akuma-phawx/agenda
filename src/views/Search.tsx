@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { dow, fmtShort, today } from '../dates';
-import { isFilled, STATUS, useApp } from '../store';
+import { isFilled, useApp } from '../store';
 import type { Slot } from '../types';
 import { Sheet } from '../ui';
 import { countryName, Flag } from '../flags';
+import { StatusIcon } from '../icons';
 
 /** Lowercase and strip accents so "cafe" finds "café". */
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
@@ -41,7 +42,7 @@ export function Search({ onClose, onOpen }: { onClose: () => void; onOpen: (date
       {items.slice(0, 150).map((h, i) => (
         <button key={h.date + h.kind + i} className="line search-hit" onClick={() => onOpen(h.date)}>
           <span className="nm">{h.kind === 'location' ? <span className="row" style={{ gap: 8 }}><Flag loc={h.slot.text} /> {countryName(h.slot.text)}</span> : <Mark text={h.slot.text} q={q.trim()} />}</span>
-          <span className="amt">{h.kind === 'location' ? '' : STATUS[h.slot.status].emoji}</span>
+          <span className="amt">{h.kind === 'location' ? '' : <StatusIcon status={h.slot.status} size={18} />}</span>
           <span className="nt">{dow(h.date)} {fmtShort(h.date)} {h.date.slice(0, 4)} · {h.kind}</span>
         </button>
       ))}

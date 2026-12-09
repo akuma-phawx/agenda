@@ -3,12 +3,14 @@ import { parse, today } from '../dates';
 import { mutate, uid, useApp } from '../store';
 import type { Gift, GiftKind } from '../types';
 import { Sheet } from '../ui';
+import { Check, Gift as GiftI, Handshake, Ic, PartyPopper, Plus, TreePine } from '../icons';
+import type { LucideIcon } from 'lucide-react';
 
-const KIND: Record<GiftKind, { ico: string; label: string }> = {
-  main: { ico: '🎁', label: 'main gift' },
-  fun: { ico: '🎈', label: 'fun gift' },
-  shared: { ico: '🤝', label: 'common gift' },
-  gift: { ico: '🎁', label: 'gift' },
+const KIND: Record<GiftKind, { ico: LucideIcon; label: string }> = {
+  main: { ico: GiftI, label: 'main gift' },
+  fun: { ico: PartyPopper, label: 'fun gift' },
+  shared: { ico: Handshake, label: 'common gift' },
+  gift: { ico: GiftI, label: 'gift' },
 };
 const KIND_ORDER: GiftKind[] = ['main', 'fun', 'shared', 'gift'];
 
@@ -57,8 +59,8 @@ export function Gifts() {
     <>
       <div className="card stack">
         <div className="spread">
-          <span className="label">🎄 {occasion}</span>
-          {daysLeft != null && daysLeft >= 0 && <span className="mono" style={{ fontSize: 12, color: daysLeft <= 7 ? 'var(--oncall)' : 'var(--holiday)' }}>{daysLeft === 0 ? 'today!' : `${daysLeft} days to go`}</span>}
+          <span className="label"><Ic i={TreePine} />{occasion}</span>
+          {daysLeft != null && daysLeft >= 0 && <span className={`tag ${daysLeft <= 7 ? 'bad' : 'warn'}`}>{daysLeft === 0 ? 'today' : `${daysLeft} days to go`}</span>}
         </div>
         <span className="big">{bought}<span className="faint">/{list.length}</span> <span className="mono faint" style={{ fontSize: 13 }}>bought</span></span>
         <div className="bar"><i style={{ width: `${(bought / list.length) * 100}%` }} /></div>
@@ -69,7 +71,7 @@ export function Gifts() {
           <button className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>all</button>
           <button className={filter === 'todo' ? 'on' : ''} onClick={() => setFilter('todo')}>to buy · {list.length - bought}</button>
         </div>
-        <button className="btn sm accent" onClick={() => setEdit({ id: '', occasion, who: '', kind: 'gift', note: '', bought: false })}>+ gift</button>
+        <button className="btn sm accent" onClick={() => setEdit({ id: '', occasion, who: '', kind: 'gift', note: '', bought: false })}><Ic i={Plus} />gift</button>
       </div>
 
       <div className="stack gift-grid" style={{ marginTop: 10 }}>
@@ -82,7 +84,7 @@ export function Gifts() {
             <div key={who} className={`card gift-person${all ? ' all' : ''}`}>
               <div className="spread">
                 <span className="gift-who">{who}</span>
-                <span className="mono faint" style={{ fontSize: 11 }}>{all ? '✓ all done' : `${gs.filter((g) => g.bought).length}/${gs.length}`}</span>
+                {all ? <span className="tag ok"><Ic i={Check} />all done</span> : <span className="mono faint" style={{ fontSize: 11 }}>{gs.filter((g) => g.bought).length}/{gs.length}</span>}
               </div>
               {shown.map((g) => <GiftRow key={g.id} g={g} onEdit={() => setEdit(g)} />)}
             </div>
@@ -102,9 +104,9 @@ function GiftRow({ g, onEdit }: { g: Gift; onEdit: () => void }) {
         className="gift-check"
         aria-label={g.bought ? 'Mark not bought' : 'Mark bought'}
         onClick={() => mutate((s) => { const x = s.gifts.find((y) => y.id === g.id); if (x) x.bought = !x.bought; }, `${g.who} ${KIND[g.kind].label} ${g.bought ? 'not bought' : 'bought ✓'}`)}
-      >{g.bought ? '✓' : ''}</button>
+      >{g.bought && <Ic i={Check} />}</button>
       <button className="gift-body" onClick={onEdit}>
-        <span className="gift-kind">{KIND[g.kind].ico} {KIND[g.kind].label}</span>
+        <span className="gift-kind"><Ic i={KIND[g.kind].ico} /> {KIND[g.kind].label}</span>
         <span className={`gift-note${g.note ? '' : ' empty'}`}>{g.note || 'what is it? tap to add'}</span>
       </button>
     </div>
@@ -132,7 +134,7 @@ function GiftEditor({ gift, people, onClose }: { gift: Gift; people: string[]; o
         <label className="field"><span className="label">what is it?</span>
           <input className="input" autoFocus={!isNew} value={g.note} onChange={(e) => setG({ ...g, note: e.target.value })} placeholder="e.g. 🎧 AirPods, 🧦 funny socks" onKeyDown={(e) => e.key === 'Enter' && save()} />
         </label>
-        <label className="toggle"><span>✅ bought</span>
+        <label className="toggle"><span className="ico-line"><Ic i={Check} />bought</span>
           <input type="checkbox" checked={g.bought} onChange={(e) => setG({ ...g, bought: e.target.checked })} />
         </label>
         <label className="field"><span className="label">for</span>
@@ -142,7 +144,7 @@ function GiftEditor({ gift, people, onClose }: { gift: Gift; people: string[]; o
         <div className="field"><span className="label">type</span>
           <div className="row">
             {KIND_ORDER.map((k) => (
-              <button key={k} className={`chip${g.kind === k ? ' on' : ''}`} onClick={() => setG({ ...g, kind: k })}>{KIND[k].ico} {KIND[k].label}</button>
+              <button key={k} className={`chip${g.kind === k ? ' on' : ''}`} onClick={() => setG({ ...g, kind: k })}><Ic i={KIND[k].ico} />{KIND[k].label}</button>
             ))}
           </div>
         </div>
@@ -157,7 +159,7 @@ function Setup({ occasion }: { occasion: string }) {
   const parsed = parseGiftList(text, occasion);
   return (
     <div className="card stack">
-      <span className="label">🎄 {occasion} · new gift list</span>
+      <span className="label"><Ic i={TreePine} />{occasion} · new gift list</span>
       <p className="muted" style={{ margin: 0, fontSize: 14 }}>
         Paste one gift per line. <span className="mono">Name 1</span> = main gift, <span className="mono">Name 2</span> = fun gift,
         <span className="mono"> A &amp; B</span> = common gift, a name alone = one gift.

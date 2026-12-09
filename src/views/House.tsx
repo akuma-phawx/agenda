@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { eur, mutate, uid, useApp } from '../store';
 import type { House, HouseCalc, HouseItem } from '../types';
 import { NumInput, Sheet } from '../ui';
+import { ArrowDown, ArrowUp, Check, Ic } from '../icons';
 
 /** Starter-exemption threshold (woningwaardegrens): €555k for a 2026 transfer, €615k from 2027. Update for 2028+. */
 export const threshold = (year: number) => (year <= 2026 ? 555000 : 615000);
@@ -53,7 +54,7 @@ export function HouseView() {
         <div className="bar"><i style={{ width: `${total ? Math.min(100, (h.myMoney / total) * 100) : 0}%` }} /></div>
         <div className="spread mono" style={{ fontSize: 12 }}>
           <span className="muted">have {eur(h.myMoney, 0)}</span>
-          <span style={{ color: gap > 0 ? 'var(--danger)' : 'var(--accent)' }}>{gap > 0 ? `${eur(gap, 0)} to go` : 'covered ✓'}</span>
+          {gap > 0 ? <span className="tag bad">{eur(gap, 0)} to go</span> : <span className="tag ok"><Ic i={Check} />covered</span>}
         </div>
       </div>
 
@@ -86,7 +87,7 @@ export function HouseView() {
           return (
             <div key={it.id} className={`line house-line ${cov}`}>
               <button className="nm" onClick={() => setEdit(it)}>
-                {cov === 'covered' && amt > 0 && <span className="cov-tick">✓ </span>}
+                {cov === 'covered' && amt > 0 && <span className="cov-tick"><Ic i={Check} /> </span>}
                 {it.name}{it.calc && <span className="faint mono" style={{ fontSize: 10 }}> · auto</span>}
               </button>
               <span className="amt">{eur(amt, 0)}</span>
@@ -143,8 +144,8 @@ function HouseItemEditor({ item, onClose }: { item: HouseItem; onClose: () => vo
         <label className="field"><span className="label">note</span><textarea className="textarea" value={it.note} onChange={(e) => setIt({ ...it, note: e.target.value })} /></label>
         {item.id && (
           <div className="row">
-            <button className="btn" onClick={() => move(-1)}>↑ up</button>
-            <button className="btn" onClick={() => move(1)}>↓ down</button>
+            <button className="btn" onClick={() => move(-1)}><Ic i={ArrowUp} />up</button>
+            <button className="btn" onClick={() => move(1)}><Ic i={ArrowDown} />down</button>
             <button className="btn danger" style={{ marginLeft: 'auto' }} onClick={del}>delete</button>
           </div>
         )}

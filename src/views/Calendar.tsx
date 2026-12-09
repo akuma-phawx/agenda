@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, addMonths, clampStart, dayNum, daysInMonth, dow, fmtMonth, fmtShort, monthGrid, monthKey, parse, START, today, weekRange, weekStart } from '../dates';
 import { getDay, hasMark, isDone, isFilled, kgSeries, nextStatus, nowMins, STATUS, timeOf, toggleMark, updateDay, useApp, planned, perfectStreak } from '../store';
 import { CrownIcon, useSwipe } from '../ui';
-import type { Day, MarkKind, Slot, State } from '../types';
+import { Cake, ChartColumn, ChevronLeft, ChevronRight, Flame, GROUP_ICON, Ic, MapPin, MARK_ICON, Plus, Scale, Search as SearchI, StatusIcon, CalendarDays as CalendarDaysIcon } from '../icons';
+import type { Day, MarkKind, Slot, State, Status } from '../types';
 import { DayEditor } from './DayEditor';
 import { Flag } from '../flags';
 import { birthdaysOn, turns } from '../birthdays';
-import { GROUPS } from './Birthdays';
 import { MonthReview } from './Review';
 import { Search } from './Search';
 
@@ -30,7 +30,7 @@ export function Calendar() {
       <header className="top">
         <h1><span className="num">01</span>agenda</h1>
         <div className="row" style={{ flexWrap: 'nowrap' }}>
-        <button className="btn icon" onClick={() => setSearching(true)} aria-label="Search">🔍</button>
+        <button className="btn icon" onClick={() => setSearching(true)} aria-label="Search"><Ic i={SearchI} /></button>
         <div className="seg" role="group" aria-label="View">
           <button className={mode === 'week' ? 'on' : ''} onClick={() => setM('week')}>week</button>
           <button className={mode === 'month' ? 'on' : ''} onClick={() => setM('month')}>month</button>
@@ -69,9 +69,9 @@ function Week({ start, setAnchor, onOpen }: { start: string; setAnchor: (d: stri
       <div className="cal-toolbar">
         <span className="cal-range">{weekRange(start)}</span>
         <div className="cal-nav">
-          <button className="btn" disabled={!canPrev} onClick={() => go(-7)}>← prev</button>
+          <button className="btn" disabled={!canPrev} onClick={() => go(-7)}><Ic i={ChevronLeft} />prev</button>
           <button className="btn accent" onClick={() => { setDir(''); setAnchor(t); }}>this week</button>
-          <button className="btn" onClick={() => go(7)}>next →</button>
+          <button className="btn" onClick={() => go(7)}>next<Ic i={ChevronRight} /></button>
         </div>
       </div>
       <ol className={`week week-grid slide-${dir || 'none'}`} key={start} {...swipe}>
@@ -108,14 +108,14 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
         <div className="day-meta">
           {marks.map((m) => (
             <span key={m.kind} className={`tag ${m.kind}`}>
-              {m.kind === 'oncall' && <i className="ping" aria-hidden="true" />}
-              {m.kind === 'off' ? '🏖 ' : m.kind === 'holiday' ? '🎉 ' : ''}{m.label}
+              {m.kind === 'oncall' ? <i className="ping" aria-hidden="true" /> : <Ic i={MARK_ICON[m.kind]} />}
+              {m.label}
             </span>
           ))}
           {birthdaysOn(s, date).map((b) => (
-            <span key={b.id} className="tag bday">🎂 {b.name}{turns(b, date) ? ` · ${turns(b, date)}` : ''}{b.group ? ` ${GROUPS[b.group].ico}` : ''}</span>
+            <span key={b.id} className="tag bday"><Ic i={Cake} />{b.name}{turns(b, date) ? ` · ${turns(b, date)}` : ''}{b.group && <Ic i={GROUP_ICON[b.group]} className="dim" />}</span>
           ))}
-          {day.kg != null && <span className="kg">⚖ {day.kg.toFixed(2)} kg</span>}
+          {day.kg != null && <span className="kg"><Ic i={Scale} /> {day.kg.toFixed(2)} kg</span>}
           {rows.length > 0 && (
             <span className={`day-score${done === rows.length ? ' all' : missed ? ' bad' : ''}`}>{done === rows.length && <CrownIcon size={11} className="score-crown" />}{done}/{rows.length}</span>
           )}
@@ -131,9 +131,9 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
                 <button
                   className="st"
                   aria-label={`Status: ${STATUS[sl.status].label}. Tap to change`}
-                  onClick={() => { const ns = nextStatus(sl.status); updateDay(date, (d) => { d.slots[i].status = ns; }, `${short(sl.text)} → ${STATUS[ns].emoji} ${STATUS[ns].label}`); }}
+                  onClick={() => { const ns = nextStatus(sl.status); updateDay(date, (d) => { d.slots[i].status = ns; }, `${short(sl.text)} → ${STATUS[ns].label}`); }}
                 >
-                  {STATUS[sl.status].emoji}
+                  <StatusIcon status={sl.status} />
                 </button>
               </li>
             );
@@ -143,7 +143,7 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
               <button className="item-text" onClick={() => onOpen(date)}>
                 <span className="t">{free === day.slots.length ? 'free day · tap to plan' : `${free} free · tap to add`}</span>
               </button>
-              <span className="st" aria-hidden="true">＋</span>
+              <span className="st" aria-hidden="true"><Ic i={Plus} /></span>
             </li>
           )}
         </ul>
@@ -169,7 +169,7 @@ const LEGEND: [string, string][] = [['pending', 'to do'], ['done', 'done'], ['mi
 export function StatusLegend() {
   return (
     <div className="status-legend">
-      {LEGEND.map(([k, l]) => <span key={k} style={{ ['--c' as string]: `var(--s-${k})` }}><i />{l}</span>)}
+      {LEGEND.map(([k, l]) => <span key={k}><StatusIcon status={k as Status} size={15} />{l}</span>)}
     </div>
   );
 }
@@ -231,9 +231,9 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
       <div className="cal-toolbar">
         <span className="cal-range">{fmtMonth(mkey)}</span>
         <div className="cal-nav">
-          <button className="btn" disabled={!canPrev} onClick={() => setAnchor(addMonths(mkey, -1) + '-01')}>← prev</button>
+          <button className="btn" disabled={!canPrev} onClick={() => setAnchor(addMonths(mkey, -1) + '-01')}><Ic i={ChevronLeft} />prev</button>
           <button className="btn accent" onClick={() => setAnchor(t)}>this month</button>
-          <button className="btn" onClick={() => setAnchor(addMonths(mkey, 1) + '-01')}>next →</button>
+          <button className="btn" onClick={() => setAnchor(addMonths(mkey, 1) + '-01')}>next<Ic i={ChevronRight} /></button>
         </div>
       </div>
 
@@ -257,7 +257,7 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
               <span className="n">{dayNum(d)}</span>
               <span className="f"><Flag loc={day.loc} size="sm" /></span>
               {hasMark(s, 'oncall', d) && <i className="ping corner" aria-label="on call" />}
-              {birthdaysOn(s, d).length > 0 && <span className="mbday" aria-label="birthday">🎂</span>}
+              {birthdaysOn(s, d).length > 0 && <span className="mbday" aria-label="birthday"><Ic i={Cake} /></span>}
               {slots.length > 0 && (
                 <span className="mitems" aria-hidden="true">
                   {day.slots.filter((sl) => sl.text).sort((a, b) => (timeOf(a.text)?.mins ?? -1) - (timeOf(b.text)?.mins ?? -1))
@@ -297,9 +297,9 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
       <div className="card"><KgSpark points={kgRange === '30d' ? kgSeries(s, addDays(kgEnd, -29), kgEnd) : stats.kg} goal={s.settings.kgGoal} /></div>
 
       <div className="row" style={{ marginTop: 14 }}>
-        <button className="btn primary" onClick={() => onReview(mkey)}>📊 month review</button>
-        <button className="btn" onClick={() => onWeek(inMonth.includes(t) ? t : mkey + '-01')}>open as weeks →</button>
-        {stats.away.length > 0 && <span className="row faint mono" style={{ fontSize: 12, gap: 6 }}>📍 {stats.away.map((l) => <Flag key={l} loc={l} />)}</span>}
+        <button className="btn primary" onClick={() => onReview(mkey)}><Ic i={ChartColumn} />month review</button>
+        <button className="btn" onClick={() => onWeek(inMonth.includes(t) ? t : mkey + '-01')}><Ic i={CalendarDaysIcon} />open as weeks</button>
+        {stats.away.length > 0 && <span className="row faint mono" style={{ fontSize: 12, gap: 6 }}><Ic i={MapPin} />{stats.away.map((l) => <Flag key={l} loc={l} />)}</span>}
       </div>
     </>
   );
@@ -309,7 +309,7 @@ export function StreakTiles({ s }: { s: State }) {
   const n = perfectStreak(s);
   return (
     <div className="stat streak" style={{ gridColumn: '1 / -1' }}>
-      <div className="v">{n > 0 ? '🔥 ' : ''}{n}</div>
+      <div className="v streak-v">{n > 0 && <Ic i={Flame} className="flame" />}{n}</div>
       <div className="k">perfect days in a row · everything planned done (empty days don't break it)</div>
     </div>
   );
@@ -401,9 +401,9 @@ function Year({ year, setAnchor, onOpen, onMonth }: { year: number; setAnchor: (
       <div className="cal-toolbar">
         <span className="cal-range">{year}</span>
         <div className="cal-nav">
-          <button className="btn" disabled={year <= Number(START.slice(0, 4))} onClick={() => setAnchor(`${year - 1}-01-01`)}>← {year - 1}</button>
+          <button className="btn" disabled={year <= Number(START.slice(0, 4))} onClick={() => setAnchor(`${year - 1}-01-01`)}><Ic i={ChevronLeft} />{year - 1}</button>
           <button className="btn accent" onClick={() => setAnchor(t)}>this year</button>
-          <button className="btn" onClick={() => setAnchor(`${year + 1}-01-01`)}>{year + 1} →</button>
+          <button className="btn" onClick={() => setAnchor(`${year + 1}-01-01`)}>{year + 1}<Ic i={ChevronRight} /></button>
         </div>
       </div>
 

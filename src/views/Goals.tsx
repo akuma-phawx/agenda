@@ -5,8 +5,10 @@ import type { Goal, GoalStatus, Priority } from '../types';
 import { Gifts } from './Gifts';
 import { Birthdays } from './Birthdays';
 import { Sheet } from '../ui';
+import { Cake, Check, ClipboardList, Gift as GiftI, Hourglass, Ic, Target, Flag as FlagI } from '../icons';
 
-const STATUS_LABEL: Record<GoalStatus, string> = { preparing: '📋 preparing', progress: '⏳ in progress', done: '✅ completed' };
+const STATUS_LABEL: Record<GoalStatus, string> = { preparing: 'preparing', progress: 'in progress', done: 'completed' };
+const STATUS_ICON = { preparing: ClipboardList, progress: Hourglass, done: Check } as const;
 const NEXT: Record<GoalStatus, GoalStatus> = { preparing: 'progress', progress: 'done', done: 'preparing' };
 const PRIO_ORDER: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
 
@@ -20,8 +22,8 @@ export function Goals() {
         <h1><span className="num">02</span>{view === 'goals' ? 'goals' : view === 'gifts' ? 'gifts' : 'birthdays'}</h1>
         <div className="seg">
           <button className={view === 'goals' ? 'on' : ''} onClick={() => set('goals')}>goals</button>
-          <button className={view === 'gifts' ? 'on' : ''} onClick={() => set('gifts')} aria-label="Christmas gifts">🎄</button>
-          <button className={view === 'bdays' ? 'on' : ''} onClick={() => set('bdays')} aria-label="Birthdays">🎂</button>
+          <button className={view === 'gifts' ? 'on' : ''} onClick={() => set('gifts')} aria-label="Christmas gifts"><Ic i={GiftI} /></button>
+          <button className={view === 'bdays' ? 'on' : ''} onClick={() => set('bdays')} aria-label="Birthdays"><Ic i={Cake} /></button>
         </div>
       </header>
       {view === 'goals' ? <GoalList /> : view === 'gifts' ? <Gifts /> : <Birthdays />}
@@ -100,11 +102,11 @@ function GoalCard({ g, onEdit }: { g: Goal; onEdit: () => void }) {
       {g.notes && <div className="muted" style={{ fontSize: 13 }}>{g.notes}</div>}
       <div className="row">
         <button className={`pill ${g.status}`} onClick={() => mutate((s) => { const x = s.goals.find((y) => y.id === g.id); if (x) x.status = NEXT[x.status]; }, `${g.title} → ${STATUS_LABEL[NEXT[g.status]]}`)}>
-          {STATUS_LABEL[g.status]}
+          <Ic i={STATUS_ICON[g.status]} />{STATUS_LABEL[g.status]}
         </button>
-        <span className={`pill ${g.priority}`}>{g.priority}</span>
-        <span className="due">🎯 {g.target ? fmtMonthShort(g.target) : 'no date'}</span>
-        {due && <span className={`due ${due.cls}`}>· {due.txt}</span>}
+        <span className={`pill ${g.priority}`}><Ic i={FlagI} />{g.priority}</span>
+        <span className="due ico-line" style={{ gap: 5 }}><Ic i={Target} />{g.target ? fmtMonthShort(g.target) : 'no date'}</span>
+        {due && <span className={`tag ${due.cls === 'late' ? 'bad' : due.cls === 'soon' ? 'warn' : ''}`}>{due.txt}</span>}
       </div>
     </div>
   );
@@ -150,7 +152,7 @@ function GoalEditor({ goal, categories, onClose }: { goal: Goal; categories: str
         <div className="field"><span className="label">status</span>
           <div className="row">
             {(Object.keys(STATUS_LABEL) as GoalStatus[]).map((st) => (
-              <button key={st} className={`chip${g.status === st ? ' on' : ''}`} onClick={() => up('status', st)}>{STATUS_LABEL[st]}</button>
+              <button key={st} className={`chip${g.status === st ? ' on' : ''}`} onClick={() => up('status', st)}><Ic i={STATUS_ICON[st]} />{STATUS_LABEL[st]}</button>
             ))}
           </div>
         </div>
