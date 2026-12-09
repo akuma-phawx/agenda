@@ -45,6 +45,8 @@ export function HouseView() {
         <button className="btn accent" onClick={() => setEdit({ id: '', name: '', note: '', amount: 0 })}>+ cost</button>
       </header>
 
+      <div className="cols-2 house-cols">
+        <div>
       <div className="card stack">
         <span className="label">cash needed · €{Math.round(h.price / 1000)}k / €{Math.round(h.mortgage / 1000)}k</span>
         <span className="big">{eur(total, 0)}</span>
@@ -72,6 +74,8 @@ export function HouseView() {
         </div>
       </div>
 
+        </div>
+        <div>
       <div className="section-title">costs · running total</div>
       <p className="mono faint" style={{ fontSize: 11, margin: '-4px 0 8px' }}>your money is applied top to bottom · <span style={{ color: 'var(--s-done)' }}>green = already covered</span></p>
       <div className="card lines">
@@ -95,6 +99,9 @@ export function HouseView() {
           );
         })}
         <div className="line total"><span className="nm">total</span><span className="amt">{eur(total, 0)}</span></div>
+      </div>
+
+        </div>
       </div>
 
       {edit && <HouseItemEditor item={edit} onClose={() => setEdit(null)} />}

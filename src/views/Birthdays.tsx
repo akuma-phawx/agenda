@@ -28,7 +28,7 @@ export function Birthdays() {
 
   return (
     <>
-      <div className="spread" style={{ marginBottom: 10 }}>
+      <div className="spread bday-page" style={{ marginBottom: 10 }}>
         <span className="mono faint" style={{ fontSize: 12 }}>{s.birthdays.length} birthday{s.birthdays.length === 1 ? '' : 's'} · repeat every year · never added to plans</span>
         <button className="btn sm accent" onClick={() => setEdit({ id: '', name: '', month: 1, day: 1, year: null, note: '' })}>+ birthday</button>
       </div>

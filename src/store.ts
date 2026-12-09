@@ -36,6 +36,12 @@ const subscribe = (l: () => void) => {
 };
 
 export const useApp = () => useSyncExternalStore(subscribe, () => state);
+export const getState = () => state;
+
+// Changes made on this device (not ones arriving from the sync server). Sync listens to push them.
+const localListeners = new Set<() => void>();
+export const onLocalChange = (l: () => void) => { localListeners.add(l); return () => localListeners.delete(l); };
+const changedHere = () => localListeners.forEach((l) => l());
 export const useReady = () => useSyncExternalStore(subscribe, () => ready);
 
 let saveTimer: number | undefined;
@@ -72,6 +78,7 @@ export const undoLast = () => {
   emit();
   emitUndo();
   scheduleSave();
+  changedHere();
 };
 export const dismissUndo = () => { undo = null; emitUndo(); };
 const undoSet = (label: string, prev: State) => { undo = { label, prev, at: Date.now() }; emitUndo(); };
@@ -88,6 +95,15 @@ export const mutate = (fn: (draft: State) => void, label?: string) => {
   emit();
   scheduleSave();
   if (label) { undo = { label, prev, at: Date.now() }; emitUndo(); }
+  changedHere();
+};
+
+/** Replace the data with a version that came from the sync server (already merged with local changes). */
+export const applyRemote = (next: State) => {
+  state = normalize(next);
+  if (undo) { undo = null; emitUndo(); } // undo would roll back the other device's changes too
+  emit();
+  scheduleSave();
 };
 
 export const load = async () => {
@@ -115,7 +131,7 @@ export const load = async () => {
 
 const VALID: Status[] = ['free', 'pending', 'done', 'missed'];
 
-const normalize = (raw: Partial<State>): State => {
+export const normalize = (raw: Partial<State>): State => {
   const base = emptyState();
   const s: State = {
     ...base,
@@ -170,6 +186,7 @@ export const importState = (raw: unknown) => {
   for (const k of sectionsIn(r)) merged[k] = (incoming as unknown as Record<string, unknown>)[k];
   state = normalize(merged as Partial<State>);
   emit();
+  changedHere();
   return set(KEY, state);
 };
 

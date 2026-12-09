@@ -72,14 +72,16 @@ function GoalList() {
       <button className="btn accent sm" style={{ marginTop: 8 }} onClick={() => setEditing({ id: '', category: categories[0] ?? '', title: '', target: '', priority: 'medium', status: 'preparing', notes: '' })}>+ goal</button>
 
       {list.length === 0 && <p className="empty">nothing here.</p>}
-      {[...groups.entries()].map(([k, gs]) => (
-        <section key={k}>
-          <div className="section-title">{k}</div>
-          <div className="stack">
-            {gs.map((g) => <GoalCard key={g.id} g={g} onEdit={() => setEditing(g)} />)}
-          </div>
-        </section>
-      ))}
+      <div className="masonry">
+        {[...groups.entries()].map(([k, gs]) => (
+          <section key={k}>
+            <div className="section-title">{k}</div>
+            <div className="stack">
+              {gs.map((g) => <GoalCard key={g.id} g={g} onEdit={() => setEditing(g)} />)}
+            </div>
+          </section>
+        ))}
+      </div>
 
       {editing && <GoalEditor goal={editing} categories={categories} onClose={() => setEditing(null)} />}
     </>

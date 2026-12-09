@@ -4,6 +4,8 @@ import { today } from '../dates';
 import { eraseAll, importState, legacyState, SECTIONS, sectionsIn, useApp } from '../store';
 import { backupNow, clientId, connect, disconnect, downloadBackup, driveEnabled, KEEP, lastDriveBackup, listBackups, redirectUri, setClientId, tokenValid, useDrive, type DriveFile } from '../drive';
 import { Sheet } from '../ui';
+import { disconnectSync, syncOn } from '../sync';
+import { SyncSection } from './Sync';
 import { useToast } from '../ui';
 
 export function Data({ onBack }: { onBack: () => void }) {
@@ -59,12 +61,12 @@ export function Data({ onBack }: { onBack: () => void }) {
 
   return (
     <>
-      <header className="top"><h1><span className="num">06</span>data</h1><button className="btn" onClick={onBack}>← today</button></header>
+      <header className="top data-page"><h1><span className="num">06</span>data</h1><button className="btn" onClick={onBack}>← today</button></header>
 
       <div className="card stack">
-        <span className="label">{driveEnabled() ? 'stored on this device · backed up to drive' : 'stored only on this device'}</span>
+        <span className="label">{syncOn() ? 'stored on this device · synced to your server' : driveEnabled() ? 'stored on this device · backed up to drive' : 'stored only on this device'}</span>
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-          Everything lives in this browser's local database on your phone. Nothing is sent anywhere unless you turn on Drive backup below. If the phone is lost or Safari data is cleared, a backup is the only copy.
+          Everything lives in this browser's local database on your phone. Nothing is sent anywhere unless you turn on server sync or Drive backup below. If the phone is lost or Safari data is cleared, a backup is the only copy.
         </p>
         <div className="mono faint" style={{ fontSize: 12 }}>
           {days.length} days ({days[0] ?? '—'} → {days[days.length - 1] ?? '—'}) · {s.goals.length} goals
@@ -79,6 +81,8 @@ export function Data({ onBack }: { onBack: () => void }) {
         </div>
       </div>
 
+      <SyncSection />
+
       <DriveSection />
 
       <div className="section-title">status</div>
@@ -88,16 +92,18 @@ export function Data({ onBack }: { onBack: () => void }) {
         </div>
         <div className="line"><span className="nm">Persistent storage</span><span className="amt">{persisted == null ? '?' : persisted ? '✅' : '—'}</span></div>
         <div className="line"><span className="nm">Works offline</span><span className="amt">✅</span></div>
+        <div className="line"><span className="nm">Server sync</span><span className="amt">{syncOn() ? '✅' : '—'}</span></div>
       </div>
 
       <div className="section-title" style={{ color: 'var(--danger)' }}>erase</div>
       <div className="card stack" style={{ borderColor: 'color-mix(in srgb, var(--danger) 40%, var(--line))' }}>
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-          Deletes everything this app stored on this phone: agenda, goals, gifts, birthdays, money, house and the old-version data. Backups you exported and files in Google Drive are not touched.
+          Deletes everything this app stored on this phone: agenda, goals, gifts, birthdays, money, house and the old-version data. Backups you exported, files in Google Drive and the copy on your sync server are not touched (this device stops syncing).
         </p>
         <button className="btn danger" style={{ alignSelf: 'flex-start' }} onClick={async () => {
           const ok = prompt('This deletes ALL app data on this phone and cannot be undone.\nExport a backup first if you might need it.\n\nType ERASE to confirm.');
           if (ok?.trim().toUpperCase() !== 'ERASE') return;
+          await disconnectSync();
           await eraseAll();
           show('all data erased');
         }}>🗑 erase all data on this phone</button>

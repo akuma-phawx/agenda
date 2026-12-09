@@ -1,0 +1,85 @@
+# DigitalOcean App Platform: the Agenda app + its sync API, connected to your Managed PostgreSQL database.
+#
+#   web  static site (the app itself)       free         https://<app>.ondigitalocean.app/
+#   api  small Node server (server/)        basic plan   https://<app>.ondigitalocean.app/api/…
+#   db   your existing Postgres cluster     billed by the database
+#
+# Before creating the app:
+#   1. change `cluster_name` below to the name of your database cluster
+#   2. create it: DigitalOcean → Apps → Create App → "Import from app spec" (upload this file),
+#      or with the CLI: doctl apps create --spec .do/app.yaml
+#   3. in the app's Settings → api → Environment Variables, set SYNC_TOKEN (encrypted) to a long random key
+# Full steps: README → "DigitalOcean app + database".
+name: agenda
+region: ams
+
+static_sites:
+  - name: web
+    github:
+      repo: akuma-phawx/agenda
+      branch: main
+      deploy_on_push: true
+    environment_slug: node-js
+    build_command: npm ci && npm run build
+    output_dir: dist
+    catchall_document: index.html # unknown paths serve the app
+    envs:
+      - key: BASE # served from the root (GitHub Pages uses /agenda/)
+        value: /
+        scope: BUILD_TIME
+      # optional, for the Google Drive backup
+      # - key: VITE_GOOGLE_CLIENT_ID
+      #   value: 1234-abc.apps.googleusercontent.com
+      #   scope: BUILD_TIME
+
+services:
+  - name: api
+    github:
+      repo: akuma-phawx/agenda
+      branch: main
+      deploy_on_push: true
+    source_dir: server
+    environment_slug: node-js
+    build_command: npm ci --omit=dev
+    run_command: node server.mjs
+    http_port: 8080
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb # the smallest plan: plenty for one person
+    health_check:
+      http_path: /api/health
+    envs:
+      - key: DATABASE_URL
+        value: ${db.DATABASE_URL}
+        scope: RUN_TIME
+      - key: CA_CERT # lets the server verify it's really talking to your database
+        value: ${db.CA_CERT}
+        scope: RUN_TIME
+      - key: SYNC_TOKEN # the key you type into the app; set the real value in the console (encrypted)
+        value: CHANGE-ME-to-a-long-random-key
+        type: SECRET
+        scope: RUN_TIME
+      - key: ALLOWED_ORIGINS # lets the GitHub Pages version of the app sync with this server too
+        value: https://akuma-phawx.github.io
+        scope: RUN_TIME
+
+databases:
+  - name: db
+    engine: PG
+    production: true
+    cluster_name: agenda-db # ← the name of YOUR database cluster
+    db_name: defaultdb
+    db_user: doadmin
+
+ingress:
+  rules:
+    - component:
+        name: api
+        preserve_path_prefix: true # the server expects /api/… paths
+      match:
+        path:
+          prefix: /api
+    - component:
+        name: web
+      match:
+        path:
+          prefix: /

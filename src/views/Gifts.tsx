@@ -72,7 +72,7 @@ export function Gifts() {
         <button className="btn sm accent" onClick={() => setEdit({ id: '', occasion, who: '', kind: 'gift', note: '', bought: false })}>+ gift</button>
       </div>
 
-      <div className="stack" style={{ marginTop: 10 }}>
+      <div className="stack gift-grid" style={{ marginTop: 10 }}>
         {people.map((who) => {
           const gs = list.filter((g) => g.who === who).sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
           const shown = filter === 'todo' ? gs.filter((g) => !g.bought) : gs;

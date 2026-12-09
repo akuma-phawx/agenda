@@ -49,6 +49,8 @@ function Flow() {
 
   return (
     <>
+      <div className="cols-2 money-top">
+        <div>
       <div className="card stack">
         <span className="label">💼 net salary</span>
         <div className="grid2">
@@ -64,6 +66,8 @@ function Flow() {
         </span>
       </div>
 
+        </div>
+        <div>
       <div className="section-title">monthly transfers</div>
       <div className="card lines">
         {tr.map(({ g, transfer }) => (
@@ -81,6 +85,10 @@ function Flow() {
         </div>
       </div>
 
+        </div>
+      </div>
+
+      <div className="masonry">
       {b.groups.map((g, gi) => (
         <section key={g.id}>
           <div className="section-title">{gi + 1} · {g.name}</div>
@@ -97,6 +105,8 @@ function Flow() {
           </div>
         </section>
       ))}
+
+      </div>
 
       {edit && <ItemEditor gid={edit.gid} item={edit.item} onClose={() => setEdit(null)} />}
     </>

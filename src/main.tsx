@@ -4,14 +4,17 @@ import '@fontsource-variable/space-grotesk';
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/600.css';
 import './styles.css';
+import './desktop.css';
 import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
 import { load } from './store';
+import { startSync } from './sync';
 import { autoBackup, backupNow, handleRedirect } from './drive';
 
 registerSW({ immediate: true });
 const after = handleRedirect(); // back from Google sign-in?
 load().then(() => {
+  startSync();
   if (after === 'backup') backupNow();
   else autoBackup();
 });
