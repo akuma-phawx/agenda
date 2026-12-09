@@ -10,7 +10,8 @@ import { DayEditor } from './DayEditor';
 import { payDate } from './Money';
 import { MonthReview, monthReview, reviewMonthForToday } from './Review';
 import { daysUntil, nextDate, turns, upcomingBirthdays } from '../birthdays';
-import { GROUPS, whenTxt } from './Birthdays';
+import { GroupPill, whenTxt } from './Birthdays';
+import { AlarmClock, ArrowRight, Banknote, Cake, ChartColumn, ChevronRight, Cloud, HardDrive, Hourglass, Ic, MARK_ICON, Plane, Scale, Settings, Target, X } from '../icons';
 import { currentOrNextTrip, tripDays } from '../travel';
 import { FlagCode, placeName } from '../flags';
 
@@ -47,9 +48,9 @@ export function Today({ openData }: { openData: () => void }) {
   if (pay < t) pay = payDate(addMonths(monthKey(t), 1), s.budget.payday);
 
   const upcoming = [
-    { ico: '🚨', label: 'on call', m: nextMark(s, 'oncall', t), c: 'var(--oncall)' },
-    { ico: '🏖', label: 'day off', m: nextMark(s, 'off', t), c: 'var(--off)' },
-    { ico: '🎉', label: 'holiday', m: nextMark(s, 'holiday', t), c: 'var(--holiday)' },
+    { ico: MARK_ICON.oncall, label: 'on call', m: nextMark(s, 'oncall', t), c: 'var(--oncall)' },
+    { ico: MARK_ICON.off, label: 'day off', m: nextMark(s, 'off', t), c: 'var(--off)' },
+    { ico: MARK_ICON.holiday, label: 'holiday', m: nextMark(s, 'holiday', t), c: 'var(--holiday)' },
   ];
 
   const dueGoals = s.goals
@@ -73,17 +74,17 @@ export function Today({ openData }: { openData: () => void }) {
     <>
       <header className="top">
         <h1><span className="num">00</span>today</h1>
-        <button className="btn icon" onClick={openData} aria-label="Data and backup">⚙</button>
+        <button className="btn icon" onClick={openData} aria-label="Data and backup"><Ic i={Settings} /></button>
       </header>
       <div className="today-cols">
         <div className="today-main">
-              <p className="sub">{fmtLong(t)}{driveEnabled() && lastDriveBackupDay() && <> · ☁ {lastDriveBackupDay() === t ? 'backed up today' : `last Drive backup ${fmtShort(lastDriveBackupDay()!)}`}</>}</p>
+              <p className="sub">{fmtLong(t)}{driveEnabled() && lastDriveBackupDay() && <> · <Ic i={Cloud} /> {lastDriveBackupDay() === t ? 'backed up today' : `last Drive backup ${fmtShort(lastDriveBackupDay()!)}`}</>}</p>
 
               <BackupBanner onSetup={openData} />
 
               {reviewMonth && rv?.started && rv.total > 0 && (
                 <button className="card review-card" onClick={() => setReview(reviewMonth)}>
-                  <span className="spread"><span className="label">📊 {fmtMonthShort(reviewMonth)} review</span><span className="mono" style={{ color: 'var(--accent)', fontSize: 12 }}>open →</span></span>
+                  <span className="spread"><span className="label"><Ic i={ChartColumn} />{fmtMonthShort(reviewMonth)} review</span><span className="mono ico-line" style={{ color: 'var(--accent)', fontSize: 12, gap: 2 }}>open<Ic i={ChevronRight} /></span></span>
                   <span className="mono" style={{ fontSize: 13 }}>{rv.total ? Math.round((rv.done / rv.total) * 100) : 0}% done · {rv.done}/{rv.total} things · {rv.perfect} perfect days{rv.kg.length > 1 ? ` · ${(rv.kg[rv.kg.length - 1].kg - rv.kg[0].kg >= 0 ? '+' : '')}${(rv.kg[rv.kg.length - 1].kg - rv.kg[0].kg).toFixed(1)} kg` : ''}</span>
                 </button>
               )}
@@ -92,8 +93,8 @@ export function Today({ openData }: { openData: () => void }) {
                 <div className="bday-card">
                   {upcomingBirthdays(s, 7).map(({ b, date }) => (
                     <button key={b.id} className="spread" onClick={() => setEditing(date)}>
-                      <span>🎂 <b>{b.name}</b>{turns(b, date) ? <span className="faint"> turns {turns(b, date)}</span> : null}{b.group ? <span className="faint"> · {GROUPS[b.group].ico} {GROUPS[b.group].label}</span> : null}</span>
-                      <span className="mono" style={{ fontSize: 12, color: daysUntil(date) === 0 ? 'var(--holiday)' : 'var(--muted)' }}>{daysUntil(date) === 0 ? 'today 🎉' : `${dow(date)} · ${whenTxt(daysUntil(date))}`}</span>
+                      <span className="ico-line"><Ic i={Cake} /><span><b>{b.name}</b>{turns(b, date) ? <span className="faint"> turns {turns(b, date)}</span> : null}</span>{b.group && <GroupPill g={b.group} />}</span>
+                      {daysUntil(date) === 0 ? <span className="tag warn">today</span> : <span className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>{dow(date)} · {whenTxt(daysUntil(date))}</span>}
                     </button>
                   ))}
                 </div>
@@ -109,7 +110,7 @@ export function Today({ openData }: { openData: () => void }) {
                   <button
                     className={`btn sm${new Date().getHours() >= 18 ? ' accent' : ''}`}
                     onClick={() => { const r = moveUnfinished([t], tomorrow, (n) => `${n} unfinished moved to tomorrow`); if (!r.moved) show('Tomorrow is full · nothing moved'); }}
-                  >⏳ move {unfinished(s, t).length} unfinished → tomorrow</button>
+                  ><Ic i={ArrowRight} />move {unfinished(s, t).length} unfinished to tomorrow</button>
                 </div>
               )}
 
@@ -120,7 +121,7 @@ export function Today({ openData }: { openData: () => void }) {
               <div className="card stack">
                 <div className="kg-quick">
                   <label className="field">
-                    <span className="label">⚖ today</span>
+                    <span className="label"><Ic i={Scale} />today</span>
                     <NumInput value={day.kg} onChange={(n) => updateDay(t, (d) => { d.kg = n; })} placeholder="—" />
                   </label>
                   <label className="field" style={{ width: 110 }}>
@@ -147,10 +148,10 @@ export function Today({ openData }: { openData: () => void }) {
               <div className="card lines upcoming">
                 {upcoming.map((u) => (
                   <div key={u.label} className="line">
-                    <span className="nm"><span>{u.ico}</span>
+                    <span className="nm"><span className="up-ic" style={{ color: u.c }}><Ic i={u.ico} /></span>
                       <span>{u.label}{u.m ? <span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(u.m.date)}{u.m.run > 1 ? ` (+${u.m.run - 1} more)` : ''}</span> : <span className="faint"> · none planned</span>}</span>
                     </span>
-                    {u.m && <span className="amt" style={{ color: u.c }}>{inDays(daysBetween(t, u.m.date))}</span>}
+                    {u.m && <span className="amt"><span className="tag" style={{ ['--c' as string]: u.c }}>{inDays(daysBetween(t, u.m.date))}</span></span>}
                   </div>
                 ))}
                 {(() => {
@@ -159,8 +160,8 @@ export function Today({ openData }: { openData: () => void }) {
                   const on = tr.from <= t;
                   return (
                     <div className="line">
-                      <span className="nm"><span>✈️</span><span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><FlagCode code={tr.country} size="sm" />{tr.cities || placeName(tr.country)}<span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(tr.from)}</span></span></span>
-                      <span className="amt" style={{ color: 'var(--plan)' }}>{on ? `day ${daysBetween(tr.from, t) + 1}/${tripDays(tr)}` : inDays(daysBetween(t, tr.from))}</span>
+                      <span className="nm"><span className="up-ic" style={{ color: 'var(--plan)' }}><Ic i={Plane} /></span><span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><FlagCode code={tr.country} size="sm" />{tr.cities || placeName(tr.country)}<span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(tr.from)}</span></span></span>
+                      <span className="amt"><span className={`tag ${on ? 'ok' : 'info'}`}>{on ? `day ${daysBetween(tr.from, t) + 1}/${tripDays(tr)}` : inDays(daysBetween(t, tr.from))}</span></span>
                     </div>
                   );
                 })()}
@@ -168,14 +169,14 @@ export function Today({ openData }: { openData: () => void }) {
                   const nb = s.birthdays.map((b) => ({ b, date: nextDate(b, t) })).sort((a, z) => a.date.localeCompare(z.date))[0];
                   return (
                     <div className="line">
-                      <span className="nm"><span>🎂</span><span>{nb.b.name}<span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(nb.date)}</span></span></span>
-                      <span className="amt" style={{ color: 'var(--holiday)' }}>{inDays(daysBetween(t, nb.date))}</span>
+                      <span className="nm"><span className="up-ic" style={{ color: '#ff9ad5' }}><Ic i={Cake} /></span><span>{nb.b.name}<span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(nb.date)}</span></span></span>
+                      <span className="amt"><span className="tag bday">{inDays(daysBetween(t, nb.date))}</span></span>
                     </div>
                   );
                 })()}
                 {s.budget.salary > 0 && <div className="line">
-                  <span className="nm"><span>💶</span><span>payday<span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(pay)}</span></span></span>
-                  <span className="amt" style={{ color: 'var(--accent)' }}>{inDays(daysBetween(t, pay))}</span>
+                  <span className="nm"><span className="up-ic" style={{ color: 'var(--accent)' }}><Ic i={Banknote} /></span><span>payday<span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(pay)}</span></span></span>
+                  <span className="amt"><span className="tag ok">{inDays(daysBetween(t, pay))}</span></span>
                 </div>}
               </div>
 
@@ -187,8 +188,8 @@ export function Today({ openData }: { openData: () => void }) {
                     {dueGoals.map(({ g, left }) => (
                       <div key={g.id} className="line">
                         <span className="nm">{g.title}</span>
-                        <span className={`due ${left < 0 ? 'late' : left <= 45 ? 'soon' : ''}`}>{left < 0 ? `${-left}d late` : `${left}d`}</span>
-                        <span className="nt">🎯 {fmtMonthShort(g.target)} · {g.status === 'progress' ? 'in progress' : 'preparing'} · {g.priority}</span>
+                        <span className="amt"><span className={`tag ${left < 0 ? 'bad' : left <= 45 ? 'warn' : ''}`}>{left < 0 ? `${-left}d late` : `${left}d left`}</span></span>
+                        <span className="nt"><Ic i={Target} /> {fmtMonthShort(g.target)} · {g.status === 'progress' ? 'in progress' : 'preparing'} · {g.priority}</span>
                       </div>
                     ))}
                   </div>
@@ -211,11 +212,11 @@ function BackupBanner({ onSetup }: { onSetup: () => void }) {
   const signIn = () => connect('backup').catch((e) => show((e as Error).message));
 
   if (driveEnabled()) {
-    if (st.phase === 'working') return <div className="banner info"><span>☁</span><span className="grow">{st.msg}</span></div>;
+    if (st.phase === 'working') return <div className="banner info"><Ic i={Cloud} /><span className="grow">{st.msg}</span></div>;
     if (st.phase === 'error') {
       return (
         <div className="banner" role="alert">
-          <span>☁</span><span className="grow">{st.msg}</span>
+          <Ic i={Cloud} /><span className="grow">{st.msg}</span>
           <button className="btn sm" onClick={() => (tokenValid() ? backupNow() : signIn())}>{tokenValid() ? 'retry' : 'sign in'}</button>
           {toast}
         </div>
@@ -224,7 +225,7 @@ function BackupBanner({ onSetup }: { onSetup: () => void }) {
     if (driveBackupDue() && !tokenValid()) {
       return (
         <div className="banner">
-          <span>☁</span><span className="grow">Today's Drive backup is waiting. Sign in to Google to run it.</span>
+          <Ic i={Cloud} /><span className="grow">Today's Drive backup is waiting. Sign in to Google to run it.</span>
           <button className="btn sm" onClick={signIn}>back up</button>
           {toast}
         </div>
@@ -237,7 +238,7 @@ function BackupBanner({ onSetup }: { onSetup: () => void }) {
   if (age != null && age < BACKUP_EVERY) return null;
   return (
     <div className="banner" role="alert">
-      <span>💾</span>
+      <Ic i={HardDrive} />
       <span className="grow">{age == null ? 'No backup yet.' : `Last backup ${age} days ago.`} Your phone holds the only copy.</span>
       <div className="stack" style={{ gap: 6 }}>
         <button className="btn sm" onClick={async () => { if (await exportBackup()) show('backup saved ✓'); }}>export</button>
@@ -269,7 +270,7 @@ function NextUp({ s, onOpen }: { s: State; onOpen: (d: string) => void }) {
   const inTxt = diff == null ? 'tomorrow' : diff < 1 ? 'now' : diff < 60 ? `in ${diff}m` : `in ${Math.floor(diff / 60)}h${diff % 60 ? ` ${diff % 60}m` : ''}`;
   return (
     <button className="next-up" onClick={() => onOpen(date)}>
-      <span className="when">⏰ {next.tm.label}</span>
+      <span className="when"><Ic i={AlarmClock} /> {next.tm.label}</span>
       <span style={{ minWidth: 0 }}>
         <span className="what" style={{ display: 'block' }}>{next.tm.rest}</span>
         <span className="sub2">next up{date !== t ? ' · tomorrow' : ' · today'}</span>
@@ -288,14 +289,14 @@ function CarryOver({ s }: { s: State }) {
   const items = dates.flatMap((d) => unfinished(s, d).map((r) => ({ d, r, text: slotOf(getDay(s, d), r).text })));
   return (
     <div className="carry">
-      <span className="label" style={{ color: 'var(--holiday)' }}>⏳ {items.length} left unmarked from the past week</span>
+      <span className="label" style={{ color: 'var(--holiday)' }}><Ic i={Hourglass} />{items.length} left unmarked from the past week</span>
       <ul>
         {items.slice(0, 5).map((x, i) => <li key={i}><span className="d">{fmtShort(x.d)}</span>{x.text}</li>)}
         {items.length > 5 && <li className="faint">+{items.length - 5} more</li>}
       </ul>
       <div className="row">
-        <button className="btn sm primary" onClick={() => { const r = moveUnfinished(dates, t, (n) => `${n} moved to today`); if (!r.moved) show('Today is full · nothing moved'); }}>→ move to today</button>
-        <button className="btn sm" onClick={() => markMissed(dates)}>❌ mark missed</button>
+        <button className="btn sm primary" onClick={() => { const r = moveUnfinished(dates, t, (n) => `${n} moved to today`); if (!r.moved) show('Today is full · nothing moved'); }}><Ic i={ArrowRight} />move to today</button>
+        <button className="btn sm" onClick={() => markMissed(dates)}><Ic i={X} />mark missed</button>
       </div>
       {toast}
     </div>

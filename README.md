@@ -384,6 +384,7 @@ src/
   backup.ts           file export / backup age
   sync.ts             server sync: push / pull, connect, history
   merge.ts            three-way merge used when two devices changed things
+  icons.tsx           interface icons (lucide) + the drawn status rings
   drive.ts            Google Drive backup (OAuth redirect, upload, prune, restore)
   ui.tsx              Sheet, NumInput, toast, undo bar, swipe hook
   flags.tsx           flag-icons SVG flags, country list, emoji ↔ code, travel places
@@ -402,6 +403,7 @@ scripts/
   demo_data.py        fake dataset for screenshots / trying it out
   travel_to_import.py Travel Log sheet (.xlsx) → travel import JSON
   build_world_map.mjs @svg-maps/world → src/world-map.json
+  make_icons.py       draws the app icon (5-slot ring) and exports favicon / home-screen PNGs
 ```
 
 ## Importing from the Google Sheet

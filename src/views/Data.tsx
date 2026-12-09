@@ -6,6 +6,11 @@ import { backupNow, clientId, connect, disconnect, downloadBackup, driveEnabled,
 import { Sheet } from '../ui';
 import { disconnectSync, syncOn } from '../sync';
 import { SyncSection } from './Sync';
+import { Check, ChevronLeft, Cloud, Download, Hourglass, Ic, Trash2, TriangleAlert, Upload } from '../icons';
+
+/** yes / no as a pill. */
+const OnOff = ({ on, unknown }: { on?: boolean | null; unknown?: boolean }) =>
+  unknown || on == null ? <span className="tag">unknown</span> : on ? <span className="tag ok"><Ic i={Check} />on</span> : <span className="tag">off</span>;
 import { useToast } from '../ui';
 
 export function Data({ onBack }: { onBack: () => void }) {
@@ -61,7 +66,7 @@ export function Data({ onBack }: { onBack: () => void }) {
 
   return (
     <>
-      <header className="top data-page"><h1><span className="num">06</span>data</h1><button className="btn" onClick={onBack}>← today</button></header>
+      <header className="top data-page"><h1><span className="num">06</span>data</h1><button className="btn" onClick={onBack}><Ic i={ChevronLeft} />today</button></header>
 
       <div className="card stack">
         <span className="label">{syncOn() ? 'stored on this device · synced to your server' : driveEnabled() ? 'stored on this device · backed up to drive' : 'stored only on this device'}</span>
@@ -74,9 +79,9 @@ export function Data({ onBack }: { onBack: () => void }) {
         </div>
         <div className="mono" style={{ fontSize: 12, color: last || driveEnabled() ? 'var(--muted)' : 'var(--holiday)' }}>last file export: {last ?? 'never'}{driveEnabled() ? ' · Drive backup is on' : ''}</div>
         <div className="row">
-          <button className="btn primary" onClick={doExport}>⬇ export backup</button>
-          <button className="btn" onClick={() => file.current?.click()}>⬆ import file</button>
-          <button className="btn" onClick={downloadOld}>⬇ old agenda</button>
+          <button className="btn primary" onClick={doExport}><Ic i={Download} />export backup</button>
+          <button className="btn" onClick={() => file.current?.click()}><Ic i={Upload} />import file</button>
+          <button className="btn" onClick={downloadOld}><Ic i={Download} />old agenda</button>
           <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) doImport(f); e.target.value = ''; }} />
         </div>
       </div>
@@ -87,12 +92,12 @@ export function Data({ onBack }: { onBack: () => void }) {
 
       <div className="section-title">status</div>
       <div className="card lines">
-        <div className="line"><span className="nm">Installed to home screen</span><span className="amt">{standalone ? '✅' : '—'}</span>
+        <div className="line"><span className="nm">Installed to home screen</span><span className="amt"><OnOff on={standalone} /></span>
           {!standalone && <span className="nt">Safari → Share → Add to Home Screen. Installed apps keep their data. Plain Safari tabs can be wiped after 7 days unused.</span>}
         </div>
-        <div className="line"><span className="nm">Persistent storage</span><span className="amt">{persisted == null ? '?' : persisted ? '✅' : '—'}</span></div>
-        <div className="line"><span className="nm">Works offline</span><span className="amt">✅</span></div>
-        <div className="line"><span className="nm">Server sync</span><span className="amt">{syncOn() ? '✅' : '—'}</span></div>
+        <div className="line"><span className="nm">Persistent storage</span><span className="amt"><OnOff on={persisted} /></span></div>
+        <div className="line"><span className="nm">Works offline</span><span className="amt"><OnOff on /></span></div>
+        <div className="line"><span className="nm">Server sync</span><span className="amt"><OnOff on={syncOn()} /></span></div>
       </div>
 
       <div className="section-title" style={{ color: 'var(--danger)' }}>erase</div>
@@ -106,7 +111,7 @@ export function Data({ onBack }: { onBack: () => void }) {
           await disconnectSync();
           await eraseAll();
           show('all data erased');
-        }}>🗑 erase all data on this phone</button>
+        }}><Ic i={Trash2} />erase all data on this phone</button>
       </div>
     </>
   );
@@ -157,7 +162,7 @@ function DriveSection() {
         ) : (
           <>
             <div className="lines">
-              <div className="line"><span className="nm">Status</span><span className="amt">{st.phase === 'working' ? '⏳ working' : st.phase === 'error' ? '⚠ error' : '✅ on'}</span>
+              <div className="line"><span className="nm">Status</span><span className="amt">{st.phase === 'working' ? <span className="tag info"><Ic i={Hourglass} />working</span> : st.phase === 'error' ? <span className="tag bad"><Ic i={TriangleAlert} />error</span> : <span className="tag ok"><Ic i={Check} />on</span>}</span>
                 {st.msg && st.phase !== 'idle' && <span className="nt" style={{ color: st.phase === 'error' ? 'var(--danger)' : undefined }}>{st.msg}</span>}
               </div>
               <div className="line"><span className="nm">Last Drive backup</span><span className="amt">{last ? new Date(last).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never'}</span></div>
@@ -166,7 +171,7 @@ function DriveSection() {
               </div>
             </div>
             <div className="row">
-              <button className="btn primary" disabled={st.phase === 'working'} onClick={() => (tokenValid() ? backupNow() : signIn('backup'))}>☁ back up now</button>
+              <button className="btn primary" disabled={st.phase === 'working'} onClick={() => (tokenValid() ? backupNow() : signIn('backup'))}><Ic i={Cloud} />back up now</button>
               <button className="btn" onClick={openRestore}>restore from drive</button>
               <button className="btn danger" onClick={() => { if (confirm('Stop Drive backups on this phone? Files already in Drive stay there.')) disconnect(); }}>disconnect</button>
             </div>

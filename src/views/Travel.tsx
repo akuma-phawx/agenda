@@ -5,6 +5,7 @@ import { mutate, uid, useApp } from '../store';
 import { CONTINENTS, countryStats, currentOrNextTrip, tripDays, tripState, travelTotals, yearStats, type CountryStat } from '../travel';
 import type { CountryInfo, State, Trip } from '../types';
 import { NumInput, Sheet, useToast } from '../ui';
+import { House, Ic, Luggage, MapPin, Plane, Plus, Settings, Sparkles } from '../icons';
 
 type View = 'trips' | 'countries' | 'map';
 
@@ -52,7 +53,7 @@ export function TripLine({ t, now = today() }: { t: Trip; now?: string }) {
         <span className="trip-meta">{range(t)} · {tripDays(t)}d{t.cities ? ` · ${placeName(t.country)}` : ''}</span>
         {t.note && <span className="trip-note">{t.note}</span>}
       </span>
-      {badge && <span className={`trip-badge ${st}`}>{badge}</span>}
+      {badge && <span className={`tag ${st === 'now' ? 'ok' : 'info'} trip-pill`}><Ic i={st === 'now' ? Luggage : Plane} />{badge}</span>}
     </>
   );
 }
@@ -71,9 +72,9 @@ function Trips({ onEdit }: { onEdit: (t: Trip) => void }) {
     <>
       <div className="spread" style={{ marginBottom: 10 }}>
         <span className="mono faint" style={{ fontSize: 12 }}>{trips.length} trips · {live.length} upcoming</span>
-        <button className="btn sm accent" onClick={() => onEdit(blank)}>+ trip</button>
+        <button className="btn sm accent" onClick={() => onEdit(blank)}><Ic i={Plus} />trip</button>
       </div>
-      {trips.length === 0 && <p className="empty">no trips yet. add one with + trip, or import your travel file in ⚙.</p>}
+      {trips.length === 0 && <p className="empty">no trips yet. add one with + trip, or import your travel file in <Ic i={Settings} /> data.</p>}
       <div className="masonry">
         {live.length > 0 && (
           <section>
@@ -166,7 +167,7 @@ function TripEditor({ trip, onClose }: { trip: Trip; onClose: () => void }) {
           <input className="input" value={t.note} onChange={(e) => setT({ ...t, note: e.target.value })} placeholder="SOAD concert, tattoo, visit Michael…" />
         </label>
         {t.to >= START && (
-          <label className="toggle"><span>📍 set this country on these days in the agenda</span>
+          <label className="toggle"><span className="ico-line"><Ic i={MapPin} />set this country on these days in the agenda</span>
             <input type="checkbox" checked={fill} onChange={(e) => setFill(e.target.checked)} />
           </label>
         )}
@@ -180,6 +181,14 @@ function TripEditor({ trip, onClose }: { trip: Trip; onClose: () => void }) {
 
 // ---------- countries ----------
 
+/** How you know a country, as a pill: home, visited ×n, planned, bucket list. */
+const VisitPill = ({ c }: { c: CountryStat }) => {
+  const txt = visitTxt(c);
+  if (!txt) return null;
+  const cls = c.home ? 'ok' : c.visits ? '' : c.upcoming ? 'info' : 'warn';
+  const ico = c.home ? House : c.visits ? null : c.upcoming ? Plane : Sparkles;
+  return <span className={`tag ${cls}`}>{ico && <Ic i={ico} />}{txt}</span>;
+};
 const visitTxt = (c: CountryStat) => (c.home === 1 ? 'home' : c.home === 2 ? 'home 2' : c.visits ? `×${c.visits}` : c.upcoming ? 'planned' : c.bucket ? 'bucket' : '');
 
 function Countries({ onOpen }: { onOpen: (code: string) => void }) {
@@ -201,10 +210,10 @@ function Countries({ onOpen }: { onOpen: (code: string) => void }) {
       <div className="spread" style={{ margin: '14px 0 4px' }}>
         <div className="row" style={{ gap: 6 }}>
           <button className={`chip${filter === 'visited' ? ' on' : ''}`} onClick={() => setFilter('visited')}>visited {tot.countries}</button>
-          <button className={`chip${filter === 'bucket' ? ' on' : ''}`} style={{ ['--c' as string]: 'var(--holiday)' }} onClick={() => setFilter('bucket')}>🪣 {tot.bucket}</button>
+          <button className={`chip${filter === 'bucket' ? ' on' : ''}`} style={{ ['--c' as string]: 'var(--holiday)' }} onClick={() => setFilter('bucket')}><Ic i={Sparkles} />bucket list · {tot.bucket}</button>
           <button className={`chip${filter === 'all' ? ' on' : ''}`} onClick={() => setFilter('all')}>all</button>
         </div>
-        <button className="btn sm accent" onClick={() => setAdding(true)}>+ country</button>
+        <button className="btn sm accent" onClick={() => setAdding(true)}><Ic i={Plus} />country</button>
       </div>
       {!groups.length && <p className="empty">{filter === 'bucket' ? 'bucket list is empty. add a country with + country.' : 'nothing here yet.'}</p>}
       <div className="masonry">
@@ -215,9 +224,9 @@ function Countries({ onOpen }: { onOpen: (code: string) => void }) {
             {g.list.map((c) => (
               <button key={c.code} className={`line country-line${c.bucket ? ' bucket' : ''}`} onClick={() => onOpen(c.code)}>
                 <span className="nm row" style={{ gap: 10, flexWrap: 'nowrap' }}><FlagCode code={c.code} /> {placeName(c.code)}</span>
-                <span className={`amt visits${c.home ? ' home' : ''}`}>{visitTxt(c)}</span>
+                <span className="amt"><VisitPill c={c} /></span>
                 {(c.cities.length > 0 || c.upcoming > 0) && (
-                  <span className="nt">{c.cities.join(', ')}{c.upcoming ? `${c.cities.length ? ' · ' : ''}✈️ ${c.upcoming} planned` : ''}</span>
+                  <span className="nt">{c.cities.join(', ')}{c.upcoming ? `${c.cities.length ? ' · ' : ''}${c.upcoming} planned` : ''}</span>
                 )}
               </button>
             ))}
@@ -271,7 +280,7 @@ function CountryEditor({ code, onClose, onTrip }: { code: string; onClose: () =>
         <div className="field"><span className="label">home</span>
           <div className="row">
             {([0, 1, 2] as const).map((h) => (
-              <button key={h} className={`chip${(v.home ?? 0) === h ? ' on' : ''}`} onClick={() => setV({ ...v, home: h || undefined })}>{h === 0 ? 'no' : h === 1 ? '🏠 home' : '🏡 home 2'}</button>
+              <button key={h} className={`chip${(v.home ?? 0) === h ? ' on' : ''}`} onClick={() => setV({ ...v, home: h || undefined })}>{h === 0 ? 'no' : <><Ic i={House} />{h === 1 ? 'home' : 'home 2'}</>}</button>
             ))}
           </div>
         </div>
@@ -285,13 +294,13 @@ function CountryEditor({ code, onClose, onTrip }: { code: string; onClose: () =>
         </label>
         {tripCities.length > 0 && <span className="mono faint" style={{ fontSize: 12 }}>+ from trips: {tripCities.join(', ')}</span>}
         {!v.home && (stat?.visits ?? 0) === 0 && (
-          <label className="toggle"><span>🪣 on my bucket list</span>
+          <label className="toggle"><span className="ico-line"><Ic i={Sparkles} />on my bucket list</span>
             <input type="checkbox" checked={!!v.bucket} onChange={(e) => setV({ ...v, bucket: e.target.checked })} />
           </label>
         )}
         <div className="spread">
           <span className="label">trips · {trips.length}</span>
-          <button className="btn sm" onClick={() => onTrip({ id: '', from: addDays(today(), 7), to: addDays(today(), 9), country: code, cities: '', note: '' })}>+ trip here</button>
+          <button className="btn sm" onClick={() => onTrip({ id: '', from: addDays(today(), 7), to: addDays(today(), 9), country: code, cities: '', note: '' })}><Ic i={Plus} />trip here</button>
         </div>
         {trips.length > 0 && <div className="card lines">{trips.map((t) => <button key={t.id} className="line trip" onClick={() => onTrip(t)}><TripLine t={t} /></button>)}</div>}
       </div>
