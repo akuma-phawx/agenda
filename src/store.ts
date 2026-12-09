@@ -24,6 +24,7 @@ export const emptyState = (): State => ({
   gifts: [],
   birthdays: [],
   travel: { trips: [], countries: {} },
+  owed: [],
 });
 
 let state: State = emptyState();
@@ -174,7 +175,7 @@ const fromV1 = (raw: Record<string, unknown>): State => {
 };
 
 /** Parts of the data a file can carry. Import replaces only the parts present in the file. */
-export const SECTIONS = ['days', 'marks', 'goals', 'gifts', 'birthdays', 'budget', 'house', 'settings', 'transactions', 'travel'] as const;
+export const SECTIONS = ['days', 'marks', 'goals', 'gifts', 'birthdays', 'budget', 'house', 'settings', 'transactions', 'travel', 'owed'] as const;
 export const sectionsIn = (raw: Record<string, unknown>) => SECTIONS.filter((k) => k in raw);
 
 export const importState = (raw: unknown) => {
