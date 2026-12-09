@@ -82,6 +82,16 @@ export interface House {
   items: HouseItem[];
 }
 
+/** Money someone owes me. */
+export interface Owed {
+  id: string;
+  who: string;
+  amount: number;
+  note: string;
+  since: string; // YYYY-MM-DD
+  paid: string | null; // YYYY-MM-DD when paid back, null while open
+}
+
 export interface State {
   version: 2;
   days: Record<string, Day>;
@@ -94,6 +104,7 @@ export interface State {
   gifts: Gift[];
   birthdays: Birthday[];
   travel: Travel;
+  owed: Owed[];
 }
 
 export interface Trip {
