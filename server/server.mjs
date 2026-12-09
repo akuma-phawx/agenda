@@ -28,8 +28,8 @@ const KEEP_SNAPSHOTS = Math.max(1, Number(process.env.KEEP_SNAPSHOTS || 720));
 const SNAPSHOT_EVERY_MS = 60 * 60 * 1000;
 const MAX_BODY = 20 * 1024 * 1024;
 
-if (TOKEN.length < 16) {
-  console.error('SYNC_TOKEN is missing or shorter than 16 characters. Set it in the app settings.');
+if (TOKEN.length < 16 || TOKEN.startsWith('CHANGE-ME')) {
+  console.error('SYNC_TOKEN is missing, shorter than 16 characters, or still the placeholder from .do/app.yaml. Set your own key in the app settings.');
   process.exit(1);
 }
 if (!process.env.DATABASE_URL) {
