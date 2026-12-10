@@ -53,6 +53,17 @@ It's built mobile-first and also works as a **desktop web app**: from 900 px wid
 - **Goals** can track a word from the agenda ("workout" 12× a month).
 - **Achievements:** 14 badges earned from your own data.
 - **Trips:** upcoming trip cards are tinted with the flag's colours.
+- **Quick add** (box under the day ring on Today): type it like you'd say it, e.g. "dinner with Nikos friday 20:00".
+  - It shows the day, time and emoji before adding, and puts **🍽️ 20:00 dinner with Nikos** in the first free slot.
+  - **Emoji** are learned from your own items ("workout" → 💪, "wfh" → 💻), with a built-in list for new words. You can tap another choice.
+  - **Days it understands:** today, tomorrow, friday, next tuesday, 12 jan, 24/1, the 15th, in 3 days, next week.
+  - **Times it understands:** 18:00, 18.00, 6pm, half past seven.
+- **Siri:** "Hey Siri, add to agenda" → "gym tomorrow at 6 pm" → **💪 18:00 gym**, and Siri reads back what it added. It uses the same reader as quick add, on your server (`POST /api/add`). Setup takes 2 minutes in the Shortcuts app; the steps are in **⚙ → siri**.
+- **Stats** (Today → your stats, or the year view):
+  - done % by weekday, by time of day and by month
+  - what you do most and what you skip most
+  - weight trend per week, and when you'd reach your goal at that pace
+  - this year's trips, countries and days away
 
 <table>
 <tr>
@@ -432,6 +443,7 @@ src/
   sync.ts             server sync: push / pull, connect, history
   merge.ts            three-way merge used when two devices changed things
   icons.tsx           interface icons (lucide) + the drawn status rings
+  stats.ts            numbers for the stats page
   drive.ts            Google Drive backup (OAuth redirect, upload, prune, restore)
   ui.tsx              Sheet, NumInput, toast, undo bar, swipe hook
   flags.tsx           flag-icons SVG flags, country list, emoji ↔ code, travel places
@@ -445,6 +457,7 @@ server/
   server.mjs          sync API (Postgres): /api/health, /api/state, /api/snapshots
   features.mjs        notifications (web push), calendar feed (.ics), daily email (Resend)
   agenda.mjs          reading the data on the server: day items, summaries, iCalendar
+  quickadd.mjs        plain-language quick add + emoji learning (shared with the app)
 .do/
   app.yaml            DigitalOcean App Platform spec (web + api + database)
 scripts/

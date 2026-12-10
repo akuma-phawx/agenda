@@ -15,6 +15,9 @@ import { AlarmClock, ArrowRight, Banknote, Cake, ChartColumn, ChevronRight, Clou
 import { currentOrNextTrip, tripDays } from '../travel';
 import { FlagCode, placeName } from '../flags';
 import { AchievementsCard, DayHero } from './Hero';
+import { QuickAdd } from './QuickAdd';
+import { StatsView } from './Stats';
+import { ChartNoAxesColumn } from 'lucide-react';
 import { reviewWeekForToday, WeekReview, WeekReviewCard } from './WeekReview';
 import { HandCoins } from 'lucide-react';
 
@@ -38,6 +41,7 @@ export function Today({ openData }: { openData: () => void }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [review, setReview] = useState<string | null>(null);
   const [weekRev, setWeekRev] = useState<string | null>(null);
+  const [statsOpen, setStatsOpen] = useState(false);
   const reviewWeek = reviewWeekForToday(t);
   // money owed for 2+ weeks: worth asking about
   const owedOld = s.owed.filter((o) => !o.paid && daysBetween(o.since, t) >= 14).sort((a, b) => a.since.localeCompare(b.since)).slice(0, 2);
@@ -86,6 +90,7 @@ export function Today({ openData }: { openData: () => void }) {
       <div className="today-cols">
         <div className="today-main">
               <DayHero s={s} date={t} extra={driveEnabled() && lastDriveBackupDay() && <> · <Ic i={Cloud} /> {lastDriveBackupDay() === t ? 'backed up today' : `last Drive backup ${fmtShort(lastDriveBackupDay()!)}`}</>} />
+              <QuickAdd />
 
               <BackupBanner onSetup={openData} />
 
@@ -153,6 +158,11 @@ export function Today({ openData }: { openData: () => void }) {
 
               <div className="stats"><StreakTiles s={s} /></div>
               <AchievementsCard s={s} />
+              <button className="card stats-link" onClick={() => setStatsOpen(true)}>
+                <span className="label"><Ic i={ChartNoAxesColumn} />your stats</span>
+                <span className="mono faint" style={{ fontSize: 12 }}>best weekday, done most, weight trend</span>
+                <Ic i={ChevronRight} className="faint" />
+              </button>
 
               <div className="section-title">coming up</div>
               <div className="card lines upcoming">
@@ -219,6 +229,7 @@ export function Today({ openData }: { openData: () => void }) {
       </div>
 
       {editing && <DayEditor date={editing} onDate={setEditing} onClose={() => setEditing(null)} />}
+      {statsOpen && <StatsView onClose={() => setStatsOpen(false)} />}
       {weekRev && <WeekReview monday={weekRev} onClose={() => setWeekRev(null)} />}
       {review && <MonthReview mkey={review} onClose={() => setReview(null)} onOpenDay={(d) => { setReview(null); setEditing(d); }} />}
       {toast}

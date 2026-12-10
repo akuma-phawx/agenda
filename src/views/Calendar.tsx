@@ -4,6 +4,7 @@ import { getDay, hasMark, isDone, isFilled, kgSeries, nextStatus, nowMins, STATU
 import { CrownIcon, useSwipe } from '../ui';
 import { shareImage, yearPoster } from '../poster';
 import { Routines } from './Routines';
+import { StatsView } from './Stats';
 import { Repeat } from 'lucide-react';
 import { Image as ImageIcon } from 'lucide-react';
 import { Cake, ChartColumn, ChevronLeft, ChevronRight, Flame, GROUP_ICON, Ic, MapPin, MARK_ICON, Plus, Scale, Search as SearchI, StatusIcon, CalendarDays as CalendarDaysIcon } from '../icons';
@@ -409,6 +410,7 @@ function Year({ year, setAnchor, onOpen, onMonth }: { year: number; setAnchor: (
   const t = today();
   const swipe = useSwipe(() => setAnchor(`${year + 1}-01-01`), () => year > Number(START.slice(0, 4)) && setAnchor(`${year - 1}-01-01`));
   const [posting, setPosting] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
   const savePoster = async () => {
     setPosting(true);
     try { await shareImage(await yearPoster(s, year), `agenda-${year}.png`); } finally { setPosting(false); }
@@ -474,6 +476,8 @@ function Year({ year, setAnchor, onOpen, onMonth }: { year: number; setAnchor: (
         <div className="stat"><div className="v">{stats.tracked}</div><div className="k">days tracked</div></div>
         <div className="stat"><div className="v">{stats.missed}</div><div className="k">missed</div></div>
       </div>
+      <button className="btn poster-btn" onClick={() => setStatsOpen(true)}><Ic i={ChartColumn} />all stats</button>
+      {statsOpen && <StatsView onClose={() => setStatsOpen(false)} />}
       <button className="btn poster-btn" disabled={posting} onClick={savePoster}><Ic i={ImageIcon} />{posting ? 'drawing…' : `share ${year} as a poster`}</button>
     </>
   );
