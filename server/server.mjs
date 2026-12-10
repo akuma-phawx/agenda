@@ -6,6 +6,7 @@
 //                                   409 + the server copy if someone else saved since `base`
 //   GET  /api/snapshots           → [{ id, version, savedAt, bytes }]  (hourly history, newest first)
 //   GET  /api/snapshots/:id       → { version, savedAt, state }
+//   + notifications, calendar feed, daily email: see features.mjs
 //
 // Every /api call except /health needs `Authorization: Bearer <SYNC_TOKEN>`.
 //
@@ -16,10 +17,14 @@
 //   ALLOWED_ORIGINS  optional, comma-separated: other sites allowed to sync (e.g. https://akuma-phawx.github.io)
 //   PORT             default 8080
 //   KEEP_SNAPSHOTS   how many hourly snapshots to keep (default 720 ≈ 30 days of hourly use)
+//   APP_TZ           time zone for reminders, default Europe/Amsterdam
+//   APP_URL          the app's address (App Platform: ${APP_URL}), used as the push contact
+//   RESEND_API_KEY, EMAIL_TO, EMAIL_FROM, EMAIL_AT   optional daily email (features.mjs)
 
 import http from 'node:http';
 import crypto from 'node:crypto';
 import pg from 'pg';
+import { handleCalendar, handleFeatures, setupFeatures } from './features.mjs';
 
 const PORT = Number(process.env.PORT || 8080);
 const TOKEN = process.env.SYNC_TOKEN || '';
@@ -130,7 +135,7 @@ function cors(req, res) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, POST, OPTIONS');
     res.setHeader('Access-Control-Max-Age', '86400');
   }
 }
@@ -186,10 +191,13 @@ async function handle(req, res) {
   }
 
   if (!path.startsWith('/api/')) return send(res, 404, { error: 'not found' });
+  if (await handleCalendar(req, res, path, send)) return; // has its own token in the address
 
   const auth = authorized(req);
   if (auth === 'blocked') return send(res, 429, { error: 'too many wrong keys, try again in 15 minutes' });
   if (auth !== 'ok') return send(res, 401, { error: 'wrong sync key' });
+
+  if (await handleFeatures(req, res, path, send, readJson)) return;
 
   if (path === '/api/state' && req.method === 'GET') {
     const row = await current();
@@ -220,6 +228,7 @@ const server = http.createServer((req, res) => {
 });
 
 await migrate();
+await setupFeatures(pool);
 server.listen(PORT, () => console.log(`agenda sync server on :${PORT}`));
 
 const stop = () => server.close(() => pool.end().then(() => process.exit(0)));

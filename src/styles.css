@@ -681,3 +681,10 @@ button.line.country-line:last-child { border-bottom: 0; }
 .ws-day.all .ws-bar i { background: var(--s-star); }
 .ws-day.all .ws-n { color: var(--s-star); }
 .ws-day.future { opacity: 0.5; }
+
+/* ---------- notifications / calendar / email ---------- */
+.toggle-line { cursor: pointer; }
+.toggle-line input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); margin-left: auto; }
+.select.sm, .input.sm { height: 36px; padding: 0 10px; font-size: 14px; margin-left: auto; }
+.cal-link { display: block; font: 11px var(--mono); color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; user-select: all; }
+a.btn { text-decoration: none; justify-content: center; }

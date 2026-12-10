@@ -61,6 +61,20 @@ services:
       - key: ALLOWED_ORIGINS # lets the GitHub Pages version of the app sync with this server too
         value: https://akuma-phawx.github.io
         scope: RUN_TIME
+      - key: APP_TZ # time zone for reminders and the morning summary
+        value: Europe/Amsterdam
+        scope: RUN_TIME
+      # optional: a short email with your day every morning (README → "Daily email")
+      # - key: RESEND_API_KEY
+      #   value: re_xxxxxxxx
+      #   type: SECRET
+      #   scope: RUN_TIME
+      # - key: EMAIL_TO
+      #   value: the-email-you-signed-up-to-resend-with@example.com
+      #   scope: RUN_TIME
+      # - key: EMAIL_AT
+      #   value: "07:00"
+      #   scope: RUN_TIME
 
 databases:
   - name: db

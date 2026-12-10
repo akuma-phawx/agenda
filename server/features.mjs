@@ -1,0 +1,234 @@
+// Extras on top of sync: push notifications, a calendar feed and a daily email.
+//
+//   GET  /api/features                → what's available (+ the public push key)
+//   POST /api/push/subscribe          ← { subscription, prefs }   this device gets notifications
+//   POST /api/push/unsubscribe        ← { endpoint }
+//   POST /api/push/test               ← { endpoint }              send a test notification now
+//   GET  /api/calendar/link           → { path }                  private .ics address
+//   POST /api/calendar/rotate         → { path }                  new address (the old one stops working)
+//   GET  /api/calendar/<token>.ics    → the calendar (no key: the long token in the address is the key)
+//   POST /api/email/test              → send today's email now
+//
+// Notifications and the calendar need no setup: the server makes its own keys and keeps them in the database.
+// The daily email needs RESEND_API_KEY and EMAIL_TO (see README).
+
+import crypto from 'node:crypto';
+import * as webpush from 'web-push';
+import { addDays, buildIcs, dayItems, daySummary, localNow, TZ, weekSummary } from './agenda.mjs';
+
+export const DEFAULT_PREFS = { items: true, lead: 10, morning: '07:30', weekly: true };
+const EMAIL = {
+  key: process.env.RESEND_API_KEY || '',
+  to: process.env.EMAIL_TO || '',
+  from: process.env.EMAIL_FROM || 'Agenda <onboarding@resend.dev>',
+  at: process.env.EMAIL_AT || '07:00',
+};
+const emailOn = () => !!(EMAIL.key && EMAIL.to);
+const hhmm = (t) => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+const short = (s) => crypto.createHash('sha256').update(s).digest('base64url').slice(0, 12);
+
+let pool;
+const kv = {
+  get: async (k) => (await pool.query('select v from agenda_kv where k = $1', [k])).rows[0]?.v ?? null,
+  set: (k, v) => pool.query('insert into agenda_kv (k, v) values ($1, $2::jsonb) on conflict (k) do update set v = excluded.v', [k, JSON.stringify(v)]),
+};
+let vapid = null;
+
+export async function setupFeatures(p) {
+  pool = p;
+  await pool.query(`
+    create table if not exists agenda_kv (k text primary key, v jsonb not null);
+    create table if not exists agenda_push (
+      endpoint   text primary key,
+      sub        jsonb not null,
+      prefs      jsonb not null,
+      created_at timestamptz not null default now()
+    );
+    create table if not exists agenda_sent (k text primary key, at timestamptz not null default now());
+  `);
+  vapid = await kv.get('vapid');
+  if (!vapid) { vapid = webpush.generateVAPIDKeys(); await kv.set('vapid', vapid); }
+  // Push services want a way to reach whoever runs the server: the app's own address works.
+  const saved = await kv.get('app_url');
+  setContact(process.env.APP_URL || saved || 'mailto:agenda@example.com');
+  setInterval(() => tick().catch((e) => console.error('scheduler:', e.message)), 30_000);
+  setTimeout(() => tick().catch(() => {}), 5_000);
+}
+
+let contact = '';
+function setContact(c) {
+  if (c === contact) return;
+  contact = c;
+  webpush.setVapidDetails(c, vapid.publicKey, vapid.privateKey);
+}
+/** Without APP_URL, learn the app's public address from the first request that comes through it. */
+async function learnAddress(req) {
+  if (process.env.APP_URL || contact.startsWith('https://')) return;
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  if (!host || /^(localhost|127\.|\[::1\])/.test(host)) return;
+  const url = `https://${host}`;
+  setContact(url);
+  await kv.set('app_url', url);
+}
+
+const calToken = async (rotate = false) => {
+  let t = rotate ? null : await kv.get('calendar_token');
+  if (!t) { t = crypto.randomBytes(24).toString('base64url'); await kv.set('calendar_token', t); }
+  return t;
+};
+
+/** Only the first one to claim a key gets true: makes every notification / email go out once, even across restarts. */
+const claim = async (key) => (await pool.query('insert into agenda_sent (k) values ($1) on conflict do nothing returning k', [key])).rowCount === 1;
+
+async function push(row, payload) {
+  try {
+    await webpush.sendNotification(row.sub, JSON.stringify(payload), { TTL: 60 * 60, urgency: 'high' });
+    return true;
+  } catch (e) {
+    if (e.statusCode === 404 || e.statusCode === 410) await pool.query('delete from agenda_push where endpoint = $1', [row.endpoint]); // unsubscribed / app removed
+    else console.error('push failed:', e.statusCode || '', e.body || e.message);
+    return false;
+  }
+}
+
+// ---------- the scheduler: every 30 s, in the app's time zone ----------
+
+/** Within 5 minutes after `target` (so a restart or a slow tick doesn't skip it). */
+const due = (now, target) => target != null && now >= target && now < target + 5;
+
+export function jobsFor(s, prefs, now) {
+  const p = { ...DEFAULT_PREFS, ...prefs };
+  const jobs = [];
+  if (p.items) {
+    for (const x of dayItems(s, now.date)) {
+      if (x.status !== 'pending' || !x.t) continue;
+      if (!due(now.mins, x.t.mins - (Number(p.lead) || 0))) continue;
+      const what = x.t.rest || x.text;
+      jobs.push({ key: `item|${now.date}|${x.t.label}|${short(x.text)}`, title: what, body: p.lead ? `at ${x.t.label} · in ${p.lead} min` : `now · ${x.t.label}`, tag: `item-${now.date}-${x.i}` });
+    }
+  }
+  if (p.morning && due(now.mins, hhmm(p.morning))) {
+    const d = daySummary(s, now.date);
+    jobs.push({ key: `morning|${now.date}`, title: d.title, body: d.body, tag: `morning-${now.date}` });
+  }
+  if (p.weekly && now.weekday === 6 && due(now.mins, 19 * 60)) {
+    const w = weekSummary(s, now.date);
+    jobs.push({ key: `weekly|${now.date}`, title: w.title, body: w.body, tag: `weekly-${now.date}` });
+  }
+  return jobs;
+}
+
+let lastPrune = '';
+async function tick() {
+  const now = localNow();
+  const s = (await pool.query('select data from agenda_state where id = 1')).rows[0]?.data;
+  if (!s) return;
+  const subs = (await pool.query('select endpoint, sub, prefs from agenda_push')).rows;
+  for (const row of subs) {
+    for (const job of jobsFor(s, row.prefs, now)) {
+      if (await claim(`${short(row.endpoint)}|${job.key}`)) await push(row, { title: job.title, body: job.body, tag: job.tag, url: './' });
+    }
+  }
+  if (emailOn() && due(now.mins, hhmm(EMAIL.at)) && (await claim(`email|${now.date}`))) await sendEmail(s, now).catch((e) => console.error('email:', e.message));
+  if (lastPrune !== now.date) { lastPrune = now.date; await pool.query("delete from agenda_sent where at < now() - interval '14 days'"); }
+}
+
+// ---------- daily email (Resend) ----------
+
+const h = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const fmtDay = (iso) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+
+export function emailContent(s, date) {
+  const d = daySummary(s, date);
+  const rows = d.items.map((x) => `<tr><td style="padding:8px 12px 8px 0;font:13px ui-monospace,monospace;color:#7cf0c5;white-space:nowrap">${x.t ? x.t.label : ''}</td><td style="padding:8px 0;font:15px system-ui,sans-serif;color:${x.status === 'done' ? '#8b93a1' : '#e8ecf1'}">${x.status === 'done' ? '✅ ' : ''}${h(x.t ? x.t.rest || x.text : x.text)}</td></tr>`).join('');
+  // the week ahead: birthdays, trips, owed money worth asking about
+  const ahead = [];
+  for (let i = 1; i <= 7; i++) {
+    const day = addDays(date, i);
+    for (const b of s.birthdays || []) if (`${day.slice(5)}` === `${String(b.month).padStart(2, '0')}-${String(b.day).padStart(2, '0')}`) ahead.push(`🎂 ${b.name} · ${fmtDay(day)}`);
+    for (const t of s.travel?.trips || []) if (t.from === day) ahead.push(`✈️ ${t.cities || t.country.toUpperCase()} · ${fmtDay(day)}`);
+  }
+  for (const o of s.owed || []) if (!o.paid && o.since <= addDays(date, -14)) ahead.push(`🤝 ${o.who} owes you €${Number(o.amount).toFixed(2)}${o.note ? ` (${o.note})` : ''}`);
+  const subject = `${d.title} · ${fmtDay(date)}`;
+  const html = `<!doctype html><html><body style="margin:0;background:#0b0d10;padding:28px 16px">
+  <div style="max-width:520px;margin:0 auto;background:#12161c;border:1px solid #1f262f;border-radius:16px;padding:24px">
+    <div style="font:13px ui-monospace,monospace;color:#7cf0c5">~/agenda</div>
+    <h1 style="margin:6px 0 2px;font:600 26px system-ui,sans-serif;color:#e8ecf1">${h(d.title)}</h1>
+    <div style="font:13px ui-monospace,monospace;color:#8b93a1;margin-bottom:16px">${h(fmtDay(date))}</div>
+    ${d.lines.map((l) => `<div style="font:14px system-ui,sans-serif;color:#f5b86b;margin:4px 0">${h(l)}</div>`).join('')}
+    ${rows ? `<table style="border-collapse:collapse;margin-top:10px">${rows}</table>` : '<p style="font:15px system-ui,sans-serif;color:#8b93a1">Nothing planned. A free day!</p>'}
+    ${ahead.length ? `<div style="margin-top:22px;font:12px ui-monospace,monospace;color:#7cf0c5">coming up</div>${ahead.map((l) => `<div style="font:14px system-ui,sans-serif;color:#c9d1db;margin:6px 0">${h(l)}</div>`).join('')}` : ''}
+  </div></body></html>`;
+  const text = `${d.title} · ${fmtDay(date)}\n\n${d.lines.join('\n')}\n${d.items.map((x) => `${x.t ? x.t.label + '  ' : ''}${x.t ? x.t.rest || x.text : x.text}${x.status === 'done' ? ' ✓' : ''}`).join('\n')}\n\n${ahead.length ? 'coming up\n' + ahead.join('\n') : ''}`;
+  return { subject, html, text };
+}
+
+async function sendEmail(s, now) {
+  const { subject, html, text } = emailContent(s, now.date);
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${EMAIL.key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: EMAIL.from, to: EMAIL.to.split(',').map((x) => x.trim()), subject, html, text }),
+  });
+  if (!r.ok) throw new Error(`Resend ${r.status}: ${(await r.text()).slice(0, 200)}`);
+}
+
+// ---------- http ----------
+
+/** The calendar feed: authorised by the long token in its address, not the sync key (calendar apps can't send one). */
+export async function handleCalendar(req, res, path, send) {
+  const m = /^\/api\/calendar\/([A-Za-z0-9_-]{20,})\.ics$/.exec(path);
+  if (!m || req.method !== 'GET') return false;
+  const token = await calToken();
+  const ok = m[1].length === token.length && crypto.timingSafeEqual(Buffer.from(m[1]), Buffer.from(token));
+  if (!ok) { send(res, 404, { error: 'not found' }); return true; }
+  const s = (await pool.query('select data from agenda_state where id = 1')).rows[0]?.data || {};
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader('Content-Disposition', 'inline; filename="agenda.ics"');
+  res.end(buildIcs(s, localNow().date));
+  return true;
+}
+
+/** The other feature routes (sync key already checked). Returns false if the path isn't one of them. */
+export async function handleFeatures(req, res, path, send, readJson) {
+  await learnAddress(req);
+  if (path === '/api/features' && req.method === 'GET') {
+    const n = Number((await pool.query('select count(*) from agenda_push')).rows[0].count);
+    return send(res, 200, {
+      push: { publicKey: vapid.publicKey, devices: n }, calendar: true, tz: TZ,
+      email: emailOn() ? { to: EMAIL.to.replace(/^(.).*(@.*)$/, '$1…$2'), at: EMAIL.at } : null,
+    }), true;
+  }
+  if (path === '/api/push/subscribe' && req.method === 'POST') {
+    const { subscription, prefs } = await readJson(req);
+    if (!subscription?.endpoint || !subscription?.keys?.p256dh) return send(res, 400, { error: 'expected a push subscription' }), true;
+    const clean = { ...DEFAULT_PREFS, ...(prefs || {}) };
+    await pool.query('insert into agenda_push (endpoint, sub, prefs) values ($1, $2::jsonb, $3::jsonb) on conflict (endpoint) do update set sub = excluded.sub, prefs = excluded.prefs',
+      [subscription.endpoint, JSON.stringify(subscription), JSON.stringify(clean)]);
+    return send(res, 200, { ok: true, prefs: clean }), true;
+  }
+  if (path === '/api/push/unsubscribe' && req.method === 'POST') {
+    const { endpoint } = await readJson(req);
+    await pool.query('delete from agenda_push where endpoint = $1', [endpoint]);
+    return send(res, 200, { ok: true }), true;
+  }
+  if (path === '/api/push/test' && req.method === 'POST') {
+    const { endpoint } = await readJson(req);
+    const row = (await pool.query('select endpoint, sub, prefs from agenda_push where endpoint = $1', [endpoint])).rows[0];
+    if (!row) return send(res, 404, { error: 'this device has no notifications turned on' }), true;
+    const s = (await pool.query('select data from agenda_state where id = 1')).rows[0]?.data || {};
+    const d = daySummary(s, localNow().date);
+    const ok = await push(row, { title: 'Notifications are on ✓', body: `${d.title}. ${d.body.split('\n')[0]}`, tag: 'test', url: './' });
+    return send(res, ok ? 200 : 502, ok ? { ok: true } : { error: 'the push service refused it; try turning notifications off and on' }), true;
+  }
+  if (path === '/api/calendar/link' && req.method === 'GET') return send(res, 200, { path: `/api/calendar/${await calToken()}.ics` }), true;
+  if (path === '/api/calendar/rotate' && req.method === 'POST') return send(res, 200, { path: `/api/calendar/${await calToken(true)}.ics` }), true;
+  if (path === '/api/email/test' && req.method === 'POST') {
+    if (!emailOn()) return send(res, 400, { error: 'email is not set up (RESEND_API_KEY and EMAIL_TO)' }), true;
+    const s = (await pool.query('select data from agenda_state where id = 1')).rows[0]?.data || {};
+    try { await sendEmail(s, localNow()); return send(res, 200, { ok: true }), true; }
+    catch (e) { return send(res, 502, { error: e.message }), true; }
+  }
+  return false;
+}

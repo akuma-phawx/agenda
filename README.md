@@ -37,7 +37,22 @@ It's built mobile-first and also works as a **desktop web app**: from 900 px wid
 | **€ money** | Monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. Next payday countdown. **🤝 Owed to me:** money people owe you, with total outstanding, how long ago, ✓ paid back (paid ones tucked away). |
 | **⌂ house** | Dutch house-purchase calculator: down payment, deposit fee, transfer tax (starter exemption, 2% / 8%), 5% buffer, and a running total compared with the cash you have. |
 | **✈ travel** | **trips**: trip log by year with the current / next trip and a countdown. **countries**: per continent with visits, cities and home countries, plus a 🪣 bucket list. **map**: world map coloured by home / visited / planned / bucket list, with totals and trips and days away per year. |
-| **⚙ data** | Export / import a JSON backup, Google Drive backup, storage status. |
+| **⚙ data** | Export / import a JSON backup, server sync, notifications, calendar link, daily email, Google Drive backup, storage status. |
+
+**Also:**
+- **Day ring:** at the top of Today, the app icon's ring fills up as you tick things off, turns gold with a 👑 when the day is complete, and is tinted by morning / afternoon / evening / night.
+- **Celebrations:** ticking something done gives a small burst; finishing the day makes the card glow gold.
+- **Routines** (agenda → week → routines):
+  - **Repeating items** fill free slots on chosen weekdays, up to 4 weeks ahead.
+  - **Day templates** fill a whole day in one tap.
+  - Any item can be made to repeat from the day editor.
+- **Reviews:**
+  - A **weekly review** on Sunday and Monday, which can move unfinished items to next week.
+  - The **month review** has a **play wrapped** story mode.
+  - The year view can **share the year as a poster** image.
+- **Goals** can track a word from the agenda ("workout" 12× a month).
+- **Achievements:** 14 badges earned from your own data.
+- **Trips:** upcoming trip cards are tinted with the flag's colours.
 
 <table>
 <tr>
@@ -337,6 +352,38 @@ Every push to `main` redeploys both the app and the sync server (`deploy_on_push
 
 Add `https://agenda-xxxxx.ondigitalocean.app` as a JavaScript origin, and `https://agenda-xxxxx.ondigitalocean.app/` as a redirect URI, to your OAuth client. With sync on, Drive backup is optional: the server and its history already keep a copy.
 
+## Notifications, calendar & daily email
+
+Once a device is connected to your server (**⚙ → server sync**), the data page shows three more sections. The server does the work, so these arrive even when the app is closed.
+
+### Notifications
+Open the app **from the home screen icon**. On iPhone, web apps can only get notifications from there. Then tap **⚙ → notifications → turn on notifications on this device** and allow them. You can choose:
+- **Reminders** for things with a time ("17:00 booking/google social"): at the time, or 10 / 30 / 60 minutes before.
+- **Morning summary** at a time you pick: how many things today, the first one, birthdays, on-call, trips.
+- **Weekly review**, Sunday at 19:00: how the week went and what's planned next week.
+
+**send a test** checks the whole chain. Settings are per device, so the phone and laptop can differ.
+
+No setup needed: the server creates its own push keys and keeps them in the database. Times use `APP_TZ` (default `Europe/Amsterdam`).
+
+### Your agenda in Apple Calendar / Google Calendar
+**⚙ → in your calendar → get my calendar link → add to Calendar** subscribes your phone's Calendar app. It shows your items (timed ones as 30-minute events, the rest as all-day), day tags, trips and birthdays, from a month back to a year ahead, with ✅ / ❌ for done and missed.
+
+The feed is read-only and calendars refresh it about every hour. The address has its own long secret instead of the sync key, because calendar apps can't send one. **new address** replaces it if it ever leaks.
+
+For Google Calendar: **Other calendars → + → From URL**, then paste the address.
+
+### Daily email (optional)
+A short email with your day: items with times, birthdays, on-call, what's coming up this week, and anyone who has owed you money for 2+ weeks. It goes through [Resend](https://resend.com), which is free for up to 100 emails a day.
+1. Sign up at resend.com with **the email address you want the summary sent to**. Without your own domain, Resend can only send to that address, which is exactly what this needs.
+2. In Resend: **API Keys → Create API key** (sending access) and copy it.
+3. In DigitalOcean: **your app → Settings → api → Environment Variables**, then add:
+   - `RESEND_API_KEY` = the key (tick **Encrypt**)
+   - `EMAIL_TO` = your address
+   - optional: `EMAIL_AT` = `07:00`
+   - Save; the server redeploys.
+4. In the app: **⚙ → daily email → send today's email now**.
+
 ## Deploying to GitHub Pages
 
 Every push to `main` builds the app and deploys it to GitHub Pages (`.github/workflows/deploy.yml`).
@@ -396,6 +443,8 @@ src/
     Goals.tsx  Money.tsx  House.tsx  Travel.tsx  Data.tsx  Sync.tsx
 server/
   server.mjs          sync API (Postgres): /api/health, /api/state, /api/snapshots
+  features.mjs        notifications (web push), calendar feed (.ics), daily email (Resend)
+  agenda.mjs          reading the data on the server: day items, summaries, iCalendar
 .do/
   app.yaml            DigitalOcean App Platform spec (web + api + database)
 scripts/

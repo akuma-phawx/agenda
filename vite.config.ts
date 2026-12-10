@@ -47,6 +47,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // ~270 flags: don't download them all up front; cache each one the first time it's shown.
         globIgnores: ['flags/**'],
+        // notifications from the sync server (public/push-sw.js)
+        importScripts: ['push-sw.js'],
         // The sync server's API (same address when hosted on DigitalOcean) must never get the app shell.
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [{

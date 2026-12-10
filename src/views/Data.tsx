@@ -6,6 +6,7 @@ import { backupNow, clientId, connect, disconnect, downloadBackup, driveEnabled,
 import { Sheet } from '../ui';
 import { disconnectSync, syncOn } from '../sync';
 import { SyncSection } from './Sync';
+import { ServerExtras } from './Extras';
 import { Check, ChevronLeft, Cloud, Download, Hourglass, Ic, Trash2, TriangleAlert, Upload } from '../icons';
 
 /** yes / no as a pill. */
@@ -87,6 +88,7 @@ export function Data({ onBack }: { onBack: () => void }) {
       </div>
 
       <SyncSection />
+      <ServerExtras />
 
       <DriveSection />
 
