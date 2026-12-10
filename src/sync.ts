@@ -45,7 +45,7 @@ class HttpError extends Error { constructor(public status: number, msg: string) 
 
 const cleanUrl = (u: string) => u.trim().replace(/\/+$/, '').replace(/\/api$/, '');
 
-async function api(path: string, init: RequestInit = {}, server = syncServer(), key = localStorage.getItem(LS_KEY) ?? '') {
+export async function api(path: string, init: RequestInit = {}, server = syncServer(), key = localStorage.getItem(LS_KEY) ?? '') {
   const r = await fetch(`${cleanUrl(server)}/api${path}`, {
     ...init,
     cache: 'no-store',
