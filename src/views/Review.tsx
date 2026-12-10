@@ -4,6 +4,8 @@ import { getDay, hasMark, isDone, planned, useApp } from '../store';
 import type { State } from '../types';
 import { Sheet } from '../ui';
 import { KgSpark } from './Calendar';
+import { Wrapped } from './Wrapped';
+import { Play } from 'lucide-react';
 import { Flag } from '../flags';
 import { ChartColumn, Check, ChevronLeft, ChevronRight, Flame, Hourglass, Ic, MapPin, MARK_ICON } from '../icons';
 
@@ -61,7 +63,9 @@ export function MonthReview({ mkey: initial, onClose, onOpenDay }: { mkey: strin
   const [mkey, setMkey] = useState(initial);
   const r = useMemo(() => monthReview(s, mkey), [s, mkey]);
   const pct = r.total ? Math.round((r.done / r.total) * 100) : 0;
+  const [story, setStory] = useState(false);
 
+  if (story) return <Wrapped mkey={mkey} onClose={() => setStory(false)} />;
   return (
     <Sheet
       title={<span className="mono ico-line" style={{ fontSize: 15 }}><Ic i={ChartColumn} />{fmtMonth(mkey)}</span>}
@@ -76,6 +80,7 @@ export function MonthReview({ mkey: initial, onClose, onOpenDay }: { mkey: strin
     >
       {!r.started ? <p className="empty">this month hasn't started yet.</p> : (
         <div className="stack">
+          {r.total > 0 && <button className="btn primary play-wrapped" onClick={() => setStory(true)}><Ic i={Play} />play {fmtMonth(mkey).split(' ')[0]} wrapped</button>}
           <div className="card stack">
             <div className="spread">
               <span className="label">{r.partial ? `so far · ${r.daysCount} days` : 'whole month'}</span>

@@ -5,6 +5,7 @@ import { mutate, uid, useApp } from '../store';
 import { CONTINENTS, countryStats, currentOrNextTrip, tripDays, tripState, travelTotals, yearStats, type CountryStat } from '../travel';
 import type { CountryInfo, State, Trip } from '../types';
 import { NumInput, Sheet, useToast } from '../ui';
+import { useFlagColors } from '../flagColors';
 import { House, Ic, Luggage, MapPin, Plane, Plus, Settings, Sparkles } from '../icons';
 
 type View = 'trips' | 'countries' | 'map';
@@ -41,6 +42,16 @@ export function TravelView() {
 }
 
 // ---------- trips ----------
+
+/** A trip coming up or under way: a card tinted with its flag's colours. */
+function TripCard({ t, onClick }: { t: Trip; onClick: () => void }) {
+  const col = useFlagColors(t.country);
+  return (
+    <button className="card trip-card" onClick={onClick} style={col ? { ['--f1' as string]: col[0], ['--f2' as string]: col[1] } : undefined}>
+      <TripLine t={t} />
+    </button>
+  );
+}
 
 export function TripLine({ t, now = today() }: { t: Trip; now?: string }) {
   const st = tripState(t, now);
@@ -79,7 +90,7 @@ function Trips({ onEdit }: { onEdit: (t: Trip) => void }) {
         {live.length > 0 && (
           <section>
             <div className="section-title">now & upcoming</div>
-            <div className="card lines">{live.map((t) => <button key={t.id} className="line trip" onClick={() => onEdit(t)}><TripLine t={t} /></button>)}</div>
+            <div className="stack">{live.map((t) => <TripCard key={t.id} t={t} onClick={() => onEdit(t)} />)}</div>
           </section>
         )}
         {[...byYear.entries()].map(([y, ts]) => (
