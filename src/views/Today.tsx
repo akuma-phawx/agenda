@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BACKUP_EVERY, backupAge, exportBackup } from '../backup';
 import { backupNow, clientId, connect, driveBackupDue, driveEnabled, lastDriveBackupDay, tokenValid, useDrive } from '../drive';
-import { addDays, addMonths, daysUntilMonthEnd, dow, fmtLong, fmtMonthShort, fmtShort, monthKey, parse, today } from '../dates';
+import { addDays, addMonths, daysUntilMonthEnd, dow, fmtMonthShort, fmtShort, monthKey, parse, today } from '../dates';
 import { getDay, kgSeries, markMissed, moveUnfinished, mutate, nowMins, timeOf, unfinished, updateDay, useApp } from '../store';
 import type { MarkKind, State } from '../types';
 import { NumInput, useToast, useWide } from '../ui';
@@ -14,6 +14,7 @@ import { GroupPill, whenTxt } from './Birthdays';
 import { AlarmClock, ArrowRight, Banknote, Cake, ChartColumn, ChevronRight, Cloud, HardDrive, Hourglass, Ic, MARK_ICON, Plane, Scale, Settings, Target, X } from '../icons';
 import { currentOrNextTrip, tripDays } from '../travel';
 import { FlagCode, placeName } from '../flags';
+import { AchievementsCard, DayHero } from './Hero';
 
 const daysBetween = (a: string, b: string) => Math.round((parse(b).getTime() - parse(a).getTime()) / 86400000);
 const inDays = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n}d`);
@@ -78,7 +79,7 @@ export function Today({ openData }: { openData: () => void }) {
       </header>
       <div className="today-cols">
         <div className="today-main">
-              <p className="sub">{fmtLong(t)}{driveEnabled() && lastDriveBackupDay() && <> · <Ic i={Cloud} /> {lastDriveBackupDay() === t ? 'backed up today' : `last Drive backup ${fmtShort(lastDriveBackupDay()!)}`}</>}</p>
+              <DayHero s={s} date={t} extra={driveEnabled() && lastDriveBackupDay() && <> · <Ic i={Cloud} /> {lastDriveBackupDay() === t ? 'backed up today' : `last Drive backup ${fmtShort(lastDriveBackupDay()!)}`}</>} />
 
               <BackupBanner onSetup={openData} />
 
@@ -143,6 +144,7 @@ export function Today({ openData }: { openData: () => void }) {
               </div>
 
               <div className="stats"><StreakTiles s={s} /></div>
+              <AchievementsCard s={s} />
 
               <div className="section-title">coming up</div>
               <div className="card lines upcoming">

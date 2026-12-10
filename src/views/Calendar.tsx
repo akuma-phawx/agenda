@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, addMonths, clampStart, dayNum, daysInMonth, dow, fmtMonth, fmtShort, monthGrid, monthKey, parse, START, today, weekRange, weekStart } from '../dates';
 import { getDay, hasMark, isDone, isFilled, kgSeries, nextStatus, nowMins, STATUS, timeOf, toggleMark, updateDay, useApp, planned, perfectStreak } from '../store';
 import { CrownIcon, useSwipe } from '../ui';
+import { shareImage, yearPoster } from '../poster';
+import { Image as ImageIcon } from 'lucide-react';
 import { Cake, ChartColumn, ChevronLeft, ChevronRight, Flame, GROUP_ICON, Ic, MapPin, MARK_ICON, Plus, Scale, Search as SearchI, StatusIcon, CalendarDays as CalendarDaysIcon } from '../icons';
 import type { Day, MarkKind, Slot, State, Status } from '../types';
 import { DayEditor } from './DayEditor';
@@ -131,7 +133,12 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
                 <button
                   className="st"
                   aria-label={`Status: ${STATUS[sl.status].label}. Tap to change`}
-                  onClick={() => { const ns = nextStatus(sl.status); updateDay(date, (d) => { d.slots[i].status = ns; }, `${short(sl.text)} → ${STATUS[ns].label}`); }}
+                  onClick={(e) => {
+                    const ns = nextStatus(sl.status);
+                    const completes = ns === 'done' && rows.every((j) => j === i || isDone(day.slots[j]));
+                    updateDay(date, (d) => { d.slots[i].status = ns; }, completes ? `${short(sl.text)} → done · perfect day` : `${short(sl.text)} → ${STATUS[ns].label}`);
+                    if (ns === 'done') celebrate(e.currentTarget, completes);
+                  }}
                 >
                   <StatusIcon status={sl.status} />
                 </button>
@@ -153,6 +160,21 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
 }
 
 const short = (t: string) => (t.length > 24 ? t.slice(0, 23) + '…' : t);
+
+/** A little burst on the ticked ring; a gold glow on the whole day when it was the last one. */
+function celebrate(btn: HTMLElement, wholeDay: boolean) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const run = (el: Element | null, cls: string) => {
+    if (!el) return;
+    el.classList.remove(cls);
+    void (el as HTMLElement).offsetWidth; // restart the animation
+    el.classList.add(cls);
+    el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
+  };
+  run(btn, 'burst');
+  if (wholeDay) run(btn.closest('.day'), 'celebrate');
+  navigator.vibrate?.(wholeDay ? [12, 60, 18] : 10);
+}
 
 /** Item text with its time pulled out into a small tag ("19:30"); amber if it's already past on today's card. */
 function ItemText({ slot, late }: { slot: Slot; late: boolean }) {
@@ -381,6 +403,11 @@ function Year({ year, setAnchor, onOpen, onMonth }: { year: number; setAnchor: (
   const s = useApp();
   const t = today();
   const swipe = useSwipe(() => setAnchor(`${year + 1}-01-01`), () => year > Number(START.slice(0, 4)) && setAnchor(`${year - 1}-01-01`));
+  const [posting, setPosting] = useState(false);
+  const savePoster = async () => {
+    setPosting(true);
+    try { await shareImage(await yearPoster(s, year), `agenda-${year}.png`); } finally { setPosting(false); }
+  };
 
   const stats = useMemo(() => {
     let tracked = 0, perfect = 0, done = 0, total = 0, missed = 0, best = 0, cur = 0;
@@ -403,6 +430,7 @@ function Year({ year, setAnchor, onOpen, onMonth }: { year: number; setAnchor: (
         <div className="cal-nav">
           <button className="btn" disabled={year <= Number(START.slice(0, 4))} onClick={() => setAnchor(`${year - 1}-01-01`)}><Ic i={ChevronLeft} />{year - 1}</button>
           <button className="btn accent" onClick={() => setAnchor(t)}>this year</button>
+          <button className="btn" disabled={posting} onClick={savePoster}><Ic i={ImageIcon} />{posting ? 'drawing…' : 'poster'}</button>
           <button className="btn" onClick={() => setAnchor(`${year + 1}-01-01`)}>{year + 1}<Ic i={ChevronRight} /></button>
         </div>
       </div>

@@ -10,6 +10,9 @@ const files = import.meta.glob('/node_modules/flag-icons/flags/4x3/*.svg', { eag
 const URLS: Record<string, string> = {};
 for (const [path, url] of Object.entries(files)) URLS[path.slice(path.lastIndexOf('/') + 1, -4)] = url;
 
+/** Built URL of a country's flag SVG ('nl' → …/nl.svg), if there is one. */
+export const flagUrl = (code: string): string | undefined => URLS[code];
+
 export type Country = { code: string; name: string };
 /** Real countries (ISO 3166), A–Z. */
 export const COUNTRIES: Country[] = (countries as { code: string; name: string; iso: boolean }[])
