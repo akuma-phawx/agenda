@@ -4,6 +4,27 @@ export type Status = 'free' | 'pending' | 'done' | 'missed';
 export interface Slot {
   text: string;
   status: Status;
+  /** Set when a repeating item put it here (id of the Recurring rule). */
+  rid?: string;
+}
+
+/** Something that repeats on certain weekdays ("20:00 💪 workout" every Mon/Wed/Fri). */
+export interface Recurring {
+  id: string;
+  text: string;
+  days: number[]; // 0 = Monday … 6 = Sunday
+  from: string; // YYYY-MM-DD
+  until: string | null;
+  paused: boolean;
+  /** Last date already filled in; days after it get filled as they come within reach. */
+  filledUntil: string;
+}
+
+/** A typical day in one tap ("office day": 09:00 commute, 10:15 office, 19:00 gym). */
+export interface Template {
+  id: string;
+  name: string;
+  items: string[]; // up to 5
 }
 
 /** Number of things you can plan per day. */
@@ -28,6 +49,8 @@ export interface Goal {
   priority: Priority;
   status: GoalStatus;
   notes: string;
+  /** Count how often a word shows up done in the agenda ("workout" 12× per month). */
+  track?: { word: string; target: number; per: 'week' | 'month' } | null;
 }
 
 export interface BudgetItem {
@@ -105,6 +128,8 @@ export interface State {
   birthdays: Birthday[];
   travel: Travel;
   owed: Owed[];
+  recurring: Recurring[];
+  templates: Template[];
 }
 
 export interface Trip {

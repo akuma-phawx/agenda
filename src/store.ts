@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { del, get, set } from 'idb-keyval';
-import { addDays, START, today } from './dates';
+import { addDays, parse, START, today } from './dates';
 import { SLOTS, type Day, type MarkKind, type Slot, type State, type Status } from './types';
 
 /** v2 = 5 simple slots per day. v1 (goal / workout / plans A–D) is kept untouched under its own key. */
@@ -25,6 +25,8 @@ export const emptyState = (): State => ({
   birthdays: [],
   travel: { trips: [], countries: {} },
   owed: [],
+  recurring: [],
+  templates: [],
 });
 
 let state: State = emptyState();
@@ -151,7 +153,10 @@ export const normalize = (raw: Partial<State>): State => {
     const d: Day = { ...emptyDay(), ...s.days[k] };
     d.slots = Array.from({ length: SLOTS }, (_, i) => {
       const sl = d.slots?.[i];
-      return sl ? { text: sl.text ?? '', status: VALID.includes(sl.status) ? sl.status : 'pending' } : emptySlot();
+      if (!sl) return emptySlot();
+      const out: Slot = { text: sl.text ?? '', status: VALID.includes(sl.status) ? sl.status : 'pending' };
+      if (typeof sl.rid === 'string') out.rid = sl.rid;
+      return out;
     });
     s.days[k] = d;
   }
@@ -175,7 +180,7 @@ const fromV1 = (raw: Record<string, unknown>): State => {
 };
 
 /** Parts of the data a file can carry. Import replaces only the parts present in the file. */
-export const SECTIONS = ['days', 'marks', 'goals', 'gifts', 'birthdays', 'budget', 'house', 'settings', 'transactions', 'travel', 'owed'] as const;
+export const SECTIONS = ['days', 'marks', 'goals', 'gifts', 'birthdays', 'budget', 'house', 'settings', 'transactions', 'travel', 'owed', 'recurring', 'templates'] as const;
 export const sectionsIn = (raw: Record<string, unknown>) => SECTIONS.filter((k) => k in raw);
 
 export const importState = (raw: unknown) => {
@@ -338,7 +343,7 @@ export const moveUnfinished = (from: string[], to: string, label: (moved: number
       for (const i of unfinished(s, date)) {
         const j = dst.slots.findIndex((p) => !isFilled(p));
         if (j < 0) { left++; continue; }
-        dst.slots[j] = { ...src.slots[i] };
+        dst.slots[j] = { text: src.slots[i].text, status: src.slots[i].status }; // moved: no longer tied to a repeat
         src.slots[i] = emptySlot();
         moved++;
       }
@@ -362,5 +367,93 @@ export const markMissed = (dates: string[]) => {
     }
   });
   if (n) undoSet(`${n} item${n === 1 ? '' : 's'} marked missed`, prevState);
+  return n;
+};
+
+// ---- repeating items ----
+export const REPEAT_AHEAD = 28; // days ahead that repeating items get filled in
+
+/** Weekday 0 = Monday … 6 = Sunday. */
+export const weekday = (date: string) => (parse(date).getDay() + 6) % 7;
+
+/**
+ * Put repeating items into free slots up to REPEAT_AHEAD days ahead. Each date is filled once:
+ * if you delete or move one, it doesn't come back. Two devices filling the same day are cleaned up.
+ */
+export const fillRecurring = (draft: State, t = today()) => {
+  let changed = false;
+  const horizon = addDays(t, REPEAT_AHEAD);
+  // clean up doubles (same rule twice on one day, e.g. after two devices synced)
+  for (const [date, d] of Object.entries(draft.days)) {
+    if (date < t) continue;
+    const seen = new Set<string>();
+    d.slots.forEach((sl, i) => {
+      if (!sl.rid) return;
+      if (seen.has(sl.rid) && sl.status === 'pending') { d.slots[i] = emptySlot(); changed = true; }
+      seen.add(sl.rid);
+    });
+  }
+  for (const r of draft.recurring) {
+    if (r.paused || !r.text.trim() || !r.days.length) continue;
+    const end = r.until && r.until < horizon ? r.until : horizon;
+    let d = [r.from, START, addDays(r.filledUntil || addDays(t, -1), 1), t].sort().pop()!;
+    for (; d <= end; d = addDays(d, 1)) {
+      if (!r.days.includes(weekday(d))) continue;
+      const day = draft.days[d] ?? emptyDay();
+      if (day.slots.some((sl) => sl.rid === r.id)) continue;
+      const j = day.slots.findIndex((sl) => !isFilled(sl));
+      if (j < 0) continue; // day is full
+      day.slots[j] = { text: r.text.trim(), status: 'pending', rid: r.id };
+      draft.days[d] = day;
+      changed = true;
+    }
+    if (r.filledUntil < end) { r.filledUntil = end; changed = true; }
+  }
+  return changed;
+};
+
+/** Run fillRecurring and save only if it changed something. */
+export const refreshRecurring = () => {
+  if (fillRecurring(structuredClone(state))) mutate((s) => { fillRecurring(s); });
+};
+
+/** Remove a rule's future items that weren't touched yet (still ⏳), e.g. after editing or deleting it. */
+export const clearFutureRepeats = (draft: State, rid: string, t = today()) => {
+  for (const [date, d] of Object.entries(draft.days)) {
+    if (date < t) continue;
+    d.slots.forEach((sl, i) => { if (sl.rid === rid && sl.status === 'pending') d.slots[i] = emptySlot(); });
+  }
+};
+
+/** Fill a day's free slots from a template (skips things already on the day). */
+export const applyTemplate = (date: string, items: string[], name: string) => {
+  let added = 0, skipped = 0;
+  const prevState = state;
+  mutate((s) => {
+    const d = s.days[date] ?? emptyDay();
+    for (const text of items.map((x) => x.trim()).filter(Boolean)) {
+      if (d.slots.some((sl) => sl.text.trim().toLowerCase() === text.toLowerCase())) continue;
+      const j = d.slots.findIndex((sl) => !isFilled(sl));
+      if (j < 0) { skipped++; continue; }
+      d.slots[j] = { text, status: 'pending' };
+      added++;
+    }
+    s.days[date] = d;
+  });
+  if (added) undoSet(`${name}: ${added} added${skipped ? ` · ${skipped} didn't fit` : ''}`, prevState);
+  return { added, skipped };
+};
+
+/** How often a goal's tracked word was done this week / month. */
+export const goalProgress = (s: State, track: { word: string; per: 'week' | 'month' }, t = today()) => {
+  const word = track.word.trim().toLowerCase();
+  if (!word) return 0;
+  const from = track.per === 'week' ? addDays(t, -weekday(t)) : t.slice(0, 8) + '01';
+  const to = track.per === 'week' ? addDays(from, 6) : t.slice(0, 8) + '31';
+  let n = 0;
+  for (const [date, d] of Object.entries(s.days)) {
+    if (date < from || date > to) continue;
+    n += d.slots.filter((sl) => sl.status === 'done' && sl.text.toLowerCase().includes(word)).length;
+  }
   return n;
 };

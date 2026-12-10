@@ -9,11 +9,14 @@ import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
 import { load } from './store';
 import { startSync } from './sync';
+import { refreshRecurring } from './store';
 import { autoBackup, backupNow, handleRedirect } from './drive';
 
 registerSW({ immediate: true });
 const after = handleRedirect(); // back from Google sign-in?
 load().then(() => {
+  refreshRecurring();
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && refreshRecurring());
   startSync();
   if (after === 'backup') backupNow();
   else autoBackup();

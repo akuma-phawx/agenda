@@ -653,3 +653,31 @@ button.line.country-line:last-child { border-bottom: 0; }
 @media (prefers-reduced-motion: reduce) {
   .st.burst .sicon, .st.burst::after, .day.celebrate, .day.celebrate .score-crown, .w-card { animation: none; }
 }
+
+/* ---------- routines: repeating items + templates ---------- */
+.item .rep { font-size: 11px; color: var(--faint); margin-left: 6px; flex: none; }
+.item-text { display: flex; align-items: center; }
+.rule { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; width: 100%; text-align: left; color: inherit; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 11px 0; }
+.rule .nt { grid-column: 1 / -1; font: 11px var(--mono); color: var(--faint); }
+.rule.paused .nm { color: var(--muted); }
+.weekday-pick .chip { min-width: 46px; justify-content: center; }
+.tpl-row { align-items: center; }
+.tpl-row .label { display: inline-flex; align-items: center; }
+.chip.ghost { border-style: dashed; background: none; }
+.cal-range { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.routines-btn { height: 28px; }
+.poster-btn { margin-top: 14px; width: 100%; justify-content: center; }
+
+/* ---------- goal tracked from the agenda ---------- */
+.goal-track { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.goal-track .ic { font-size: 12px; vertical-align: -0.15em; }
+.track-row { display: grid; grid-template-columns: 1fr 70px 120px; gap: 8px; }
+
+/* ---------- weekly review ---------- */
+.week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.ws-day { display: flex; flex-direction: column; align-items: center; gap: 6px; font: 11px var(--mono); color: var(--muted); }
+.ws-bar { width: 100%; max-width: 34px; height: 64px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); display: flex; align-items: flex-end; overflow: hidden; }
+.ws-bar i { width: 100%; background: color-mix(in srgb, var(--accent) 70%, transparent); border-radius: 6px 6px 0 0; }
+.ws-day.all .ws-bar i { background: var(--s-star); }
+.ws-day.all .ws-n { color: var(--s-star); }
+.ws-day.future { opacity: 0.5; }
