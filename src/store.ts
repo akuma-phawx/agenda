@@ -473,3 +473,30 @@ export const addItem = (date: string, text: string, label?: string) => {
 
 /** Every item text you've written (to learn which emoji you use for what). */
 export const allItemTexts = (s: State) => Object.values(s.days).flatMap((d) => d.slots.filter(isFilled).map((x) => x.text));
+
+/**
+ * Drag & drop: move one item to another day (first free slot), or reorder it within its day.
+ * `before` = slot index on the target day to put it in front of (null = at the end).
+ * Returns false if the target day is full.
+ */
+export const moveItemTo = (from: string, i: number, to: string, before: number | null) => {
+  const src = getDay(state, from).slots[i];
+  if (!src || !isFilled(src)) return false;
+  if (from !== to && getDay(state, to).slots.every(isFilled)) return false;
+  const label = from === to ? `reordered ${src.text}` : `moved ${src.text} → ${to}`;
+  mutate((s) => {
+    const a = s.days[from] ?? emptyDay();
+    const item = from === to ? { ...a.slots[i] } : { text: a.slots[i].text, status: a.slots[i].status }; // moved: no longer tied to a repeat
+    a.slots[i] = emptySlot();
+    s.days[from] = a;
+    const b = s.days[to] ?? emptyDay();
+    // filled slots in order, with the item put in front of `before`
+    const order = b.slots.map((_, k) => k).filter((k) => isFilled(b.slots[k]));
+    const at = before == null ? order.length : Math.max(0, order.indexOf(before));
+    const list = order.map((k) => b.slots[k]);
+    list.splice(at === -1 ? list.length : at, 0, item);
+    b.slots = [...list, ...Array.from({ length: b.slots.length - list.length }, emptySlot)].slice(0, b.slots.length);
+    s.days[to] = b;
+  }, label);
+  return true;
+};

@@ -7,7 +7,9 @@ import { Sheet } from '../ui';
 import { disconnectSync, syncOn } from '../sync';
 import { SyncSection } from './Sync';
 import { ServerExtras } from './Extras';
-import { Check, ChevronLeft, Cloud, Download, Hourglass, Ic, Trash2, TriangleAlert, Upload } from '../icons';
+import { Check, ChevronLeft, ChevronRight, Cloud, Download, Hourglass, Ic, Trash2, TriangleAlert, Upload } from '../icons';
+import { Moon } from 'lucide-react';
+import { isBlack, setBlack } from '../theme';
 
 /** yes / no as a pill. */
 const OnOff = ({ on, unknown }: { on?: boolean | null; unknown?: boolean }) =>
@@ -70,50 +72,81 @@ export function Data({ onBack }: { onBack: () => void }) {
       <header className="top data-page"><h1><span className="num">06</span>data</h1><button className="btn" onClick={onBack}><Ic i={ChevronLeft} />today</button></header>
 
       <div className="card stack">
-        <span className="label">{syncOn() ? 'stored on this device · synced to your server' : driveEnabled() ? 'stored on this device · backed up to drive' : 'stored only on this device'}</span>
-        <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-          Everything lives in this browser's local database on your phone. Nothing is sent anywhere unless you turn on server sync or Drive backup below. If the phone is lost or Safari data is cleared, a backup is the only copy.
-        </p>
-        <div className="mono faint" style={{ fontSize: 12 }}>
-          {days.length} days ({days[0] ?? '—'} → {days[days.length - 1] ?? '—'}) · {s.goals.length} goals
-          {usage && ` · ${usage}`}
+        <div className="data-head">
+          <span className="label">your data</span>
+          {syncOn() ? <span className="tag ok"><Ic i={Check} />synced to your server</span> : <span className="tag warn"><Ic i={TriangleAlert} />only on this device</span>}
         </div>
-        <div className="mono" style={{ fontSize: 12, color: last || driveEnabled() ? 'var(--muted)' : 'var(--holiday)' }}>last file export: {last ?? 'never'}{driveEnabled() ? ' · Drive backup is on' : ''}</div>
+        <div className="mono faint" style={{ fontSize: 12 }}>
+          {days.length} days · {s.goals.length} goals · {s.travel.trips.length} trips{usage && ` · ${usage}`}
+        </div>
+        {!syncOn() && (
+          <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+            Right now everything lives only in this browser. Connect your server below, or export a backup file now and then.
+          </p>
+        )}
         <div className="row">
-          <button className="btn primary" onClick={doExport}><Ic i={Download} />export backup</button>
+          <button className={`btn${syncOn() ? '' : ' primary'}`} onClick={doExport}><Ic i={Download} />export backup</button>
           <button className="btn" onClick={() => file.current?.click()}><Ic i={Upload} />import file</button>
-          <button className="btn" onClick={downloadOld}><Ic i={Download} />old agenda</button>
           <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) doImport(f); e.target.value = ''; }} />
         </div>
+        <span className="mono faint" style={{ fontSize: 11 }}>last file export: {last ?? 'never'}</span>
       </div>
 
       <SyncSection />
       <ServerExtras />
+      <LookSection />
 
-      <DriveSection />
+      <details className="more">
+        <summary><Ic i={ChevronRight} />more: Google Drive backup, device status, old agenda, erase</summary>
 
-      <div className="section-title">status</div>
-      <div className="card lines">
-        <div className="line"><span className="nm">Installed to home screen</span><span className="amt"><OnOff on={standalone} /></span>
-          {!standalone && <span className="nt">Safari → Share → Add to Home Screen. Installed apps keep their data. Plain Safari tabs can be wiped after 7 days unused.</span>}
+        <DriveSection />
+
+        <div className="section-title">this device</div>
+        <div className="card lines">
+          <div className="line"><span className="nm">Installed to home screen</span><span className="amt"><OnOff on={standalone} /></span>
+            {!standalone && <span className="nt">Safari → Share → Add to Home Screen. Installed apps keep their data. Plain Safari tabs can be wiped after 7 days unused.</span>}
+          </div>
+          <div className="line"><span className="nm">Persistent storage</span><span className="amt"><OnOff on={persisted} /></span></div>
+          <div className="line"><span className="nm">Works offline</span><span className="amt"><OnOff on /></span></div>
         </div>
-        <div className="line"><span className="nm">Persistent storage</span><span className="amt"><OnOff on={persisted} /></span></div>
-        <div className="line"><span className="nm">Works offline</span><span className="amt"><OnOff on /></span></div>
-        <div className="line"><span className="nm">Server sync</span><span className="amt"><OnOff on={syncOn()} /></span></div>
-      </div>
 
-      <div className="section-title" style={{ color: 'var(--danger)' }}>erase</div>
-      <div className="card stack" style={{ borderColor: 'color-mix(in srgb, var(--danger) 40%, var(--line))' }}>
-        <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-          Deletes everything this app stored on this phone: agenda, goals, gifts, birthdays, money, house and the old-version data. Backups you exported, files in Google Drive and the copy on your sync server are not touched (this device stops syncing).
-        </p>
-        <button className="btn danger" style={{ alignSelf: 'flex-start' }} onClick={async () => {
-          const ok = prompt('This deletes ALL app data on this phone and cannot be undone.\nExport a backup first if you might need it.\n\nType ERASE to confirm.');
-          if (ok?.trim().toUpperCase() !== 'ERASE') return;
-          await disconnectSync();
-          await eraseAll();
-          show('all data erased');
-        }}><Ic i={Trash2} />erase all data on this phone</button>
+        <div className="section-title">old version</div>
+        <div className="card stack">
+          <p className="muted" style={{ margin: 0, fontSize: 14 }}>The agenda from before the 5-slot version (goal / workout / plans A–D), if it’s still on this device.</p>
+          <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={downloadOld}><Ic i={Download} />download old agenda</button>
+        </div>
+
+        <div className="section-title" style={{ color: 'var(--danger)' }}>erase</div>
+        <div className="card stack" style={{ borderColor: 'color-mix(in srgb, var(--danger) 40%, var(--line))' }}>
+          <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+            Deletes everything this app stored on this device. Exported backups, files in Google Drive and the copy on your sync server are not touched (this device stops syncing).
+          </p>
+          <button className="btn danger" style={{ alignSelf: 'flex-start' }} onClick={async () => {
+            const ok = prompt('This deletes ALL app data on this device and cannot be undone.\nExport a backup first if you might need it.\n\nType ERASE to confirm.');
+            if (ok?.trim().toUpperCase() !== 'ERASE') return;
+            await disconnectSync();
+            await eraseAll();
+            show('all data erased');
+          }}><Ic i={Trash2} />erase all data on this device</button>
+        </div>
+      </details>
+      {toast}
+    </>
+  );
+}
+
+/** Pure black background for OLED screens: a setting per device. */
+function LookSection() {
+  const [black, setB] = useState(isBlack());
+  return (
+    <>
+      <div className="section-title"><Ic i={Moon} />look</div>
+      <div className="card lines">
+        <label className="line toggle-line">
+          <span className="nm">Pure black background</span>
+          <input type="checkbox" checked={black} onChange={(e) => { setBlack(e.target.checked); setB(e.target.checked); }} />
+          <span className="nt">Deeper blacks on iPhone OLED screens, and a little less battery. Just for this device.</span>
+        </label>
       </div>
     </>
   );
@@ -143,6 +176,7 @@ function DriveSection() {
       <div className="section-title">google drive backup</div>
       <div className="card stack">
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+          {syncOn() && <>Optional: your server already keeps your data and an hourly history. This adds a copy outside it. </>}
           Once a day, when you open the app, a copy goes to a <b>Agenda backups</b> folder in your Drive. The newest {KEEP} are kept.
           The app can only see files it created, not the rest of your Drive. Your phone stays the main copy.
         </p>

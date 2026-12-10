@@ -6,7 +6,7 @@ import { addDays, daysInMonth, START, today } from './dates';
 import { getDay, isDone, planned } from './store';
 import type { State } from './types';
 
-const BG = '#0b0d10', SURFACE = '#151a20', MINT = '#7cf0c5', GOLD = '#f7d774', RED = '#ff6b6b', TEXT = '#e8ecf1', FAINT = '#6b7480';
+const BG = '#0b0d10', SURFACE = '#151a20', MINT = '#7cf0c5', GOLD = '#f7d774', RED = '#f0475a', TEXT = '#e8ecf1', FAINT = '#6b7480';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** Mix two hex colours: p = share of a. */

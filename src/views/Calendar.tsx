@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, addMonths, clampStart, dayNum, daysInMonth, dow, fmtMonth, fmtShort, monthGrid, monthKey, parse, START, today, weekRange, weekStart } from '../dates';
-import { getDay, hasMark, isDone, isFilled, kgSeries, nextStatus, nowMins, STATUS, timeOf, toggleMark, updateDay, useApp, planned, perfectStreak } from '../store';
-import { CrownIcon, useSwipe } from '../ui';
+import { getDay, hasMark, isDone, isFilled, kgSeries, moveItemTo, nextStatus, nowMins, STATUS, timeOf, toggleMark, updateDay, useApp, planned, perfectStreak } from '../store';
+import { CrownIcon, noteItemSwipe, useSwipe } from '../ui';
 import { shareImage, yearPoster } from '../poster';
 import { Routines } from './Routines';
 import { StatsView } from './Stats';
@@ -105,7 +105,7 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
   const missed = rows.some((i) => day.slots[i].status === 'missed');
 
   return (
-    <li ref={ref} className={`day${isToday ? ' today' : ''}${isPast && !isToday ? ' past' : ''}${marks.map((m) => ' m-' + m.kind).join('')}`}>
+    <li ref={ref} data-date={date} data-full={free === 0 ? 'true' : 'false'} className={`day${isToday ? ' today' : ''}${isPast && !isToday ? ' past' : ''}${marks.map((m) => ' m-' + m.kind).join('')}`}>
       <button className="day-head" onClick={() => onOpen(date)} aria-label={`Edit ${date}`}>
         <span className="dw">{label ?? (isToday ? 'today' : dow(date))}</span>
         <span className="n">{dayNum(date)}</span>
@@ -130,8 +130,16 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
         <ul className="items">
           {rows.map((i) => {
             const sl = day.slots[i];
+            const setStatus = (ns: Status, el: HTMLElement | null) => {
+              const completes = ns === 'done' && rows.every((j) => j === i || isDone(day.slots[j]));
+              updateDay(date, (d) => { d.slots[i].status = ns; }, completes ? `${short(sl.text)} → done · perfect day` : `${short(sl.text)} → ${STATUS[ns].label}`);
+              if (ns === 'done' && el) celebrate(el, completes);
+            };
             return (
-              <li key={i} className={`item slot s-${sl.status}`}>
+              <SwipeItem key={i} className={`item slot s-${sl.status}`}
+                onRight={(li) => setStatus(sl.status === 'done' ? 'pending' : 'done', li.querySelector('.st'))}
+                onLeft={() => setStatus(sl.status === 'missed' ? 'pending' : 'missed', null)}
+                rightUndo={sl.status === 'done'} leftUndo={sl.status === 'missed'} date={date} index={i}>
                 <button className="item-text" onClick={() => onOpen(date)}>
                   <ItemText slot={sl} late={isToday && sl.status === 'pending'} />
                   {sl.rid && <Ic i={Repeat} className="rep" label="repeats" />}
@@ -148,7 +156,7 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
                 >
                   <StatusIcon status={sl.status} />
                 </button>
-              </li>
+              </SwipeItem>
             );
           })}
           {free > 0 && (
@@ -166,6 +174,150 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
 }
 
 const short = (t: string) => (t.length > 24 ? t.slice(0, 23) + '…' : t);
+
+/**
+ * An item row you can swipe: right = done, left = missed (again = back to to do).
+ * Press and hold to pick it up, then drag it onto another day to move it, or within its day to reorder.
+ * Vertical scrolling stays native (touch-action: pan-y); a short drag or a tap still taps.
+ */
+const ARM = 72;
+const HOLD_MS = 380;
+type Gesture = {
+  x: number; y: number; id: number; on: boolean; dx: number;
+  hold?: number; drag?: boolean; ghost?: HTMLElement; target?: HTMLElement | null; lastY?: number; raf?: number;
+};
+const blockScroll = (e: TouchEvent) => e.preventDefault();
+
+function SwipeItem({ className, children, onRight, onLeft, rightUndo, leftUndo, date, index }: {
+  className: string; children: React.ReactNode; onRight: (li: HTMLElement) => void; onLeft: (li: HTMLElement) => void;
+  rightUndo: boolean; leftUndo: boolean; date: string; index: number;
+}) {
+  const ref = useRef<HTMLLIElement>(null);
+  const g = useRef<Gesture | null>(null);
+  const swallow = useRef(false);
+  const quietClick = () => { swallow.current = true; setTimeout(() => { swallow.current = false; }, 350); };
+  const set = (dx: number) => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.setProperty('--dx', `${dx}px`);
+    el.style.setProperty('--p', String(Math.min(1, Math.abs(dx) / ARM)));
+    el.dataset.dir = dx > 0 ? 'right' : dx < 0 ? 'left' : '';
+    el.classList.toggle('armed', Math.abs(dx) >= ARM);
+  };
+  const end = (commit: boolean) => {
+    const st = g.current;
+    g.current = null;
+    const el = ref.current;
+    if (!st || !el) return;
+    clearTimeout(st.hold);
+    if (st.drag) return drop(st, commit);
+    if (st.on) {
+      quietClick();
+      if (commit && st.dx >= ARM) onRight(el);
+      else if (commit && st.dx <= -ARM) onLeft(el);
+    }
+    el.classList.add('settling');
+    set(0);
+    setTimeout(() => el.classList.remove('settling', 'swiping'), 220);
+  };
+
+  // ---- press & hold → drag to another day
+  const pickUp = () => {
+    const st = g.current, el = ref.current;
+    if (!st || !el || st.on) return;
+    st.drag = true;
+    el.setPointerCapture(st.id);
+    const r = el.getBoundingClientRect();
+    const ghost = el.cloneNode(true) as HTMLElement;
+    ghost.classList.add('drag-ghost');
+    // inline, so the row's own `position: relative` can't win over it
+    Object.assign(ghost.style, { position: 'fixed', zIndex: '300', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, margin: '0' });
+    document.body.appendChild(ghost);
+    st.ghost = ghost;
+    el.classList.add('dragging');
+    document.body.classList.add('is-dragging');
+    document.addEventListener('touchmove', blockScroll, { passive: false });
+    navigator.vibrate?.(15);
+    // scroll the page when the finger is near the top or bottom edge
+    const tick = () => {
+      if (!g.current?.drag) return;
+      const y = g.current.lastY ?? 0, edge = 90;
+      if (y < edge) window.scrollBy(0, -Math.ceil((edge - y) / 6));
+      else if (y > innerHeight - edge) window.scrollBy(0, Math.ceil((y - (innerHeight - edge)) / 6));
+      g.current.raf = requestAnimationFrame(tick);
+    };
+    st.raf = requestAnimationFrame(tick);
+  };
+  const hover = (st: Gesture, x: number, y: number) => {
+    st.ghost!.style.transform = `translate(${x - st.x}px, ${y - st.y}px) scale(1.03) rotate(-0.6deg)`;
+    st.lastY = y;
+    const over = (document.elementFromPoint(x, y)?.closest('li.day[data-date]') as HTMLElement | null) ?? null;
+    if (over !== st.target) {
+      st.target?.classList.remove('drop-target', 'drop-full');
+      st.target = over;
+    }
+    if (over) {
+      const full = over.dataset.date !== date && over.dataset.full === 'true';
+      over.classList.add('drop-target');
+      over.classList.toggle('drop-full', full);
+    }
+  };
+  const drop = (st: Gesture, commit: boolean) => {
+    const el = ref.current!;
+    cancelAnimationFrame(st.raf ?? 0);
+    document.removeEventListener('touchmove', blockScroll);
+    document.body.classList.remove('is-dragging');
+    st.ghost?.remove();
+    el.classList.remove('dragging');
+    st.target?.classList.remove('drop-target', 'drop-full');
+    quietClick();
+    const to = st.target?.dataset.date;
+    if (!commit || !to) return;
+    // put it in front of the first row below the finger
+    const rows = [...st.target!.querySelectorAll<HTMLElement>('li.item.slot[data-index]')].filter((r) => !(to === date && r === el));
+    const below = rows.find((r) => { const b = r.getBoundingClientRect(); return st.lastY! < b.top + b.height / 2; });
+    const before = below ? Number(below.dataset.index) : null;
+    if (to === date && (before === index)) return;
+    if (!moveItemTo(date, index, to, before)) navigator.vibrate?.([30, 40, 30]); // that day is full
+  };
+
+  return (
+    <li ref={ref} className={`${className} swipe`} data-index={index} data-undo-right={rightUndo || undefined} data-undo-left={leftUndo || undefined}
+      onPointerDown={(e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        g.current = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, dx: 0 };
+        g.current.hold = window.setTimeout(pickUp, HOLD_MS);
+      }}
+      onPointerMove={(e) => {
+        const st = g.current;
+        if (!st || e.pointerId !== st.id) return;
+        if (st.drag) { hover(st, e.clientX, e.clientY); return; }
+        const dx = e.clientX - st.x, dy = e.clientY - st.y;
+        if (Math.abs(dx) > 8 || Math.abs(dy) > 8) clearTimeout(st.hold); // moved before the hold: not a pick-up
+        if (!st.on) {
+          if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { g.current = null; return; } // scrolling
+          if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+          st.on = true;
+          ref.current?.setPointerCapture(e.pointerId);
+          ref.current?.classList.add('swiping');
+        }
+        noteItemSwipe();
+        // past the trigger point it gets heavier, so it never flies off
+        const lim = ARM + 40;
+        st.dx = Math.abs(dx) <= ARM ? dx : Math.sign(dx) * Math.min(lim, ARM + (Math.abs(dx) - ARM) * 0.35);
+        set(st.dx);
+      }}
+      onPointerUp={() => end(true)}
+      onPointerCancel={() => end(false)}
+      onContextMenu={(e) => e.preventDefault()}
+      onClickCapture={(e) => { if (swallow.current) { e.stopPropagation(); e.preventDefault(); } }}
+    >
+      <span className="sw-bg sw-right" aria-hidden="true"><StatusIcon status={rightUndo ? 'pending' : 'done'} size={20} /></span>
+      <span className="sw-bg sw-left" aria-hidden="true"><StatusIcon status={leftUndo ? 'pending' : 'missed'} size={20} /></span>
+      {children}
+    </li>
+  );
+}
 
 /** A little burst on the ticked ring; a gold glow on the whole day when it was the last one. */
 function celebrate(btn: HTMLElement, wholeDay: boolean) {

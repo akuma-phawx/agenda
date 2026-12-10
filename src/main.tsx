@@ -9,6 +9,9 @@ import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
 import { load } from './store';
 import { startSync } from './sync';
+import { applyTheme } from './theme';
+
+applyTheme(); // before the first paint, so there's no flash
 import { refreshRecurring } from './store';
 import { autoBackup, backupNow, handleRedirect } from './drive';
 
