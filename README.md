@@ -181,7 +181,15 @@ Each item's colour bar shows its status:
 | ✅ | done | done |
 | ❌ | missed | didn't happen (red, struck through) |
 
-Tap the emoji on a card to cycle ⏳ → ✅ → ❌ → ⏳. The day editor has the same three buttons.
+Tap the ring on a card to cycle ⏳ → ✅ → ❌ → ⏳. The day editor has the same three buttons.
+
+**Swipe an item** on a day card (phone), or drag it sideways with the mouse:
+- **right → done** (mint); right again on a done item → back to to do
+- **left → missed** (red); left again on a missed item → back to to do
+
+The coloured strip behind the item shows what will happen; let go before the icon fills and nothing changes. Every swipe can be undone.
+
+**Press and hold an item** (about half a second) to pick it up, then drop it on another day. The day under your finger lights up; a full day (5 of 5) turns red and won't take it. Near the top or bottom of the screen the list scrolls by itself. Items with a time always sort by time, so dragging is mainly for moving things to another day; untimed items can also be reordered within a day.
 
 A day where **everything you planned got done** gets a gold **crown** (Lucide icon):
 - on the week card's score
@@ -194,9 +202,15 @@ The **perfect-day streak** counts days in a row, going back from today, where ev
 
 ![On call, day off and public holiday](docs/screenshots/day-types.png)
 
-- **On call:** red edge and a pulsing red dot (it also pulses in the month grid).
-- **Day off:** mint tint.
-- **Holiday:** gold tint and border.
+- **On call:** coral edge and a pulsing coral dot (it also pulses in the month grid).
+- **Day off:** violet tint.
+- **Holiday:** golden tint and border.
+
+Each colour has one meaning: **mint** = done, **violet** = day off, **coral** = on call, **gold** = holiday, **deep red** = missed or delete. They were checked with a colour-blindness simulator, and pills always carry an icon and a word too.
+
+### Pure black background
+
+**⚙ data → look → Pure black background** switches the dark grey for true black, which looks deeper on iPhone OLED screens. It's saved per device, so your laptop can keep the normal look.
 
 ## Your data
 
@@ -207,6 +221,7 @@ The **perfect-day streak** counts days in a row, going back from today, where ev
 - **Backups:**
   - **data → export backup** saves a dated `agenda-backup-YYYY-MM-DD.json` through the iPhone share sheet (Save to Files / AirDrop).
   - **Google Drive backup** (optional) does this automatically once a day. See below.
+  - The **data** page shows what matters first: your data (export / import), server sync, notifications, calendar, email and look. Rarely used things (Google Drive backup, device status, the old agenda, erase) are folded under **more** at the bottom.
   - **import file** replaces **only the parts in the file**. A full backup replaces everything; an agenda-only file (from the sheet) replaces the agenda and day tags and keeps goals, gifts, birthdays, money and house. **restore from drive** restores a full backup.
 - If there is no backup at all, Today shows a reminder every 14 days.
 
@@ -251,7 +266,7 @@ Always open it from the home-screen icon. Installed web apps keep their storage,
 
 ## Google Drive backup
 
-Optional. Once a day, when you open the app, it uploads a copy to a **Agenda backups** folder in your Google Drive:
+Optional, and mostly redundant once [server sync](#digitalocean-app--database-sync) is on (the server keeps an hourly history). It lives under **data → more**. Once a day, when you open the app, it uploads a copy to a **Agenda backups** folder in your Google Drive:
 
 - one file per day; the **newest 30** are kept, and older ones go to Drive's trash, not deleted
 - the phone stays the main copy: this is a backup, not two-way sync

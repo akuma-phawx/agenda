@@ -13,17 +13,17 @@
   --goal: #7cf0c5;
   --workout: #b9a4ff;
   --plan: #7cc4ff;
-  --off: #7cf0c5;
+  --off: #b9a4ff; /* violet: day off ≠ done (mint) */
   --oncall: #ff8a7a;
-  --holiday: #f5b86b;
-  --danger: #ff8a7a;
+  --holiday: #f5c25b; /* golden: clear of the coral on-call */
+  --danger: #f0475a; /* deep red: delete / errors ≠ on call */
 
   /* status colours */
   --s-pending: #8b93a1;
   --s-done: #7cf0c5;
   --s-star: #f7d774;
   --s-fire: #ff9f5a;
-  --s-missed: #ff6b6b;
+  --s-missed: #f0475a;
   --s-active: #7cc4ff;
   --s-potato: #c9a27a;
   --s-free: #4a5260;
@@ -74,7 +74,7 @@ button { cursor: pointer; }
   display: grid; grid-template-columns: repeat(6, 1fr);
   height: calc(var(--nav-h) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
-  background: rgba(11, 13, 16, 0.92);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--line);
 }
@@ -296,8 +296,8 @@ button { cursor: pointer; }
   border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent);
 }
 .pill .ic { font-size: 12px; }
-.pill.high { --c: #ff8a7a; } .pill.medium { --c: #f5b86b; } .pill.low { --c: #8b93a1; }
-.pill.preparing { --c: #7cc4ff; } .pill.progress { --c: #f5b86b; } .pill.done { --c: #7cf0c5; }
+.pill.high { --c: var(--oncall); } .pill.medium { --c: var(--holiday); } .pill.low { --c: #8b93a1; }
+.pill.preparing { --c: #7cc4ff; } .pill.progress { --c: var(--holiday); } .pill.done { --c: #7cf0c5; }
 .due { font: 11px var(--mono); color: var(--faint); }
 .due.soon { color: var(--holiday); } .due.late { color: var(--danger); }
 
@@ -733,3 +733,52 @@ a.btn { text-decoration: none; justify-content: center; }
 .rank-e { font-size: 17px; text-align: center; }
 .rank-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rank-v { font-size: 12px; color: var(--muted); }
+
+/* ---------- swipe an item: right = done, left = missed ---------- */
+.item.swipe { --dx: 0px; --p: 0; position: relative; overflow: hidden; touch-action: pan-y; }
+.item.swipe > :not(.sw-bg) { position: relative; z-index: 1; transform: translateX(var(--dx)); }
+.item.swipe.settling > :not(.sw-bg) { transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+.item.swipe.swiping { user-select: none; -webkit-user-select: none; }
+.sw-bg { position: absolute; inset: 0; z-index: 0; display: flex; align-items: center; padding: 0 14px; opacity: 0; pointer-events: none; }
+.sw-right { justify-content: flex-start; background: color-mix(in srgb, var(--s-done) 26%, var(--surface)); }
+.sw-left { justify-content: flex-end; background: color-mix(in srgb, var(--s-missed) 26%, var(--surface)); }
+.item.swipe[data-undo-right] .sw-right, .item.swipe[data-undo-left] .sw-left { background: color-mix(in srgb, var(--s-pending) 22%, var(--surface)); }
+.item.swipe[data-dir='right'] .sw-right, .item.swipe[data-dir='left'] .sw-left { opacity: calc(0.35 + var(--p) * 0.65); }
+.sw-bg .sicon { transform: scale(calc(0.6 + var(--p) * 0.4)); transition: transform 0.12s ease; }
+.item.swipe.armed .sw-bg .sicon { transform: scale(1.2); }
+@media (prefers-reduced-motion: reduce) { .item.swipe.settling > :not(.sw-bg) { transition: none; } }
+
+/* ---------- press & hold to drag an item to another day ---------- */
+.item.swipe { -webkit-touch-callout: none; }
+.item.dragging { opacity: 0.3; }
+.drag-ghost {
+  position: fixed; z-index: 300; margin: 0; pointer-events: none; list-style: none;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+  transform: scale(1.03); transition: none;
+}
+.drag-ghost .sw-bg { display: none; }
+body.is-dragging, body.is-dragging * { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+.day.drop-target { box-shadow: 0 0 0 2px var(--accent); }
+.day.drop-target.drop-full { box-shadow: 0 0 0 2px var(--danger); }
+
+/* ---------- pure black (OLED) ---------- */
+:root[data-theme='black'] {
+  --bg: #000000;
+  --surface: #0b0d10;
+  --surface-2: #060708;
+  --line: #181c22;
+  --line-2: #242a33;
+}
+:root[data-theme='black'] .wrapped { background-color: #000; }
+
+/* ---------- data page: the rarely used things, folded away ---------- */
+details.more { margin-top: 26px; }
+details.more > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px;
+  font: 13px var(--mono); color: var(--muted); padding: 12px 14px; border: 1px dashed var(--line-2); border-radius: 12px;
+}
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary .ic { transition: transform 0.2s ease; }
+details.more[open] > summary .ic { transform: rotate(90deg); }
+details.more[open] > summary { color: var(--text); border-style: solid; }
+.data-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }

@@ -16,7 +16,7 @@
     top: 0; right: auto; width: var(--side-w); height: 100dvh; padding: 28px 16px;
     display: flex; flex-direction: column; gap: 4px;
     border-top: 0; border-right: 1px solid var(--line);
-    background: rgba(11, 13, 16, 0.85);
+    background: color-mix(in srgb, var(--bg) 85%, transparent);
   }
   .nav-brand { display: flex; align-items: center; font: 600 20px var(--sans); letter-spacing: -0.02em; padding: 0 12px 22px; }
   .nav-brand .brand-mark { width: 30px; height: 30px; margin-right: 10px; border-radius: 8px; }

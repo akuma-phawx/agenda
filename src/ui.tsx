@@ -68,6 +68,10 @@ export function useToast() {
 }
 
 /** Horizontal swipe on a container: left = next, right = previous. Ignores mostly-vertical scrolls. */
+/** Set when an item row was swiped, so the week swipe underneath doesn't also change the week. */
+let lastItemSwipe = 0;
+export const noteItemSwipe = () => { lastItemSwipe = Date.now(); };
+
 export function useSwipe(onNext: () => void, onPrev: () => void) {
   const start = useRef<{ x: number; y: number } | null>(null);
   return {
@@ -81,6 +85,7 @@ export function useSwipe(onNext: () => void, onPrev: () => void) {
       const dx = t.clientX - start.current.x;
       const dy = t.clientY - start.current.y;
       start.current = null;
+      if (Date.now() - lastItemSwipe < 600) return; // that swipe marked an item, not a week change
       if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) (dx < 0 ? onNext : onPrev)();
     },
   };
