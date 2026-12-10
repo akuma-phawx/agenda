@@ -457,3 +457,19 @@ export const goalProgress = (s: State, track: { word: string; per: 'week' | 'mon
   }
   return n;
 };
+
+/** Put one item into the first free slot of a day. Returns false if the day is full. */
+export const addItem = (date: string, text: string, label?: string) => {
+  const day = getDay(state, date);
+  if (day.slots.every(isFilled)) return false;
+  mutate((s) => {
+    const d = s.days[date] ?? emptyDay();
+    const j = d.slots.findIndex((sl) => !isFilled(sl));
+    d.slots[j] = { text, status: 'pending' };
+    s.days[date] = d;
+  }, label ?? `added ${text}`);
+  return true;
+};
+
+/** Every item text you've written (to learn which emoji you use for what). */
+export const allItemTexts = (s: State) => Object.values(s.days).flatMap((d) => d.slots.filter(isFilled).map((x) => x.text));

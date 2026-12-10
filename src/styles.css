@@ -688,3 +688,48 @@ button.line.country-line:last-child { border-bottom: 0; }
 .select.sm, .input.sm { height: 36px; padding: 0 10px; font-size: 14px; margin-left: auto; }
 .cal-link { display: block; font: 11px var(--mono); color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; user-select: all; }
 a.btn { text-decoration: none; justify-content: center; }
+
+/* ---------- quick add ---------- */
+.quick { margin: -4px 0 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); transition: border-color 0.2s ease; }
+.quick:focus-within, .quick.open { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.quick-field { display: flex; align-items: center; gap: 10px; padding: 0 14px; }
+.quick-plus { color: var(--accent); font-size: 18px; }
+.quick-field input { flex: 1; min-width: 0; height: 46px; border: 0; background: none; color: var(--text); font: 16px var(--sans); outline: none; }
+.quick-field input::placeholder { color: var(--faint); }
+.quick-preview { display: flex; flex-direction: column; gap: 10px; padding: 10px 14px 12px; border-top: 1px dashed var(--line); }
+.quick-what { display: flex; align-items: baseline; gap: 8px; font-size: 16px; overflow-wrap: anywhere; }
+.quick-what b { color: var(--accent); font-weight: 500; font-size: 14px; }
+.quick-emoji { font-size: 20px; }
+.quick-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.quick-meta .btn { margin-left: auto; }
+.quick-choices { display: flex; gap: 4px; }
+.quick-choices .chip { min-width: 34px; height: 30px; padding: 0 6px; justify-content: center; font-size: 16px; }
+.steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.45; }
+.steps ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.steps code:not(.cal-link) { font: 12px var(--mono); background: var(--surface-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+.steps .cal-link { margin: 6px 0; cursor: copy; }
+
+/* ---------- stats ---------- */
+.stats-link { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; gap: 4px 10px; align-items: center; width: 100%; text-align: left; color: inherit; margin-top: 10px; }
+.stats-link .label { grid-column: 1; }
+.stats-link > .mono { grid-column: 1; }
+.stats-link > .ic { grid-column: 2; grid-row: 1 / 3; }
+.sbars { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.sbars-plot { display: flex; align-items: stretch; gap: 6px; height: 150px; padding-bottom: 2px; border-bottom: 1px solid var(--line); }
+.sbar { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; border: 0; background: none; color: var(--muted); padding: 0; cursor: pointer; }
+.sbar-val { height: 14px; font: 500 11px var(--mono); color: var(--text); }
+.sbar-track { flex: 1; width: 100%; max-width: 30px; display: flex; align-items: flex-end; }
+.sbar-track i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--accent) 55%, var(--surface)); transition: background 0.15s ease; }
+.sbar.best .sbar-track i { background: var(--accent); }
+.sbar.on .sbar-track i, .sbar:hover .sbar-track i { background: var(--accent); box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px color-mix(in srgb, var(--accent) 60%, transparent); }
+.sbar.none .sbar-lbl { opacity: 0.5; }
+.sbar-lbl { font: 11px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.sbars-read { font-size: 12px; color: var(--muted); min-height: 18px; }
+.sbars-read b { color: var(--text); font-weight: 500; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 420px) { .grid-2 { grid-template-columns: 1fr; } }
+.rank { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rank li { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; font-size: 14px; }
+.rank-e { font-size: 17px; text-align: center; }
+.rank-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank-v { font-size: 12px; color: var(--muted); }
