@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { daysUntilMonthEnd, fmtMonthShort, fmtShort, today } from '../dates';
-import { isDone, mutate, uid, useApp } from '../store';
+import { goalProgress, isDone, mutate, uid, useApp } from '../store';
 import type { Goal, GoalStatus, Priority } from '../types';
 import { Gifts } from './Gifts';
 import { Birthdays } from './Birthdays';
-import { Sheet } from '../ui';
+import { NumInput, Sheet } from '../ui';
+import { Repeat } from 'lucide-react';
 import { Cake, Check, ClipboardList, Gift as GiftI, Hourglass, Ic, Target, Flag as FlagI } from '../icons';
 
 const STATUS_LABEL: Record<GoalStatus, string> = { preparing: 'preparing', progress: 'in progress', done: 'completed' };
@@ -108,6 +109,24 @@ function GoalCard({ g, onEdit }: { g: Goal; onEdit: () => void }) {
         <span className="due ico-line" style={{ gap: 5 }}><Ic i={Target} />{g.target ? fmtMonthShort(g.target) : 'no date'}</span>
         {due && <span className={`tag ${due.cls === 'late' ? 'bad' : due.cls === 'soon' ? 'warn' : ''}`}>{due.txt}</span>}
       </div>
+      {g.track?.word && <GoalTrack g={g} />}
+    </div>
+  );
+}
+
+/** "💪 workout 7/12 this month": how often the tracked word was done in the agenda. */
+function GoalTrack({ g }: { g: Goal }) {
+  const s = useApp();
+  const tr = g.track!;
+  const n = goalProgress(s, tr);
+  const pct = Math.min(100, (n / Math.max(1, tr.target)) * 100);
+  return (
+    <div className="goal-track">
+      <span className="spread">
+        <span className="mono" style={{ fontSize: 12 }}><Ic i={Repeat} /> “{tr.word}” this {tr.per}</span>
+        <span className={`tag${n >= tr.target ? ' ok' : ''}`}>{n >= tr.target && <Ic i={Check} />}{n}/{tr.target}</span>
+      </span>
+      <span className="ach-bar"><i style={{ width: `${pct}%` }} /></span>
     </div>
   );
 }
@@ -159,6 +178,17 @@ function GoalEditor({ goal, categories, onClose }: { goal: Goal; categories: str
         <label className="field"><span className="label">notes</span>
           <textarea className="textarea" value={g.notes} onChange={(e) => up('notes', e.target.value)} />
         </label>
+        <div className="field"><span className="label">track it from the agenda (optional)</span>
+          <div className="track-row">
+            <input className="input" value={g.track?.word ?? ''} placeholder="workout" autoCapitalize="off"
+              onChange={(e) => up('track', e.target.value ? { word: e.target.value, target: g.track?.target ?? 8, per: g.track?.per ?? 'month' } : null)} />
+            <NumInput value={g.track?.target ?? null} placeholder="×" onChange={(n) => g.track && up('track', { ...g.track, target: n ?? 1 })} />
+            <select className="select" value={g.track?.per ?? 'month'} disabled={!g.track} onChange={(e) => g.track && up('track', { ...g.track, per: e.target.value as 'week' | 'month' })}>
+              <option value="week">per week</option><option value="month">per month</option>
+            </select>
+          </div>
+          <span className="faint mono" style={{ fontSize: 11 }}>counts things marked done whose text contains this word</span>
+        </div>
         {!isNew && <button className="btn danger" onClick={del}>delete goal</button>}
       </div>
     </Sheet>

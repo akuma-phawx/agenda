@@ -3,6 +3,8 @@ import { addDays, addMonths, clampStart, dayNum, daysInMonth, dow, fmtMonth, fmt
 import { getDay, hasMark, isDone, isFilled, kgSeries, nextStatus, nowMins, STATUS, timeOf, toggleMark, updateDay, useApp, planned, perfectStreak } from '../store';
 import { CrownIcon, useSwipe } from '../ui';
 import { shareImage, yearPoster } from '../poster';
+import { Routines } from './Routines';
+import { Repeat } from 'lucide-react';
 import { Image as ImageIcon } from 'lucide-react';
 import { Cake, ChartColumn, ChevronLeft, ChevronRight, Flame, GROUP_ICON, Ic, MapPin, MARK_ICON, Plus, Scale, Search as SearchI, StatusIcon, CalendarDays as CalendarDaysIcon } from '../icons';
 import type { Day, MarkKind, Slot, State, Status } from '../types';
@@ -25,6 +27,7 @@ export function Calendar() {
   const [editing, setEditing] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [review, setReview] = useState<string | null>(null);
+  const [routines, setRoutines] = useState(false);
   const setM = (m: Mode) => { setMode(m); localStorage.setItem('calMode', m); };
 
   return (
@@ -42,17 +45,18 @@ export function Calendar() {
       </header>
 
       {mode === 'year' && <Year year={Number(anchor.slice(0, 4))} setAnchor={setAnchor} onOpen={setEditing} onMonth={(m) => { setAnchor(m + '-01'); setM('month'); }} />}
-      {mode === 'week' && <Week start={weekStart(anchor)} setAnchor={setAnchor} onOpen={setEditing} />}
+      {mode === 'week' && <Week start={weekStart(anchor)} setAnchor={setAnchor} onOpen={setEditing} onRoutines={() => setRoutines(true)} />}
       {mode === 'month' && <Month mkey={monthKey(anchor)} setAnchor={setAnchor} onOpen={setEditing} onWeek={(d) => { setAnchor(d); setM('week'); }} onReview={setReview} />}
 
       {editing && <DayEditor date={editing} onDate={setEditing} onClose={() => setEditing(null)} />}
+      {routines && <Routines onClose={() => setRoutines(false)} />}
       {searching && <Search onClose={() => setSearching(false)} onOpen={(d) => { setSearching(false); setAnchor(d); setEditing(d); }} />}
       {review && <MonthReview mkey={review} onClose={() => setReview(null)} onOpenDay={(d) => { setReview(null); setAnchor(d); setEditing(d); }} />}
     </>
   );
 }
 
-function Week({ start, setAnchor, onOpen }: { start: string; setAnchor: (d: string) => void; onOpen: (d: string) => void }) {
+function Week({ start, setAnchor, onOpen, onRoutines }: { start: string; setAnchor: (d: string) => void; onOpen: (d: string) => void; onRoutines: () => void }) {
   const s = useApp();
   const t = today();
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
@@ -69,7 +73,7 @@ function Week({ start, setAnchor, onOpen }: { start: string; setAnchor: (d: stri
   return (
     <>
       <div className="cal-toolbar">
-        <span className="cal-range">{weekRange(start)}</span>
+        <span className="cal-range">{weekRange(start)}<button className="btn sm routines-btn" onClick={onRoutines} aria-label="Routines: repeating items and templates"><Ic i={Repeat} />routines</button></span>
         <div className="cal-nav">
           <button className="btn" disabled={!canPrev} onClick={() => go(-7)}><Ic i={ChevronLeft} />prev</button>
           <button className="btn accent" onClick={() => { setDir(''); setAnchor(t); }}>this week</button>
@@ -129,6 +133,7 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
               <li key={i} className={`item slot s-${sl.status}`}>
                 <button className="item-text" onClick={() => onOpen(date)}>
                   <ItemText slot={sl} late={isToday && sl.status === 'pending'} />
+                  {sl.rid && <Ic i={Repeat} className="rep" label="repeats" />}
                 </button>
                 <button
                   className="st"
@@ -430,7 +435,6 @@ function Year({ year, setAnchor, onOpen, onMonth }: { year: number; setAnchor: (
         <div className="cal-nav">
           <button className="btn" disabled={year <= Number(START.slice(0, 4))} onClick={() => setAnchor(`${year - 1}-01-01`)}><Ic i={ChevronLeft} />{year - 1}</button>
           <button className="btn accent" onClick={() => setAnchor(t)}>this year</button>
-          <button className="btn" disabled={posting} onClick={savePoster}><Ic i={ImageIcon} />{posting ? 'drawing…' : 'poster'}</button>
           <button className="btn" onClick={() => setAnchor(`${year + 1}-01-01`)}>{year + 1}<Ic i={ChevronRight} /></button>
         </div>
       </div>
@@ -470,6 +474,7 @@ function Year({ year, setAnchor, onOpen, onMonth }: { year: number; setAnchor: (
         <div className="stat"><div className="v">{stats.tracked}</div><div className="k">days tracked</div></div>
         <div className="stat"><div className="v">{stats.missed}</div><div className="k">missed</div></div>
       </div>
+      <button className="btn poster-btn" disabled={posting} onClick={savePoster}><Ic i={ImageIcon} />{posting ? 'drawing…' : `share ${year} as a poster`}</button>
     </>
   );
 }

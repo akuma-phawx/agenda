@@ -1,11 +1,13 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { addDays, fmtLong, fmtShort, START } from '../dates';
-import { getDay, hasMark, isFilled, moveSlot, moveUnfinished, mutate, unfinished, slotName, STATUS, toggleMark, updateDay, useApp } from '../store';
+import { applyTemplate, getDay, hasMark, isFilled, moveSlot, moveUnfinished, mutate, unfinished, slotName, STATUS, toggleMark, updateDay, useApp } from '../store';
 import { SLOTS, type Status as SlotStatus } from '../types';
-import type { Day, Slot, Status } from '../types';
+import type { Day, Recurring, Slot, Status, Template } from '../types';
 import { NumInput, Sheet, useToast } from '../ui';
 import { codeToEmoji, COUNTRIES, countryName, emojiToCode, Flag } from '../flags';
 import { birthdaysOn, turns } from '../birthdays';
+import { Repeat } from 'lucide-react';
+import { daysTxt, newRule, RepeatEditor, TemplateChips, TemplateEditor } from './Routines';
 import { ArrowRight, Cake, Check, ChevronLeft, ChevronRight, Globe, Ic, MapPin, MARK_ICON, Scale, StatusIcon, X } from '../icons';
 
 const DEFAULT_FLAGS = ['🇳🇱', '🇬🇷', '🇧🇬', '🇦🇪', '🇮🇹', '🇩🇪', '🇧🇪'];
@@ -17,6 +19,8 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
   const [until, setUntil] = useState(addDays(date, 6));
   const [toast, show] = useToast();
   const [picking, setPicking] = useState(false);
+  const [rule, setRule] = useState<Recurring | null>(null);
+  const [tpl, setTpl] = useState<Template | null>(null);
   const move = (ref: number, to: string) => {
     const t = day.slots[ref].text;
     const err = moveSlot(date, ref, to, `${t.length > 22 ? t.slice(0, 21) + '…' : t || slotName(ref)} moved to ${to === addDays(date, 1) ? 'tomorrow' : fmtShort(to)}`);
@@ -63,6 +67,10 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
           ))}
         </div>
 
+        <TemplateChips date={date}
+          onApply={(tp) => { const r = applyTemplate(date, tp.items, tp.name); if (!r.added) show(r.skipped ? 'Day is full' : 'Already on this day'); }}
+          onSaveDay={() => setTpl({ id: '', name: '', items: day.slots.filter(isFilled).map((x) => x.text) })} />
+
         {birthdaysOn(s, date).map((b) => (
           <div key={b.id} className="bday-line"><Ic i={Cake} /> <b>{b.name}</b>'s birthday{turns(b, date) ? ` · turns ${turns(b, date)}` : ''}{b.note ? <span className="faint"> · {b.note}</span> : null}</div>
         ))}
@@ -104,6 +112,8 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
         {day.slots.map((p, i) => (
           <SlotEditor key={i} label={`${i + 1}`} slot={p} placeholder={i === 0 ? 'e.g. 19:30 haircut' : 'something to do'}
             date={date} onMove={(to) => move(i, to)}
+            rule={p.rid ? s.recurring.find((r) => r.id === p.rid) : undefined}
+            onRepeat={(rule) => setRule(rule ?? newRule(p.text, date))}
             onChange={(v, l) => set((d) => (d.slots[i] = v), l)}
             presets={[
               { label: '💻 wfh', slot: { text: '💻 wfh', status: 'pending' } },
@@ -114,6 +124,8 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
         <p className="faint mono" style={{ fontSize: 11, margin: 0 }}>max {SLOTS} things a day. changes save automatically.</p>
       </div>
       {toast}
+      {rule && <RepeatEditor rule={rule} onClose={() => setRule(null)} />}
+      {tpl && <TemplateEditor tpl={tpl} onClose={() => setTpl(null)} />}
       {picking && <CountryPicker current={day.loc} onClose={() => setPicking(false)} onPick={(loc) => { set((d) => (d.loc = loc)); setPicking(false); }} />}
     </Sheet>
   );
@@ -149,9 +161,10 @@ function CountryPicker({ current, onPick, onClose }: { current: string; onPick: 
 
 const SLOT_STATUSES: SlotStatus[] = ['pending', 'done', 'missed'];
 
-function SlotEditor({ label, slot, placeholder, onChange, presets, date, onMove }: {
+function SlotEditor({ label, slot, placeholder, onChange, presets, date, onMove, rule, onRepeat }: {
   label: string; slot: Slot; placeholder: string; onChange: (s: Slot, undoLabel?: string) => void;
   presets: { label: string; slot: Slot }[]; date: string; onMove: (to: string) => void;
+  rule?: Recurring; onRepeat: (rule?: Recurring) => void;
 }) {
   const [moving, setMoving] = useState(false);
   const [to, setTo] = useState(addDays(date, 1));
@@ -185,6 +198,7 @@ function SlotEditor({ label, slot, placeholder, onChange, presets, date, onMove 
             ))}
           </div>
           <span style={{ flex: 1 }} />
+          <button className={`btn sm${rule ? ' accent' : ''}`} onClick={() => onRepeat(rule)} title={rule ? `repeats ${daysTxt(rule.days)}` : 'repeat this on certain weekdays'}><Ic i={Repeat} />{rule ? daysTxt(rule.days) : 'repeat'}</button>
           <button className={`btn sm${moving ? ' accent' : ''}`} onClick={() => { setMoving(!moving); setTo(addDays(date, 1)); }}>move</button>
           <button className="btn sm" onClick={() => onChange({ text: '', status: 'free' }, `${slot.text.slice(0, 20)} cleared`)}>clear</button>
         </div>
