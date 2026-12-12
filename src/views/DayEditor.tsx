@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { addDays, fmtLong, fmtShort, START } from '../dates';
-import { applyTemplate, getDay, hasMark, isFilled, moveSlot, moveUnfinished, mutate, unfinished, slotName, STATUS, toggleMark, updateDay, useApp } from '../store';
+import { applyTemplate, getDay, hasMark, isFilled, moveSlot, moveUnfinished, mutate, setKg, setKgSkip, unfinished, slotName, STATUS, toggleMark, updateDay, useApp } from '../store';
 import { SLOTS, type Status as SlotStatus } from '../types';
 import type { Day, Recurring, Slot, Status, Template } from '../types';
 import { NumInput, Sheet, useToast } from '../ui';
@@ -8,7 +8,7 @@ import { codeToEmoji, COUNTRIES, countryName, emojiToCode, Flag } from '../flags
 import { birthdaysOn, turns } from '../birthdays';
 import { Repeat } from 'lucide-react';
 import { daysTxt, newRule, RepeatEditor, TemplateChips, TemplateEditor } from './Routines';
-import { ArrowRight, Cake, Check, ChevronLeft, ChevronRight, Globe, Ic, MapPin, MARK_ICON, Scale, StatusIcon, X } from '../icons';
+import { ArrowRight, Cake, Check, ChevronLeft, ChevronRight, CircleSlash, Globe, Ic, MapPin, MARK_ICON, Scale, StatusIcon, X } from '../icons';
 
 const DEFAULT_FLAGS = ['🇳🇱', '🇬🇷', '🇧🇬', '🇦🇪', '🇮🇹', '🇩🇪', '🇧🇪'];
 
@@ -88,10 +88,17 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
               {day.loc ? <><Flag loc={day.loc} size="lg" /><span className="loc-name">{countryName(day.loc)}</span></> : <span className="faint">none · tap to pick</span>}
             </span>
           </button>
-          <label className="field" style={{ width: 110 }}>
-            <span className="label"><Ic i={Scale} />kg</span>
-            <NumInput value={day.kg} onChange={(n) => set((d) => (d.kg = n))} placeholder="—" />
-          </label>
+          <div className="field kg-field">
+            <span className="label kg-label">
+              <span><Ic i={Scale} />kg</span>
+              {day.kg == null && (
+                <button className={`kg-skip-mini${day.kgSkip ? ' on' : ''}`} onClick={() => setKgSkip(date, !day.kgSkip)} aria-pressed={!!day.kgSkip} title={day.kgSkip ? 'Skipped: tap to undo' : 'No weigh-in this day'}>
+                  {day.kgSkip ? 'undo' : <><Ic i={CircleSlash} />skip</>}
+                </button>
+              )}
+            </span>
+            <NumInput value={day.kg} onChange={(n) => setKg(date, n)} placeholder={day.kgSkip ? 'skipped' : '—'} />
+          </div>
         </div>
         <div className="row">
           {flags.map((f) => (

@@ -33,6 +33,8 @@ export const SLOTS = 5;
 export interface Day {
   loc: string;
   kg: number | null;
+  /** No weigh-in on purpose ("skip today"). Only set while kg is empty. */
+  kgSkip?: boolean;
   slots: Slot[]; // always SLOTS long
 }
 

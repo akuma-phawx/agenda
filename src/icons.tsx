@@ -11,7 +11,7 @@ export {
   Cloud, CloudOff, Dumbbell, Flame, Gift, Globe, HandCoins, HardDrive, History, Hourglass, House, Laptop, ListChecks, MapPin,
   PartyPopper, PiggyBank, Plane, Plus, RefreshCw, Scale, Search, Settings, Siren, Sparkles, Sun, Target, TreePalm, TreePine,
   Trash2, TriangleAlert, Upload, Download, Users, Wallet, Wifi, WifiOff, X, Building2, Handshake, Heart, Luggage, Banknote,
-  Smartphone, ShieldCheck, Package, Archive, Trophy, Unplug, ClipboardList, Flag,
+  Smartphone, ShieldCheck, Package, Archive, Trophy, Unplug, ClipboardList, Flag, CircleSlash,
 } from 'lucide-react';
 
 /** An icon sized to the surrounding text. */

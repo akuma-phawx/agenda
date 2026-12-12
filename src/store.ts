@@ -158,6 +158,7 @@ export const normalize = (raw: Partial<State>): State => {
       if (typeof sl.rid === 'string') out.rid = sl.rid;
       return out;
     });
+    if (d.kg != null || d.kgSkip !== true) delete d.kgSkip;
     s.days[k] = d;
   }
   return s;
@@ -300,6 +301,13 @@ export const perfectStreak = (s: State) => {
   }
   return n;
 };
+
+/** Weight for a day: a number clears "skipped", empty keeps it as is. */
+export const setKg = (date: string, kg: number | null) =>
+  updateDay(date, (d) => { d.kg = kg; if (kg != null) delete d.kgSkip; });
+/** Mark a day as "no weigh-in" (or take it back). */
+export const setKgSkip = (date: string, on: boolean) =>
+  updateDay(date, (d) => { if (on) { d.kg = null; d.kgSkip = true; } else delete d.kgSkip; }, on ? 'weigh-in skipped' : 'skip removed');
 
 /** Weigh-ins in [from, to], oldest first. */
 export const kgSeries = (s: State, from: string, to: string) =>

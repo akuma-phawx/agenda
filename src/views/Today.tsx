@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { BACKUP_EVERY, backupAge, exportBackup } from '../backup';
 import { backupNow, clientId, connect, driveBackupDue, driveEnabled, lastDriveBackupDay, tokenValid, useDrive } from '../drive';
 import { addDays, addMonths, daysUntilMonthEnd, dow, fmtMonthShort, fmtShort, monthKey, parse, today } from '../dates';
-import { eur, getDay, kgSeries, markMissed, moveUnfinished, mutate, nowMins, timeOf, unfinished, updateDay, useApp } from '../store';
+import { eur, getDay, kgSeries, markMissed, setKg, setKgSkip, moveUnfinished, mutate, nowMins, timeOf, unfinished, updateDay, useApp } from '../store';
 import type { MarkKind, State } from '../types';
 import { NumInput, useToast, useWide } from '../ui';
 import { DayCard, KgRangeToggle, KgSpark, StatusLegend, StreakTiles, useKgRange } from './Calendar';
@@ -11,7 +11,7 @@ import { payDate } from './Money';
 import { MonthReview, monthReview, reviewMonthForToday } from './Review';
 import { daysUntil, nextDate, turns, upcomingBirthdays } from '../birthdays';
 import { GroupPill, whenTxt } from './Birthdays';
-import { AlarmClock, ArrowRight, Banknote, Cake, ChartColumn, ChevronRight, Cloud, HardDrive, Hourglass, Ic, MARK_ICON, Plane, Scale, Settings, Target, X } from '../icons';
+import { AlarmClock, ArrowRight, Banknote, Cake, ChartColumn, ChevronRight, CircleSlash, Cloud, HardDrive, Hourglass, Ic, MARK_ICON, Plane, Scale, Settings, Target, X } from '../icons';
 import { currentOrNextTrip, tripDays } from '../travel';
 import { FlagCode, placeName } from '../flags';
 import { AchievementsCard, DayHero } from './Hero';
@@ -136,19 +136,28 @@ export function Today({ openData }: { openData: () => void }) {
                 <div className="kg-quick">
                   <label className="field">
                     <span className="label"><Ic i={Scale} />today</span>
-                    <NumInput value={day.kg} onChange={(n) => updateDay(t, (d) => { d.kg = n; })} placeholder="—" />
+                    <NumInput value={day.kg} onChange={(n) => setKg(t, n)} placeholder={day.kgSkip ? 'skipped' : '—'} />
                   </label>
                   <label className="field" style={{ width: 110 }}>
                     <span className="label">goal</span>
                     <NumInput value={s.settings.kgGoal} onChange={(n) => mutate((st) => { st.settings.kgGoal = n; })} placeholder="—" />
                   </label>
                 </div>
-                {prev && (
-                  <span className="mono faint" style={{ fontSize: 12 }}>
-                    last: {prev.kg} kg on {fmtShort(prev.d)}
-                    {day.kg != null && <> · {day.kg - prev.kg >= 0 ? '+' : ''}{(day.kg - prev.kg).toFixed(2)}</>}
-                  </span>
-                )}
+                <div className="spread kg-line">
+                  {prev ? (
+                    <span className="mono faint" style={{ fontSize: 12 }}>
+                      last: {prev.kg} kg on {fmtShort(prev.d)}
+                      {day.kg != null && <> · {day.kg - prev.kg >= 0 ? '+' : ''}{(day.kg - prev.kg).toFixed(2)}</>}
+                    </span>
+                  ) : <span />}
+                  {day.kgSkip ? (
+                    <button className="chip on kg-skip" style={{ ['--c' as string]: 'var(--muted)' }} onClick={() => setKgSkip(t, false)} aria-label="Skipped today. Tap to undo">
+                      <Ic i={CircleSlash} />skipped · undo
+                    </button>
+                  ) : day.kg == null && (
+                    <button className="chip ghost kg-skip" onClick={() => setKgSkip(t, true)}><Ic i={CircleSlash} />skip today</button>
+                  )}
+                </div>
                 <KgSpark points={series} goal={s.settings.kgGoal} />
                 <div className="spread">
                   <span className="mono faint" style={{ fontSize: 11 }}>{kgRange === '30d' ? 'last 30 days' : 'this month'}</span>

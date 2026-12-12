@@ -31,7 +31,7 @@ It's built mobile-first and also works as a **desktop web app**: from 900 px wid
 
 | Tab | What it does |
 | --- | --- |
-| **◉ today** | **⏰ Next up** (next timed item with a countdown), items left over from the past week, today's and tomorrow's day cards. In the last days of a month and the first days of the next, a card opens that month's review. Quick weigh-in with a goal line on a weight chart (**30 days** by default, or **this month**; the choice is remembered and also applies to the month view). Perfect-day streak. **Coming up**: next on call, day off, holiday and payday with a countdown. The three goals due next. A backup reminder when needed. ⚙ opens **data**. |
+| **◉ today** | **⏰ Next up** (next timed item with a countdown), items left over from the past week, today's and tomorrow's day cards. In the last days of a month and the first days of the next, a card opens that month's review. Quick weigh-in with a goal line on a weight chart (no weigh-in today? **skip today** marks it as skipped, so it's a choice rather than a gap) (**30 days** by default, or **this month**; the choice is remembered and also applies to the month view). Perfect-day streak. **Coming up**: next on call, day off, holiday and payday with a countdown. The three goals due next. A backup reminder when needed. ⚙ opens **data**. |
 | **▦ agenda** | **Week** view (cards per day), **month** view (calendar grid) and **year** heatmap. Swipe left/right or use prev / this / next. Tap a day to edit it. In month view, **tap sets** marks days off, on-call days or holidays with one tap each. **🔍 Search** finds any item across the year. **📊 Month review** sums up a month. |
 | **◎ goals** | Life goals grouped **by area** or **by date**, with priority, status (📋 preparing → ⏳ in progress → ✅ completed, tap to advance), and time left. Switch at the top to **🎄** the Christmas gift list or **🎂** birthdays. |
 | **€ money** | Monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. Next payday countdown. **🤝 Owed to me:** money people owe you, with total outstanding, how long ago, ✓ paid back (paid ones tucked away). |
@@ -85,6 +85,7 @@ Each day has:
 - **📍 location**: a country (pick from recent flags or **🌍 all**, searchable) or a free-text place. Flags are SVGs from [flag-icons](https://github.com/lipis/flag-icons), so they look the same on every device; each one downloads the first time it's shown and then works offline. "Same until…" fills a whole trip at once.
 - **⚖ kg**: optional weigh-in.
 - **5 slots**: up to five things to do, in any order. Times inside the text (`19:30 haircut`) are picked up automatically.
+- **Weight**: kg for the day, or **skip** when you didn't weigh in. A skipped day shows ⊘ skipped on the week card, and is counted in the week stats and on the stats page (days weighed / skipped in the last 30 days). Typing a weight replaces the skip. A skip isn't a weigh-in, so it still breaks the 7-days-in-a-row badge.
 - **Day type**: 🏖 day off, 🚨 on call, 🎉 public holiday.
 
 Empty slots show as one dashed **N free · tap to add** row, so you can see how much room the day has left.

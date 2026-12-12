@@ -72,6 +72,15 @@ export function computeStats(s: State, t = today()) {
     const den = xs.reduce((a, x) => a + (x - mx) ** 2, 0);
     if (den > 0) perWeek = (xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / den) * 7;
   }
+  // how regular: weigh-ins and skips over the last 30 days (or since the start)
+  const from30 = addDays(t, -29) > START ? addDays(t, -29) : START;
+  let span = 0, weighed = 0, skippedKg = 0;
+  for (let d = from30; d <= t; d = addDays(d, 1)) {
+    span++;
+    const day = getDay(s, d);
+    if (day.kg != null) weighed++;
+    else if (day.kgSkip) skippedKg++;
+  }
   const goal = s.settings.kgGoal;
   const now = kg.length ? kg[kg.length - 1].kg : null;
   let goalDate: string | null = null;
@@ -93,7 +102,7 @@ export function computeStats(s: State, t = today()) {
     months: [...byMonth.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([m, r]) => ({ m, ...r, p: pct(r) })),
     parts: (Object.entries(byPart) as [keyof typeof byPart, Ratio][]).map(([k, r]) => ({ k, ...r, p: pct(r) })).filter((x) => x.total > 0),
     mostDone, skipped,
-    weight: { first: kg[0] ?? null, now, min: kg.length ? Math.min(...kg.map((p) => p.kg)) : null, perWeek, goal, goalDate, series: kg.slice(-60) },
+    weight: { first: kg[0] ?? null, now, min: kg.length ? Math.min(...kg.map((p) => p.kg)) : null, perWeek, goal, goalDate, series: kg.slice(-60), span, weighed, skipped: skippedKg },
     year: { y, trips: trips.length, countries: new Set(trips.map((x) => x.country)).size, daysAway },
   };
 }

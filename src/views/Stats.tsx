@@ -103,6 +103,7 @@ export function StatsView({ onClose }: { onClose: () => void }) {
               <div className="stats">
                 <div className="stat"><div className="v">{w.now.toFixed(1)}</div><div className="k">kg now{w.first ? ` · ${(w.now - w.first.kg >= 0 ? '+' : '')}${(w.now - w.first.kg).toFixed(1)} since ${fmtShort(w.first.d)}` : ''}</div></div>
                 {w.perWeek != null && <div className="stat"><div className="v">{w.perWeek >= 0 ? '+' : ''}{w.perWeek.toFixed(2)}</div><div className="k">kg a week (last 30 days)</div></div>}
+                <div className="stat"><div className="v">{w.weighed}<span className="faint">/{w.span}</span></div><div className="k">days weighed{w.skipped ? ` · ${w.skipped} skipped` : ''}</div></div>
                 {w.goal != null && <div className="stat"><div className="v">{w.goal}</div><div className="k">{w.goalDate ? `goal ≈ ${fmtShort(w.goalDate)} at this pace` : Math.abs(w.goal - w.now) < 0.1 ? 'goal reached ✓' : 'goal · not heading there yet'}</div></div>}
               </div>
               <KgSpark points={w.series} goal={w.goal} />
