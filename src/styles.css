@@ -421,10 +421,6 @@ button.country.on { color: var(--accent); }
 .gift-note { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
 .gift-note.empty { color: var(--faint); font: 12px var(--mono); }
 .gift-row.bought .gift-note { color: var(--muted); }
-/* money owed to me: same row as gifts + an amount column */
-.owed-row { grid-template-columns: 34px minmax(0, 1fr) auto; }
-.owed-amt { font-family: var(--mono); font-size: 14px; white-space: nowrap; }
-.owed-row.bought .owed-amt { color: var(--muted); text-decoration: line-through; }
 
 /* birthdays */
 .tag.bday { --c: #ff9ad5; }
@@ -527,7 +523,6 @@ button.line.country-line:last-child { border-bottom: 0; }
 .mbday .ic { font-size: 10px; color: #ff9ad5; }
 .cov-tick .ic { font-size: 12px; stroke-width: 2.6; }
 .bday-card .ico-line > .ic, .bday-line .ic { color: #ff9ad5; }
-.owed-meta { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .trip-pill { align-self: center; }
 .status-row button { display: inline-flex; align-items: center; gap: 6px; }
 .status-legend span { gap: 6px; }

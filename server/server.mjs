@@ -6,7 +6,6 @@
 //                                   409 + the server copy if someone else saved since `base`
 //   GET  /api/snapshots           → [{ id, version, savedAt, bytes }]  (hourly history, newest first)
 //   GET  /api/snapshots/:id       → { version, savedAt, state }
-//   POST /api/add                 ← { text: "gym tomorrow at 18:00" } → adds "💪 18:00 gym" (Siri / Shortcuts)
 //   + notifications, calendar feed, daily email: see features.mjs
 //
 // Every /api call except /health needs `Authorization: Bearer <SYNC_TOKEN>`.
@@ -26,8 +25,6 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import pg from 'pg';
 import { handleCalendar, handleFeatures, setupFeatures } from './features.mjs';
-import { localNow } from './agenda.mjs';
-import { parseQuick } from './quickadd.mjs';
 
 const PORT = Number(process.env.PORT || 8080);
 const TOKEN = process.env.SYNC_TOKEN || '';
@@ -158,48 +155,6 @@ async function writeState(client, json) {
   return saved;
 }
 
-const DOW = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const spokenDay = (date, today) => {
-  const d = new Date(date + 'T12:00:00Z');
-  const name = `${DOW[(d.getUTCDay() + 6) % 7]} ${d.getUTCDate()} ${d.toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' })}`;
-  const tomorrow = new Date(new Date(today + 'T12:00:00Z').getTime() + 86_400_000).toISOString().slice(0, 10);
-  return date === today ? 'today' : date === tomorrow ? `tomorrow, ${name}` : name;
-};
-
-/**
- * POST /api/add  { text: "gym tomorrow at 18:00" } → puts "💪 18:00 gym" in the first free slot of that day.
- * Made for Siri / Shortcuts: the reply's `say` is a sentence to read out. Devices pick the change up on their next sync.
- */
-async function quickAdd(req, res) {
-  const body = await readJson(req);
-  const input = String(body?.text ?? body?.input ?? '').trim().slice(0, 300);
-  if (!input) return send(res, 400, { error: 'nothing to add', say: "I didn't catch what to add." });
-  const now = localNow();
-  const client = await pool.connect();
-  try {
-    await client.query('begin');
-    const row = (await client.query('select version, data from agenda_state where id = 1 for update')).rows[0];
-    const s = row?.data;
-    if (!s?.days) { await client.query('rollback'); return send(res, 409, { error: 'no agenda yet', say: 'Your agenda is not on the server yet. Open the app and connect sync first.' }); }
-    const history = Object.values(s.days).flatMap((d) => (d.slots || []).map((x) => x.text)).filter((x) => x && x.trim());
-    const r = parseQuick(input, { today: now.date, nowMins: now.mins, history });
-    if (!r.text) { await client.query('rollback'); return send(res, 400, { error: 'no item text', say: 'I heard when, but not what to add.' }); }
-    const day = s.days[r.date] ?? { loc: '', kg: null, slots: Array.from({ length: 5 }, () => ({ text: '', status: 'free' })) };
-    const j = day.slots.findIndex((x) => !x.text || !x.text.trim());
-    if (j < 0) { await client.query('rollback'); return send(res, 409, { error: 'day is full', say: `${spokenDay(r.date, now.date)} is already full, all 5 slots are taken.` }); }
-    day.slots[j] = { text: r.full, status: 'pending' };
-    s.days[r.date] = day;
-    const saved = await writeState(client, JSON.stringify(s));
-    await client.query('commit');
-    send(res, 200, { ok: true, date: r.date, text: r.full, version: saved.version, say: `Added ${r.time ? `${r.text} at ${r.time}` : r.text}, ${spokenDay(r.date, now.date)}.` });
-  } catch (e) {
-    await client.query('rollback').catch(() => {});
-    throw e;
-  } finally {
-    client.release();
-  }
-}
-
 async function putState(req, res) {
   const body = await readJson(req);
   const base = Number(body?.base);
@@ -257,7 +212,6 @@ async function handle(req, res) {
     return send(res, 200, asState(row));
   }
   if (path === '/api/state' && req.method === 'PUT') return putState(req, res);
-  if (path === '/api/add' && req.method === 'POST') return quickAdd(req, res);
 
   if (path === '/api/snapshots' && req.method === 'GET') {
     const { rows } = await pool.query('select id, version, saved_at, bytes from agenda_snapshots order by id desc limit 200');
