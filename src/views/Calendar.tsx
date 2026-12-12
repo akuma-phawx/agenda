@@ -7,7 +7,7 @@ import { Routines } from './Routines';
 import { StatsView } from './Stats';
 import { Repeat } from 'lucide-react';
 import { Image as ImageIcon } from 'lucide-react';
-import { Cake, ChartColumn, ChevronLeft, ChevronRight, Flame, GROUP_ICON, Ic, MapPin, MARK_ICON, Plus, Scale, Search as SearchI, StatusIcon, CalendarDays as CalendarDaysIcon } from '../icons';
+import { Cake, ChartColumn, ChevronLeft, ChevronRight, CircleSlash, Flame, GROUP_ICON, Ic, MapPin, MARK_ICON, Plus, Scale, Search as SearchI, StatusIcon, CalendarDays as CalendarDaysIcon } from '../icons';
 import type { Day, MarkKind, Slot, State, Status } from '../types';
 import { DayEditor } from './DayEditor';
 import { Flag } from '../flags';
@@ -122,7 +122,8 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
           {birthdaysOn(s, date).map((b) => (
             <span key={b.id} className="tag bday"><Ic i={Cake} />{b.name}{turns(b, date) ? ` · ${turns(b, date)}` : ''}{b.group && <Ic i={GROUP_ICON[b.group]} className="dim" />}</span>
           ))}
-          {day.kg != null && <span className="kg"><Ic i={Scale} /> {day.kg.toFixed(2)} kg</span>}
+          {day.kg != null ? <span className="kg"><Ic i={Scale} /> {day.kg.toFixed(2)} kg</span>
+            : day.kgSkip && <span className="kg skipped" title="No weigh-in (skipped)"><Ic i={CircleSlash} /> skipped</span>}
           {rows.length > 0 && (
             <span className={`day-score${done === rows.length ? ' all' : missed ? ' bad' : ''}`}>{done === rows.length && <CrownIcon size={11} className="score-crown" />}{done}/{rows.length}</span>
           )}
@@ -361,13 +362,14 @@ function WeekStats({ s, days }: { s: State; days: string[] }) {
   const perfect = ds.filter((d) => planned(d).length > 0 && planned(d).every(isDone)).length;
   const kgs = ds.map((d) => d.kg).filter((k): k is number => k != null);
   const avg = kgs.length ? kgs.reduce((a, b) => a + b, 0) / kgs.length : null;
+  const skipped = ds.filter((d) => d.kgSkip && d.kg == null).length;
   const oncall = days.filter((d) => hasMark(s, 'oncall', d)).length;
   return (
     <div className="stats">
       <StreakTiles s={s} />
       <div className="stat"><div className="v">{done}<span className="faint">/{items.length}</span></div><div className="k">done this week</div></div>
       <div className="stat"><div className="v">{perfect}<span className="faint">/7</span></div><div className="k">perfect days</div></div>
-      <div className="stat"><div className="v">{avg ? avg.toFixed(1) : '—'}</div><div className="k">avg kg</div></div>
+      <div className="stat"><div className="v">{avg ? avg.toFixed(1) : '—'}</div><div className="k">avg kg{skipped ? ` · ${skipped} skipped` : ''}</div></div>
       <div className="stat"><div className="v">{oncall}</div><div className="k">on-call days</div></div>
     </div>
   );
