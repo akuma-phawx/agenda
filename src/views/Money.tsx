@@ -3,7 +3,7 @@ import { addMonths, fmtShort, iso, monthKey, parse, today } from '../dates';
 import { eur, mutate, uid, useApp } from '../store';
 import type { Budget, BudgetGroup, BudgetItem, Owed } from '../types';
 import { NumInput, Sheet } from '../ui';
-import { ArrowRight, Briefcase, Check, HandCoins, Ic, Plus, Settings } from '../icons';
+import { ArrowRight, Briefcase, Check, HandCoins, Ic, Plus, Settings, Wallet } from '../icons';
 
 const subtotal = (items: BudgetItem[]) => items.reduce((a, i) => a + (i.amount || 0), 0);
 
@@ -41,8 +41,12 @@ function Flow() {
   const [edit, setEdit] = useState<{ gid: string; item: BudgetItem } | null>(null);
   const [editGroup, setEditGroup] = useState<BudgetGroup | null>(null);
   const tr = transfers(b);
-  const allocated = tr.reduce((a, x) => a + x.transfer, 0);
+  const transferred = tr.reduce((a, x) => a + x.transfer, 0);
   const fixedTotal = tr.reduce((a, x) => a + x.sub, 0);
+  // With no group taking "the rest", what's left of the salary is simply spending money.
+  const hasRest = b.groups.some((g) => g.remainder);
+  const left = b.salary - transferred;
+  const allocated = hasRest ? transferred : b.salary;
 
   const t = today();
   let next = payDate(monthKey(t), b.payday);
@@ -80,11 +84,26 @@ function Flow() {
             {g.roundUp && <span className="nt">rounded up to next €100</span>}
           </div>
         ))}
-        <div className={`line total`}>
-          <span className="nm">total allocated</span>
-          <span className="amt" style={{ color: Math.abs(allocated - b.salary) < 0.01 ? undefined : 'var(--danger)' }}>{eur(allocated)}</span>
-          <span className="nt ico-line">fixed costs {eur(fixedTotal)} {Math.abs(allocated - b.salary) < 0.01 ? <span className="tag ok"><Ic i={Check} />equals salary</span> : <span className="tag bad">does not equal salary</span>}</span>
-        </div>
+        {!hasRest && (
+          <div className="line left-line">
+            <span className="nm ico-line"><Ic i={Wallet} />left for spending</span>
+            <span className="amt" style={{ color: left < 0 ? 'var(--danger)' : undefined }}>{eur(left)}</span>
+            <span className="nt">{left < 0 ? `the transfers are ${eur(-left)} more than the salary` : 'salary minus the transfers above'}</span>
+          </div>
+        )}
+        {hasRest ? (
+          <div className="line total">
+            <span className="nm">total allocated</span>
+            <span className="amt" style={{ color: Math.abs(allocated - b.salary) < 0.01 ? undefined : 'var(--danger)' }}>{eur(allocated)}</span>
+            <span className="nt ico-line">fixed costs {eur(fixedTotal)} {Math.abs(allocated - b.salary) < 0.01 ? <span className="tag ok"><Ic i={Check} />equals salary</span> : <span className="tag bad">does not equal salary</span>}</span>
+          </div>
+        ) : (
+          <div className="line total">
+            <span className="nm">transfers</span>
+            <span className="amt">{eur(transferred)}</span>
+            <span className="nt ico-line">fixed costs {eur(fixedTotal)} {left >= 0 ? <span className="tag ok"><Ic i={Check} />fits the salary</span> : <span className="tag bad">more than the salary</span>}</span>
+          </div>
+        )}
       </div>
 
         </div>
@@ -185,14 +204,13 @@ function GroupEditor({ group, onClose }: { group: BudgetGroup; onClose: () => vo
   const mergeInto = () => {
     const target = groups.find((x) => x.id === into);
     if (!target) return;
-    const keeps = group.remainder ? `\n\n${target.name} will also get the rest of the salary, like ${group.name} did.` : '';
+    const keeps = group.remainder ? `\n\n${group.name}'s transfer goes away. What's left of the salary shows as "left for spending".` : '';
     if (!confirm(`Move ${n} ${n === 1 ? 'item' : 'items'} to ${target.name} and remove ${group.name}?${keeps}`)) return;
     mutate((s) => {
       const b = s.budget;
       const from = b.groups.find((x) => x.id === group.id), to = b.groups.find((x) => x.id === into);
       if (!from || !to) return;
       to.items.push(...from.items);
-      if (from.remainder) { to.remainder = true; to.roundUp = false; }
       b.groups = b.groups.filter((x) => x.id !== from.id);
     }, `${group.name} moved into ${target.name}`);
     onClose();
@@ -210,11 +228,13 @@ function GroupEditor({ group, onClose }: { group: BudgetGroup; onClose: () => vo
           <input className="input" value={g.name} onChange={(e) => setG({ ...g, name: e.target.value })} placeholder="To ABN Payments" autoFocus={isNew} />
         </label>
         <div className="card lines">
-          <label className="line toggle-line">
-            <span className="nm">Gets the rest of the salary</span>
-            <input type="checkbox" checked={!!g.remainder} onChange={(e) => setG({ ...g, remainder: e.target.checked })} />
-            <span className="nt">What's left after the other transfers goes here, for spending. Only one group can have this.</span>
-          </label>
+          {group.remainder && (
+            <label className="line toggle-line">
+              <span className="nm">Gets the rest of the salary</span>
+              <input type="checkbox" checked={!!g.remainder} onChange={(e) => setG({ ...g, remainder: e.target.checked })} />
+              <span className="nt">Turn off to transfer only this group's items; what's left of the salary then shows as "left for spending".</span>
+            </label>
+          )}
           <label className="line toggle-line">
             <span className="nm">Round up to the next €100</span>
             <input type="checkbox" checked={!!g.roundUp && !g.remainder} disabled={!!g.remainder} onChange={(e) => setG({ ...g, roundUp: e.target.checked })} />
