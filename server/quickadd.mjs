@@ -1,4 +1,4 @@
-// Plain-language "quick add", shared by the app (quick add box) and the server (Siri / Shortcuts).
+// Plain-language "quick add", used by the app's quick add box.
 //
 //   parseQuick('dinner with Nikos friday 20:00', { today: '2026-12-10', history })
 //   → { date: '2026-12-11', time: '20:00', text: 'dinner with nikos', emoji: '🍽️', full: '🍽️ 20:00 dinner with nikos', … }
@@ -196,7 +196,7 @@ export function parseQuick(input, opts = {}) {
     .replace(/\s+/g, ' ').trim()
     .replace(/^(?:at|on|in|for|by|to|and|,)\s+/i, '').replace(/\s+(?:at|on|in|for|by|to|and|,)$/i, '')
     .replace(/[\s,.!?]+$/, '').trim();
-  // Siri capitalises the first word; your items are lowercase ("Gym" → "gym", "NS train" stays)
+  // phone keyboards capitalise the first word; your items are lowercase ("Gym" → "gym", "NS train" stays)
   if (/^[A-Z][a-z]/.test(text)) text = text[0].toLowerCase() + text.slice(1);
 
   const choices = own ? [own] : emojiFor(text, opts.learned ?? (opts.history ? learnEmoji(opts.history) : null));

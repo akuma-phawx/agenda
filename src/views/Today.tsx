@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { BACKUP_EVERY, backupAge, exportBackup } from '../backup';
 import { backupNow, clientId, connect, driveBackupDue, driveEnabled, lastDriveBackupDay, tokenValid, useDrive } from '../drive';
 import { addDays, addMonths, daysUntilMonthEnd, dow, fmtMonthShort, fmtShort, monthKey, parse, today } from '../dates';
-import { eur, getDay, kgSeries, markMissed, setKg, setKgSkip, moveUnfinished, mutate, nowMins, timeOf, unfinished, updateDay, useApp } from '../store';
+import { getDay, kgSeries, markMissed, setKg, setKgSkip, moveUnfinished, mutate, nowMins, timeOf, unfinished, updateDay, useApp } from '../store';
 import type { MarkKind, State } from '../types';
 import { NumInput, useToast, useWide } from '../ui';
 import { DayCard, KgRangeToggle, KgSpark, StatusLegend, StreakTiles, useKgRange } from './Calendar';
@@ -19,7 +19,6 @@ import { QuickAdd } from './QuickAdd';
 import { StatsView } from './Stats';
 import { ChartNoAxesColumn } from 'lucide-react';
 import { reviewWeekForToday, WeekReview, WeekReviewCard } from './WeekReview';
-import { HandCoins } from 'lucide-react';
 
 const daysBetween = (a: string, b: string) => Math.round((parse(b).getTime() - parse(a).getTime()) / 86400000);
 const inDays = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n}d`);
@@ -43,8 +42,6 @@ export function Today({ openData }: { openData: () => void }) {
   const [weekRev, setWeekRev] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
   const reviewWeek = reviewWeekForToday(t);
-  // money owed for 2+ weeks: worth asking about
-  const owedOld = s.owed.filter((o) => !o.paid && daysBetween(o.since, t) >= 14).sort((a, b) => a.since.localeCompare(b.since)).slice(0, 2);
   const [toast, show] = useToast();
   const day = getDay(s, t);
   const reviewMonth = reviewMonthForToday();
@@ -207,15 +204,6 @@ export function Today({ openData }: { openData: () => void }) {
                   <span className="nm"><span className="up-ic" style={{ color: 'var(--accent)' }}><Ic i={Banknote} /></span><span>payday<span className="faint mono" style={{ fontSize: 12 }}> · {fmtShort(pay)}</span></span></span>
                   <span className="amt"><span className="tag ok">{inDays(daysBetween(t, pay))}</span></span>
                 </div>}
-                {owedOld.map((o) => {
-                  const wk = Math.floor(daysBetween(o.since, t) / 7);
-                  return (
-                    <div key={o.id} className="line">
-                      <span className="nm"><span className="up-ic" style={{ color: 'var(--holiday)' }}><Ic i={HandCoins} /></span><span>{o.who} owes you <b>{eur(o.amount)}</b>{o.note && <span className="faint mono" style={{ fontSize: 12 }}> · {o.note}</span>}</span></span>
-                      <span className="amt"><span className={`tag ${wk >= 8 ? 'bad' : 'warn'}`}>{wk}w</span></span>
-                    </div>
-                  );
-                })}
               </div>
 
             {!wide && tomorrowBlock}

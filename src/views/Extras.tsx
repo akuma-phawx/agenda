@@ -6,7 +6,7 @@ import {
 } from '../notify';
 import { useToast } from '../ui';
 import { Check, Ic, RefreshCw } from '../icons';
-import { AudioLines, Bell, BellOff, CalendarPlus, Copy, Mail, Send } from 'lucide-react';
+import { Bell, BellOff, CalendarPlus, Copy, Mail, Send } from 'lucide-react';
 
 /** Notifications, calendar and email: things your sync server can do. Shown once sync is on. */
 export function ServerExtras() {
@@ -24,7 +24,6 @@ export function ServerExtras() {
   return (
     <>
       <Notifications f={f} />
-      <SiriShortcut />
       <CalendarFeed />
       <DailyEmail f={f} />
     </>
@@ -157,48 +156,6 @@ function DailyEmail({ f }: { f: Features }) {
             Off. A short summary of your day in your inbox every morning. It needs a free Resend account: the steps are in the README under “Daily email”.
           </p>
         )}
-      </div>
-      {toast}
-    </>
-  );
-}
-
-/** "Hey Siri, add to agenda" → say "gym tomorrow at 6 pm" → it lands in a free slot, with the right emoji. */
-function SiriShortcut() {
-  const [open, setOpen] = useState(false);
-  const [toast, show] = useToast();
-  const url = new URL('/api/add', syncServer()).href;
-  const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); show('copied ✓'); } catch { show('copy failed: long-press to copy'); } };
-  return (
-    <>
-      <div className="section-title"><Ic i={AudioLines} />siri</div>
-      <div className="card stack">
-        <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-          “Hey Siri, add to agenda” → say <b>“gym tomorrow at 6 pm”</b> → <b>💪 18:00 gym</b> goes into tomorrow’s first free slot, with the emoji you usually use. Siri reads back what it added.
-        </p>
-        {!open ? <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => setOpen(true)}><Ic i={AudioLines} />set it up (2 minutes)</button> : (
-          <ol className="steps">
-            <li>Open the <b>Shortcuts</b> app → <b>+</b>. Name it <b>Add to agenda</b>: that’s what you’ll say to Siri.</li>
-            <li>Add the action <b>Dictate Text</b>.</li>
-            <li>Add <b>Get Contents of URL</b> and set the URL to
-              <code className="cal-link" onClick={() => copy(url)}>{url}</code>
-              <button className="btn sm" onClick={() => copy(url)}><Ic i={Copy} />copy</button>
-            </li>
-            <li>In that action, tap <b>›</b> (show more):
-              <ul>
-                <li>Method: <b>POST</b></li>
-                <li>Headers → add: <code>Authorization</code> = <code>Bearer </code> followed by your sync key</li>
-                <li>Request Body: <b>JSON</b> → add a <b>Text</b> field <code>text</code> = the <b>Dictated Text</b> variable</li>
-              </ul>
-            </li>
-            <li>Add <b>Get Dictionary Value</b>: Value for key <code>say</code> in <b>Contents of URL</b>.</li>
-            <li>Add <b>Speak Text</b> with the <b>Dictionary Value</b>.</li>
-            <li>Try it: “Hey Siri, add to agenda”, then “dinner with Nikos friday 8 pm”.</li>
-          </ol>
-        )}
-        <span className="mono faint" style={{ fontSize: 11 }}>
-          understands: today, tomorrow, friday, next tuesday, 12 jan, 24/1, the 15th, in 3 days, next week · 18:00, 6pm, half past seven. No day said → today (or tomorrow if the time already passed). Works from the Action Button and the Watch too.
-        </span>
       </div>
       {toast}
     </>

@@ -34,7 +34,7 @@ It's built mobile-first and also works as a **desktop web app**: from 900 px wid
 | **◉ today** | **⏰ Next up** (next timed item with a countdown), items left over from the past week, today's and tomorrow's day cards. In the last days of a month and the first days of the next, a card opens that month's review. Quick weigh-in with a goal line on a weight chart (no weigh-in today? **skip today** marks it as skipped, so it's a choice rather than a gap) (**30 days** by default, or **this month**; the choice is remembered and also applies to the month view). Perfect-day streak. **Coming up**: next on call, day off, holiday and payday with a countdown. The three goals due next. A backup reminder when needed. ⚙ opens **data**. |
 | **▦ agenda** | **Week** view (cards per day), **month** view (calendar grid) and **year** heatmap. Swipe left/right or use prev / this / next. Tap a day to edit it. In month view, **tap sets** marks days off, on-call days or holidays with one tap each. **🔍 Search** finds any item across the year. **📊 Month review** sums up a month. |
 | **◎ goals** | Life goals grouped **by area** or **by date**, with priority, status (📋 preparing → ⏳ in progress → ✅ completed, tap to advance), and time left. Switch at the top to **🎄** the Christmas gift list or **🎂** birthdays. |
-| **€ money** | Monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. Next payday countdown. When no group takes "the rest", a **left for spending** line shows salary minus the transfers. The ⚙ on each group renames it, sets *round up*, or **moves all its items into another group and removes it** (e.g. Revolut's fixed costs into ABN Payments); an item's **paid from** moves just that one. Add a group with **+ account / group**. **🤝 Owed to me:** money people owe you, with total outstanding, how long ago, ✓ paid back (paid ones tucked away). |
+| **€ money** | Monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. Next payday countdown. When no group takes "the rest", a **left for spending** line shows salary minus the transfers. The ⚙ on each group renames it, sets *round up*, or **moves all its items into another group and removes it** (e.g. Revolut's fixed costs into ABN Payments); an item's **paid from** moves just that one. Add a group with **+ account / group**. |
 | **⌂ house** | Dutch house-purchase calculator: down payment, deposit fee, transfer tax (starter exemption, 2% / 8%), 5% buffer, and a running total compared with the cash you have. |
 | **✈ travel** | **trips**: trip log by year with the current / next trip and a countdown. **countries**: per continent with visits, cities and home countries, plus a 🪣 bucket list. **map**: world map coloured by home / visited / planned / bucket list, with totals and trips and days away per year. |
 | **⚙ data** | Export / import a JSON backup, server sync, notifications, calendar link, daily email, Google Drive backup, storage status. |
@@ -51,14 +51,13 @@ It's built mobile-first and also works as a **desktop web app**: from 900 px wid
   - The **month review** has a **play wrapped** story mode.
   - The year view can **share the year as a poster** image.
 - **Goals** can track a word from the agenda ("workout" 12× a month).
-- **Achievements:** 14 badges earned from your own data.
+- **Achievements:** 13 badges earned from your own data.
 - **Trips:** upcoming trip cards are tinted with the flag's colours.
 - **Quick add** (box under the day ring on Today): type it like you'd say it, e.g. "dinner with Nikos friday 20:00".
   - It shows the day, time and emoji before adding, and puts **🍽️ 20:00 dinner with Nikos** in the first free slot.
   - **Emoji** are learned from your own items ("workout" → 💪, "wfh" → 💻), with a built-in list for new words. You can tap another choice.
   - **Days it understands:** today, tomorrow, friday, next tuesday, 12 jan, 24/1, the 15th, in 3 days, next week.
   - **Times it understands:** 18:00, 18.00, 6pm, half past seven.
-- **Siri:** "Hey Siri, add to agenda" → "gym tomorrow at 6 pm" → **💪 18:00 gym**, and Siri reads back what it added. It uses the same reader as quick add, on your server (`POST /api/add`). Setup takes 2 minutes in the Shortcuts app; the steps are in **⚙ → siri**.
 - **Stats** (Today → your stats, or the year view):
   - done % by weekday, by time of day and by month
   - what you do most and what you skip most
@@ -401,7 +400,7 @@ The feed is read-only and calendars refresh it about every hour. The address has
 For Google Calendar: **Other calendars → + → From URL**, then paste the address.
 
 ### Daily email (optional)
-A short email with your day: items with times, birthdays, on-call, what's coming up this week, and anyone who has owed you money for 2+ weeks. It goes through [Resend](https://resend.com), which is free for up to 100 emails a day.
+A short email with your day: items with times, birthdays, on-call, what's coming up this week. It goes through [Resend](https://resend.com), which is free for up to 100 emails a day.
 1. Sign up at resend.com with **the email address you want the summary sent to**. Without your own domain, Resend can only send to that address, which is exactly what this needs.
 2. In Resend: **API Keys → Create API key** (sending access) and copy it.
 3. In DigitalOcean: **your app → Settings → api → Environment Variables**, then add:
@@ -473,7 +472,7 @@ server/
   server.mjs          sync API (Postgres): /api/health, /api/state, /api/snapshots
   features.mjs        notifications (web push), calendar feed (.ics), daily email (Resend)
   agenda.mjs          reading the data on the server: day items, summaries, iCalendar
-  quickadd.mjs        plain-language quick add + emoji learning (shared with the app)
+  quickadd.mjs        plain-language quick add + emoji learning (used by the app)
 .do/
   app.yaml            DigitalOcean App Platform spec (web + api + database)
 scripts/

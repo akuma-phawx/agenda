@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { addMonths, fmtShort, iso, monthKey, parse, today } from '../dates';
 import { eur, mutate, uid, useApp } from '../store';
-import type { Budget, BudgetGroup, BudgetItem, Owed } from '../types';
+import type { Budget, BudgetGroup, BudgetItem } from '../types';
 import { NumInput, Sheet } from '../ui';
-import { ArrowRight, Briefcase, Check, HandCoins, Ic, Plus, Settings, Wallet } from '../icons';
+import { ArrowRight, Briefcase, Check, Ic, Plus, Settings, Wallet } from '../icons';
 
 const subtotal = (items: BudgetItem[]) => items.reduce((a, i) => a + (i.amount || 0), 0);
 
@@ -131,7 +131,6 @@ function Flow() {
       ))}
 
         <button className="btn sm add-group" onClick={() => setEditGroup({ id: '', name: '', items: [] })}><Ic i={Plus} />account / group</button>
-        <OwedSection />
       </div>
 
       {edit && <ItemEditor gid={edit.gid} item={edit.item} onClose={() => setEdit(null)} />}
@@ -252,100 +251,6 @@ function GroupEditor({ group, onClose }: { group: BudgetGroup; onClose: () => vo
           </div>
         )}
         {!isNew && n === 0 && <button className="btn danger wrap" onClick={remove}>remove this group</button>}
-      </div>
-    </Sheet>
-  );
-}
-
-const daysAgo = (d: string) => Math.round((parse(today()).getTime() - parse(d).getTime()) / 86400000);
-const ago = (d: string) => { const n = daysAgo(d); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n < 60 ? `${n}d ago` : `${Math.round(n / 30)} months ago`; };
-
-/** Money someone owes me: open items first (oldest on top), paid ones tucked away. */
-function OwedSection() {
-  const s = useApp();
-  const [edit, setEdit] = useState<Owed | null>(null);
-  const [showPaid, setShowPaid] = useState(false);
-  const open = s.owed.filter((o) => !o.paid).sort((a, b) => a.since.localeCompare(b.since));
-  const paid = s.owed.filter((o) => o.paid).sort((a, b) => (b.paid ?? '').localeCompare(a.paid ?? ''));
-  const total = open.reduce((a, o) => a + (o.amount || 0), 0);
-  const people = new Set(open.map((o) => o.who.trim().toLowerCase())).size;
-  const blank = (): Owed => ({ id: '', who: '', amount: 0, note: '', since: today(), paid: null });
-
-  return (
-    <section>
-      <div className="section-title"><Ic i={HandCoins} />owed to me</div>
-      <div className="card stack">
-        <div className="spread">
-          <span className="big">{eur(total)}</span>
-          <span className="mono faint" style={{ fontSize: 12 }}>
-            {open.length ? `${open.length} open · ${people} ${people === 1 ? 'person' : 'people'}` : 'nobody owes you anything ✓'}
-          </span>
-        </div>
-        {open.map((o) => <OwedRow key={o.id} o={o} onEdit={() => setEdit(o)} />)}
-        {showPaid && paid.map((o) => <OwedRow key={o.id} o={o} onEdit={() => setEdit(o)} />)}
-        <div className="row">
-          <button className="btn sm accent" onClick={() => setEdit(blank())}><Ic i={Plus} />someone owes me</button>
-          {paid.length > 0 && (
-            <button className="btn sm" onClick={() => setShowPaid(!showPaid)}>{showPaid ? 'hide paid' : `show paid · ${paid.length}`}</button>
-          )}
-        </div>
-      </div>
-      {edit && <OwedEditor item={edit} people={[...new Set(s.owed.map((o) => o.who.trim()))]} onClose={() => setEdit(null)} />}
-    </section>
-  );
-}
-
-function OwedRow({ o, onEdit }: { o: Owed; onEdit: () => void }) {
-  const toggle = () =>
-    mutate((s) => { const x = s.owed.find((y) => y.id === o.id); if (x) x.paid = x.paid ? null : today(); },
-      o.paid ? `${o.who}: open again` : `${o.who} paid ${eur(o.amount)} ✓`);
-  return (
-    <div className={`gift-row owed-row${o.paid ? ' bought' : ''}`}>
-      <button className="gift-check" aria-label={o.paid ? 'Mark not paid' : 'Mark paid back'} onClick={toggle}>{o.paid && <Ic i={Check} />}</button>
-      <button className="gift-body" onClick={onEdit}>
-        <span className="gift-kind">{o.who}{o.note ? ` · ${o.note}` : ''}</span>
-        <span className="gift-note owed-meta">{o.paid ? `paid back ${fmtShort(o.paid)}` : <>since {fmtShort(o.since)} <span className={`tag ${daysAgo(o.since) > 60 ? 'bad' : daysAgo(o.since) > 21 ? 'warn' : ''}`}>{ago(o.since)}</span></>}</span>
-      </button>
-      <span className="owed-amt">{eur(o.amount)}</span>
-    </div>
-  );
-}
-
-function OwedEditor({ item, people, onClose }: { item: Owed; people: string[]; onClose: () => void }) {
-  const [o, setO] = useState(item);
-  const save = () => {
-    if (!o.who.trim() || !o.amount) return onClose();
-    const clean = { ...o, who: o.who.trim(), note: o.note.trim() };
-    mutate((s) => {
-      if (!clean.id) s.owed.push({ ...clean, id: uid() });
-      else s.owed = s.owed.map((x) => (x.id === clean.id ? clean : x));
-    });
-    onClose();
-  };
-  const del = () => {
-    mutate((s) => { s.owed = s.owed.filter((x) => x.id !== o.id); }, `deleted ${o.who} ${eur(o.amount)}`);
-    onClose();
-  };
-  return (
-    <Sheet title={o.id ? 'edit' : 'someone owes me'} onClose={onClose} right={<button className="btn primary sm" onClick={save}>save</button>}>
-      <div className="stack">
-        <label className="field"><span className="label">who</span>
-          <input className="input" value={o.who} onChange={(e) => setO({ ...o, who: e.target.value })} placeholder="name" list="owed-people" autoFocus={!o.id} />
-          <datalist id="owed-people">{people.map((p) => <option key={p} value={p} />)}</datalist>
-        </label>
-        <div className="grid2">
-          <label className="field"><span className="label">amount €</span><NumInput value={o.amount || null} onChange={(n) => setO({ ...o, amount: n ?? 0 })} /></label>
-          <label className="field"><span className="label">since</span><input className="input" type="date" value={o.since} onChange={(e) => setO({ ...o, since: e.target.value || today() })} /></label>
-        </div>
-        <label className="field"><span className="label">what for (optional)</span>
-          <input className="input" value={o.note} onChange={(e) => setO({ ...o, note: e.target.value })} placeholder="🍕 dinner, concert tickets…" />
-        </label>
-        {o.id && (
-          <button className="btn" onClick={() => setO({ ...o, paid: o.paid ? null : today() })}>
-            {o.paid ? `paid back ${fmtShort(o.paid)}: mark open again` : <><Ic i={Check} />mark paid back today</>}
-          </button>
-        )}
-        {o.id && <button className="btn danger" onClick={del}>delete</button>}
       </div>
     </Sheet>
   );

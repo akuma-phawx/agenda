@@ -141,14 +141,13 @@ const fmtDay = (iso) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB',
 export function emailContent(s, date) {
   const d = daySummary(s, date);
   const rows = d.items.map((x) => `<tr><td style="padding:8px 12px 8px 0;font:13px ui-monospace,monospace;color:#7cf0c5;white-space:nowrap">${x.t ? x.t.label : ''}</td><td style="padding:8px 0;font:15px system-ui,sans-serif;color:${x.status === 'done' ? '#8b93a1' : '#e8ecf1'}">${x.status === 'done' ? '✅ ' : ''}${h(x.t ? x.t.rest || x.text : x.text)}</td></tr>`).join('');
-  // the week ahead: birthdays, trips, owed money worth asking about
+  // the week ahead: birthdays and trips
   const ahead = [];
   for (let i = 1; i <= 7; i++) {
     const day = addDays(date, i);
     for (const b of s.birthdays || []) if (`${day.slice(5)}` === `${String(b.month).padStart(2, '0')}-${String(b.day).padStart(2, '0')}`) ahead.push(`🎂 ${b.name} · ${fmtDay(day)}`);
     for (const t of s.travel?.trips || []) if (t.from === day) ahead.push(`✈️ ${t.cities || t.country.toUpperCase()} · ${fmtDay(day)}`);
   }
-  for (const o of s.owed || []) if (!o.paid && o.since <= addDays(date, -14)) ahead.push(`🤝 ${o.who} owes you €${Number(o.amount).toFixed(2)}${o.note ? ` (${o.note})` : ''}`);
   const subject = `${d.title} · ${fmtDay(date)}`;
   const html = `<!doctype html><html><body style="margin:0;background:#0b0d10;padding:28px 16px">
   <div style="max-width:520px;margin:0 auto;background:#12161c;border:1px solid #1f262f;border-radius:16px;padding:24px">
