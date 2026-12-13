@@ -6,7 +6,6 @@
   :root { --side-w: 232px; }
 
   /* ---------- shell: left sidebar instead of the bottom tab bar ---------- */
-  body { background: radial-gradient(1200px 600px at 85% -10%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 60%), var(--bg); }
   .app {
     max-width: 1360px;
     margin: 0 0 0 var(--side-w);
@@ -29,6 +28,7 @@
   .nav button:hover { background: var(--surface); color: var(--text); }
   .nav button.on { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
   .nav .nav-extra { margin-top: auto; align-items: center; }
+  .nav .nav-me + .nav-extra { margin-top: 0; }
   .sync-dot { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
   .sync-dot.syncing { animation: syncPulse 1s ease-in-out infinite; }
   @keyframes syncPulse { 50% { opacity: 0.3; } }

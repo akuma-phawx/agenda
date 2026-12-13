@@ -6,7 +6,7 @@ usage: python3 scripts/make_icons.py   (needs rsvg-convert)
 import math, subprocess, pathlib
 
 PUB = pathlib.Path(__file__).resolve().parent.parent / 'public'
-BG, BG2, MINT, INK = '#0b0d10', '#121820', '#7cf0c5', '#0b0d10'
+BG, BG2, MINT, INK = '#07041a', '#1c1040', '#b58cff', '#07041a'  # cosmic: deep space + violet
 C, R, W = 256, 148, 44          # centre, ring radius, ring width (in a 512 box)
 GAP = 25                         # degrees between segments (round caps eat ~17°)
 LIT = 4                          # segments lit (of 5)

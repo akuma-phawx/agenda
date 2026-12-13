@@ -1,8 +1,8 @@
-# Agenda
+# Agenda + Nova
 
-My personal life planner, rebuilt from my **Life Plan** Google Sheet as an offline-first phone app (PWA). Each day is simply **5 things to do**, each ✅ done or ❌ missed, plus weight, location and day type. Around it: life goals, Christmas gifts, birthdays, money flow, a house-buying calculator and a travel tracker.
+My personal life planner, now with **Nova**, a voice assistant that knows my life and can plan with me (see [Nova](#nova)). The planner itself is rebuilt from my **Life Plan** Google Sheet as an offline-first phone app (PWA). Each day is simply **5 things to do**, each ✅ done or ❌ missed, plus weight, location and day type. Around it: life goals, Christmas gifts, birthdays, money flow, a house-buying calculator and a travel tracker.
 
-It uses the same dark, techy look as my [portfolio](https://github.com/akuma-phawx/portfolio): `#0b0d10` background, mint `#7cf0c5` accent, Space Grotesk and JetBrains Mono.
+It has a cosmic look: deep-space `#07041a` background with a twinkling starfield and drifting nebula, violet `#b58cff` and orange `#ff9447` accents on frosted-glass cards, Space Grotesk and JetBrains Mono.
 
 ![Overview: today, week, month, goals, money, house](docs/screenshots/overview.png)
 
@@ -14,6 +14,7 @@ It's built mobile-first and also works as a **desktop web app**: from 900 px wid
 
 ## Contents
 
+- [Nova](#nova)
 - [Features](#features)
 - [How a day works](#how-a-day-works)
 - [Your data](#your-data)
@@ -24,6 +25,41 @@ It's built mobile-first and also works as a **desktop web app**: from 900 px wid
 - [Development](#development)
 - [Importing from the Google Sheet](#importing-from-the-google-sheet)
 - [Troubleshooting](#troubleshooting)
+
+---
+
+## Nova
+
+Nova is the assistant built into the app: a spinning galaxy orb on every screen. Tap it to talk or type.
+
+<img src="docs/screenshots/nova-approve.png" width="300" alt="Nova proposing two changes to approve"> <img src="docs/screenshots/get-started.png" width="300" alt="Get started: teach Nova about you">
+
+- **Knows your life.** Every question goes with your agenda (last 7 days and the next two weeks), open goals, upcoming birthdays, money flow, the house plan, trips, gifts and routines, plus your **profile** from Get started.
+- **Get started** (✦ on Today, or *get started* in the sidebar): 87 questions in 14 areas (about me, family, friends, work, money, home, health, hobbies, food, travel, routines, goals, values, and how Nova should help). Type the answers, or tap **let Nova interview me** and it asks them one by one, out loud.
+- **Can change anything, only after you approve.** Nova can add, move, tick off and remove day items, mark days off / on call / holiday, set weight and location, and add, change or delete goals, birthdays, gifts, money owed, transactions, trips, repeating items, day templates, monthly transfers, the house plan and your profile. Each change appears as a card you approve or skip (with checkboxes when there are several). Approved changes save, sync and can be undone like any other.
+- **Voice:** push to talk with the mic button (Safari and Chrome speech recognition). Nova answers out loud with a premium voice if the server has an ElevenLabs or OpenAI key, otherwise with the device's own voice. The speaker button mutes it.
+- **Private by design:** your data stays offline-first on your devices and your server. Nova runs through your own sync server, which holds the API keys; the app sends Claude only what each answer needs.
+
+### Turning Nova on
+
+Nova needs server sync to be connected (see below), plus a Claude API key on the server:
+
+1. Create a key at [console.anthropic.com](https://console.anthropic.com) → API keys.
+2. DigitalOcean → your app → **Settings → api → Environment Variables**: add `ANTHROPIC_API_KEY` (tick **Encrypt**). Save, and the app redeploys.
+3. Optional, a premium voice: add `ELEVENLABS_API_KEY` (and `ELEVENLABS_VOICE_ID` to pick a voice; the default is a British male voice), **or** `OPENAI_API_KEY` (voice `OPENAI_TTS_VOICE`, default `fable`).
+4. Optional: `NOVA_MODEL` (default `claude-sonnet-5-5`).
+
+The server only passes requests on (`server/nova.mjs`): it fixes the model, caps the answer length and allows at most 120 requests per 10 minutes, so a leaked sync key can't run up a big bill. All the logic (context, tools, approvals) is in `src/nova/`.
+
+| file | what it does |
+| --- | --- |
+| `src/nova/tools.ts` | the context Nova sees, and its read and write tools (writes return proposals to approve) |
+| `src/nova/brain.ts` | the conversation: streaming from Claude, the tool loop, approval cards |
+| `src/nova/voice.ts` | listening (speech recognition) and speaking (server voice or device voice) |
+| `src/nova/Nova.tsx`, `Galaxy.tsx`, `Cosmos.tsx` | the orb, the panel, the galaxy and the starry background |
+| `src/profile.ts`, `src/views/GetStarted.tsx` | Get started: the questions, progress, and the profile text Nova reads |
+
+The profile is part of the app data (`profile` in the backup file), so it syncs, backs up and restores like everything else.
 
 ---
 
@@ -242,7 +278,8 @@ One JSON object (`src/types.ts` has the full types):
   "house":  { "price", "mortgage", "deedYear", "starter", "ownerOccupied", "myMoney", "items": [ … ] },
   "settings": { "kgGoal": 71 },
   "gifts":     [ { "occasion": "Christmas 2026", "who", "kind": "main|fun|shared|gift", "note", "bought" } ],
-  "birthdays": [ { "name", "month", "day", "year"?, "note", "group"?: "family|friend|colleague" } ]
+  "birthdays": [ { "name", "month", "day", "year"?, "note", "group"?: "family|friend|colleague" } ],
+  "profile":   { "answers": { "me.name": "…" }, "facts": [ { "id", "area", "text", "at" } ] }
 }
 ```
 

@@ -1,0 +1,63 @@
+/** Nova's face: a small spiral galaxy that spins faster while thinking and pulses while listening or speaking. */
+import { useEffect, useRef } from 'react';
+import type { Phase } from './brain';
+
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// white-hot core → violet arms → orange rim
+const C1 = [255, 244, 255], C2 = [170, 120, 255], C3 = [255, 140, 66];
+const mix = (t: number) => {
+  const [a, b, k] = t < 0.45 ? [C1, C2, t / 0.45] : [C2, C3, (t - 0.45) / 0.55];
+  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * k)).join(',')})`;
+};
+
+export function Galaxy({ phase, size, particles = 700 }: { phase: Phase; size: number; particles?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+
+  useEffect(() => {
+    const cv = ref.current!;
+    const ctx = cv.getContext('2d')!;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = cv.height = size * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const R = size * 0.46, c = size / 2;
+    const pts = Array.from({ length: particles }, (_, i) => {
+      const t = Math.pow(Math.random(), 0.65);
+      return { t, r: t * R, a: (i % 3) * 2.094 + t * 5.2 + (Math.random() - 0.5) * (0.9 - t * 0.4), z: Math.random() * (size > 120 ? 1.5 : 1.1) + 0.3, col: mix(t), al: (1 - t * 0.6) * 0.85 };
+    });
+    let spin = 0, last = performance.now(), raf = 0;
+    const frame = (now: number) => {
+      const dt = Math.min(50, now - last);
+      last = now;
+      const p = phaseRef.current;
+      spin += (p === 'thinking' ? 0.0018 : p === 'listening' ? 0.001 : p === 'speaking' ? 0.0008 : 0.0003) * dt;
+      const pulse = p === 'speaking' ? 1 + 0.07 * Math.sin(now / 90) : p === 'listening' ? 1 + 0.05 * Math.sin(now / 150) : 1;
+      ctx.clearRect(0, 0, size, size);
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(c, c, 0, c, c, size * 0.32 * pulse);
+      g.addColorStop(0, 'rgba(255,246,255,.95)');
+      g.addColorStop(0.25, p === 'listening' ? 'rgba(255,170,100,.6)' : 'rgba(190,140,255,.55)');
+      g.addColorStop(0.6, 'rgba(255,120,60,.12)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(c, c, size * 0.32 * pulse, 0, 6.283); ctx.fill();
+      for (const q of pts) {
+        const a = q.a + spin * (1.6 - q.t), r = q.r * pulse;
+        ctx.globalAlpha = q.al;
+        ctx.fillStyle = q.col;
+        ctx.fillRect(c + Math.cos(a) * r, c + Math.sin(a) * r * 0.62, q.z, q.z);
+      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      if (!still() && document.visibilityState === 'visible') raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    const wake = () => { cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(frame); };
+    document.addEventListener('visibilitychange', wake);
+    return () => { cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', wake); };
+  }, [size, particles]);
+
+  return <canvas ref={ref} className="galaxy" style={{ width: size, height: size }} aria-hidden="true" />;
+}

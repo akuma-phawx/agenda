@@ -11,8 +11,12 @@ import { HouseView } from './views/House';
 import { Data } from './views/Data';
 import { Today } from './views/Today';
 import { TravelView } from './views/Travel';
+import { GetStarted } from './views/GetStarted';
+import { NovaOrb, NovaPanel } from './nova/Nova';
+import { Cosmos } from './nova/Cosmos';
+import { Sparkles } from 'lucide-react';
 
-type Tab = 'today' | 'cal' | 'goals' | 'money' | 'house' | 'travel' | 'data';
+type Tab = 'today' | 'cal' | 'goals' | 'money' | 'house' | 'travel' | 'data' | 'me';
 const TABS: { id: Tab; ico: LucideIcon; label: string }[] = [
   { id: 'today', ico: Sun, label: 'today' },
   { id: 'cal', ico: CalendarDays, label: 'agenda' },
@@ -29,28 +33,36 @@ export function App() {
 
   return (
     <>
+      <Cosmos />
       <main className="app">
         {!ready ? <div className="splash">loading…</div> : (
           <>
-            {tab === 'today' && <Today openData={() => go('data')} />}
+            {tab === 'today' && <Today openData={() => go('data')} openGetStarted={() => go('me')} />}
             {tab === 'cal' && <Calendar />}
             {tab === 'goals' && <Goals />}
             {tab === 'money' && <Money />}
             {tab === 'house' && <HouseView />}
             {tab === 'travel' && <TravelView />}
             {tab === 'data' && <Data onBack={() => go('today')} />}
+            {tab === 'me' && <GetStarted />}
           </>
         )}
       </main>
       <UndoBar />
+      {ready && <NovaOrb />}
+      {ready && <NovaPanel onGetStarted={() => go('me')} />}
       <nav className="nav">
-        <div className="nav-brand" aria-hidden="true"><img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="brand-mark" /><span className="num">~/</span>agenda</div>
+        <div className="nav-brand" aria-hidden="true"><img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="brand-mark" /><span className="num">~/</span>nova</div>
         {TABS.map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
             <span className="ico"><Ic i={t.ico} /></span>
             {t.label}
           </button>
         ))}
+        <button className={`nav-extra nav-me${tab === 'me' ? ' on' : ''}`} onClick={() => go('me')} aria-current={tab === 'me' ? 'page' : undefined}>
+          <span className="ico"><Ic i={Sparkles} /></span>
+          get started
+        </button>
         <button className={`nav-extra${tab === 'data' ? ' on' : ''}`} onClick={() => go('data')} aria-current={tab === 'data' ? 'page' : undefined}>
           <span className="ico"><Ic i={Settings} /></span>
           data & backup

@@ -1,0 +1,588 @@
+/**
+ * What Nova can see and do.
+ *
+ * - context(): a compact picture of your data that goes with every question.
+ * - READ tools answer straight away from the data on this device.
+ * - WRITE tools never change anything themselves: they return a proposal (title, details, apply) that you
+ *   approve or skip in the Nova panel. Approved ones go through mutate(), so they sync and can be undone.
+ */
+import { addDays, START, today } from '../dates';
+import { clearFutureRepeats, emptyDay, emptySlot, fillRecurring, getState, isFilled, uid, weekday } from '../store';
+import { AREAS, AREA_BY_ID, isArea, profileText, questionById } from '../profile';
+import type { Day, MarkKind, State } from '../types';
+import { SLOTS } from '../types';
+
+// ---------------------------------------------------------------- context
+
+const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const STATUS_TXT = { pending: 'to do', done: 'done', missed: 'missed', free: 'free' } as const;
+const MARKS: MarkKind[] = ['off', 'oncall', 'holiday'];
+
+const dayLine = (s: State, date: string) => {
+  const d = s.days[date];
+  const marks = MARKS.filter((m) => s.marks[m].includes(date));
+  const items = (d?.slots ?? []).map((sl, i) => (isFilled(sl) ? `#${i} ${sl.text} (${STATUS_TXT[sl.status]})` : null)).filter(Boolean);
+  const extra = [d?.loc && `location ${d.loc}`, d?.kg != null && `${d.kg} kg`].filter(Boolean);
+  return `${date} ${DOW[weekday(date)]}${marks.length ? ` [${marks.join(', ')}]` : ''}: ${items.join('; ') || 'nothing planned'}${extra.length ? ` · ${extra.join(', ')}` : ''}`;
+};
+
+const sum = (xs: { amount: number }[]) => xs.reduce((a, x) => a + (Number(x.amount) || 0), 0);
+
+export function agendaContext(s: State) {
+  const t = today();
+  const out: string[] = [];
+  out.push('LAST 7 DAYS:');
+  for (let i = -7; i < 0; i++) { const d = addDays(t, i); if (d >= START) out.push(dayLine(s, d)); }
+  out.push('\nTODAY AND NEXT 13 DAYS (slot numbers #0–#4; a day holds at most 5 items):');
+  for (let i = 0; i < 14; i++) out.push(dayLine(s, addDays(t, i)));
+
+  const goals = s.goals.filter((g) => g.status !== 'done');
+  if (goals.length) out.push('\nOPEN GOALS:\n' + goals.map((g) => `- [${g.id}] ${g.title} · ${g.category} · by ${g.target} · ${g.priority} · ${g.status}${g.notes ? ` · ${g.notes}` : ''}`).join('\n'));
+  const done = s.goals.filter((g) => g.status === 'done').length;
+  if (done) out.push(`(${done} goals completed)`);
+
+  const soon = s.birthdays.map((b) => {
+    const y = Number(t.slice(0, 4));
+    let d = `${y}-${String(b.month).padStart(2, '0')}-${String(b.day).padStart(2, '0')}`;
+    if (d < t) d = `${y + 1}${d.slice(4)}`;
+    return { b, d };
+  }).filter((x) => x.d <= addDays(t, 45)).sort((a, b) => a.d.localeCompare(b.d));
+  if (soon.length) out.push('\nBIRTHDAYS IN THE NEXT 45 DAYS:\n' + soon.map(({ b, d }) => `- [${b.id}] ${b.name} on ${d}${b.year ? ` (turns ${Number(d.slice(0, 4)) - b.year})` : ''}${b.group ? ` · ${b.group}` : ''}${b.note ? ` · ${b.note}` : ''}`).join('\n'));
+  out.push(`(${s.birthdays.length} birthdays saved in total)`);
+
+  const b = s.budget;
+  if (b.salary || b.groups.length) {
+    out.push(`\nMONTHLY MONEY FLOW: salary €${b.salary}, payday on day ${b.payday}.`);
+    for (const g of b.groups) out.push(`- ${g.name}${g.remainder ? ' (gets whatever is left)' : ''}${g.roundUp ? ' (rounded up to €100)' : ''}: €${sum(g.items)} = ` + g.items.map((i) => `[${i.id}] ${i.name} €${i.amount}${i.note ? ` (${i.note})` : ''}`).join(', '));
+  }
+  const month = t.slice(0, 7);
+  const tx = s.transactions.filter((x) => x.date.startsWith(month));
+  if (tx.length) out.push(`This month's transactions: in €${sum(tx.filter((x) => x.kind === 'in'))}, out €${sum(tx.filter((x) => x.kind === 'out'))} (${tx.length} entries).`);
+  const owed = s.owed.filter((o) => !o.paid);
+  if (owed.length) out.push('MONEY OWED TO YOU: ' + owed.map((o) => `[${o.id}] ${o.who} €${o.amount} since ${o.since}${o.note ? ` (${o.note})` : ''}`).join('; '));
+  const h = s.house;
+  if (h.price) out.push(`HOUSE PLAN: price €${h.price}, mortgage €${h.mortgage}, own money €${h.myMoney}, first-time buyer ${h.starter ? 'yes' : 'no'}.`);
+
+  const trips = s.travel.trips.filter((x) => x.to >= t).sort((a, b) => a.from.localeCompare(b.from));
+  if (trips.length) out.push('\nUPCOMING TRIPS: ' + trips.map((x) => `[${x.id}] ${x.cities || x.country} (${x.country}) ${x.from} → ${x.to}`).join('; '));
+  out.push(`(${s.travel.trips.length} trips logged)`);
+
+  const gifts = s.gifts.filter((g) => !g.bought);
+  if (gifts.length) out.push('GIFTS STILL TO BUY: ' + gifts.map((g) => `[${g.id}] ${g.occasion}: ${g.who} – ${g.note || g.kind}`).join('; '));
+  if (s.recurring.length) out.push('REPEATING ITEMS: ' + s.recurring.map((r) => `[${r.id}] "${r.text}" on ${r.days.map((d) => DOW[d]).join('/')}${r.paused ? ' (paused)' : ''}`).join('; '));
+  if (s.templates.length) out.push('DAY TEMPLATES: ' + s.templates.map((x) => `[${x.id}] ${x.name}: ${x.items.join(', ')}`).join('; '));
+  if (s.settings.kgGoal) out.push(`Weight goal: ${s.settings.kgGoal} kg.`);
+  return out.join('\n');
+}
+
+export function systemPrompt(s: State, extra = '') {
+  const now = new Date();
+  const tone = s.profile.answers['nova.tone']?.trim();
+  return `You are Nova, the personal assistant built into the user's own life-planner app ("Agenda"). Personality: a witty, warm, impeccably competent butler with a cosmic streak${tone ? `, adjusted to what the user asked for: "${tone}"` : ''}. You know the user well from their profile below, and use it naturally.
+
+It is ${now.toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })} (${Intl.DateTimeFormat().resolvedOptions().timeZone}). Today is ${today()}.
+
+HOW TO ANSWER
+- Replies are often spoken aloud: keep them short and natural (usually 1–4 sentences), no markdown headings or tables, no URLs. Use a short list only when the user asks for one.
+- Don't read money figures aloud unless the user asked about money.
+- Use the read tools when the context below isn't enough. Never invent data.
+- Every change goes through a write tool, which shows the user an approval card. Group related changes in one turn. If something was skipped, accept that gracefully and don't propose it again unless asked.
+- Agenda items are short texts, often with a time and an emoji first, like "💪 18:00 gym". A day holds at most ${SLOTS} items.
+- Dates are YYYY-MM-DD. The agenda starts on ${START}.
+
+GETTING TO KNOW THE USER
+When the user wants to be interviewed (Get started), ask ONE question at a time, warm and curious, with a short follow-up when an answer is thin. After every two or three answers, save them with save_profile: put answers to listed questions under their question id (send the full answer text, merged with what was already saved), and anything else as facts in the right area. Then move on to the next unanswered question. Areas: ${AREAS.map((a) => `${a.id} (${a.name})`).join(', ')}.
+
+USER PROFILE
+${profileText(s)}
+
+AGENDA APP DATA
+${agendaContext(s)}${extra ? `\n\n${extra}` : ''}`;
+}
+
+// ---------------------------------------------------------------- tool plumbing
+
+export type Proposal = {
+  title: string;
+  lines: [string, string][];
+  apply: (draft: State) => void;
+};
+type Json = Record<string, unknown>;
+type ReadTool = { name: string; description: string; input_schema: Json; read: (input: Json, s: State) => unknown };
+type WriteTool = { name: string; description: string; input_schema: Json; plan: (input: Json, s: State) => Proposal };
+
+export class ToolError extends Error {}
+const fail = (msg: string): never => { throw new ToolError(msg); };
+
+const obj = (properties: Json, required: string[] = []) => ({ type: 'object', properties, required });
+const str = (description?: string) => ({ type: 'string', ...(description ? { description } : {}) });
+const num = (description?: string) => ({ type: 'number', ...(description ? { description } : {}) });
+const int = (description?: string) => ({ type: 'integer', ...(description ? { description } : {}) });
+const bool = (description?: string) => ({ type: 'boolean', ...(description ? { description } : {}) });
+const en = (values: readonly string[], description?: string) => ({ type: 'string', enum: values, ...(description ? { description } : {}) });
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH_RE = /^\d{4}-\d{2}$/;
+const date = (v: unknown, what = 'date') => (typeof v === 'string' && DATE_RE.test(v) ? v : fail(`${what} must be YYYY-MM-DD`));
+const agendaDate = (v: unknown) => { const d = date(v); return d < START ? fail(`the agenda starts on ${START}`) : d; };
+const text = (v: unknown, what: string, max = 500) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : fail(`${what} is required`));
+const slotNo = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < SLOTS ? (v as number) : fail(`slot must be 0–${SLOTS - 1}`));
+const dayOf = (s: State, d: string): Day => s.days[d] ?? emptyDay();
+const trimJson = (v: unknown, max = 12000) => { const j = JSON.stringify(v ?? null); return j.length > max ? j.slice(0, max) + '…(cut off: ask for a smaller range)' : j; };
+const fmt = (v: unknown) => (v == null || v === '' ? '—' : Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v));
+
+// ---------------------------------------------------------------- read tools
+
+const SECTIONS = ['goals', 'birthdays', 'gifts', 'budget', 'transactions', 'owed', 'house', 'travel', 'recurring', 'templates', 'marks', 'settings', 'profile'] as const;
+
+const READ: ReadTool[] = [
+  {
+    name: 'get_days',
+    description: 'Agenda days in a date range (at most 62 days): items per slot with status, day marks, location and weight.',
+    input_schema: obj({ from: str('YYYY-MM-DD'), to: str('YYYY-MM-DD') }, ['from', 'to']),
+    read: (i, s) => {
+      const from = date(i.from, 'from');
+      let to = date(i.to, 'to');
+      if (to > addDays(from, 61)) to = addDays(from, 61);
+      const lines: string[] = [];
+      for (let d = from; d <= to; d = addDays(d, 1)) if (d >= START) lines.push(dayLine(s, d));
+      return lines.join('\n') || 'No days in that range (the agenda starts on ' + START + ').';
+    },
+  },
+  {
+    name: 'get_data',
+    description: 'Read a whole part of the app data as JSON. For transactions you can pass from/to (YYYY-MM-DD).',
+    input_schema: obj({ section: en(SECTIONS), from: str(), to: str() }, ['section']),
+    read: (i, s) => {
+      const sec = i.section as (typeof SECTIONS)[number];
+      if (!SECTIONS.includes(sec)) fail('unknown section');
+      if (sec === 'transactions') {
+        const from = typeof i.from === 'string' ? i.from : '0000';
+        const to = typeof i.to === 'string' ? i.to : '9999';
+        return trimJson(s.transactions.filter((x) => x.date >= from && x.date <= to));
+      }
+      return trimJson(s[sec]);
+    },
+  },
+  {
+    name: 'search_agenda',
+    description: 'Find agenda items whose text contains a word (case-insensitive), newest first, up to 60.',
+    input_schema: obj({ query: str() }, ['query']),
+    read: (i, s) => {
+      const q = text(i.query, 'query').toLowerCase();
+      const hits: string[] = [];
+      for (const d of Object.keys(s.days).sort().reverse()) {
+        s.days[d].slots.forEach((sl, n) => { if (sl.text.toLowerCase().includes(q)) hits.push(`${d} #${n} ${sl.text} (${STATUS_TXT[sl.status]})`); });
+        if (hits.length >= 60) break;
+      }
+      return hits.join('\n') || 'Nothing found.';
+    },
+  },
+];
+
+// ---------------------------------------------------------------- write tools: the agenda
+
+const DAY_TOOLS: WriteTool[] = [
+  {
+    name: 'add_item',
+    description: 'Add an item to a day (first free slot).',
+    input_schema: obj({ date: str('YYYY-MM-DD'), text: str('e.g. "💪 18:00 gym"') }, ['date', 'text']),
+    plan: (i, s) => {
+      const d = agendaDate(i.date), t = text(i.text, 'text', 120);
+      if (dayOf(s, d).slots.every(isFilled)) fail(`${d} is full (${SLOTS} items)`);
+      return {
+        title: `Add to ${d}`, lines: [['Item', t]],
+        apply: (x) => { const day = dayOf(x, d); const j = day.slots.findIndex((sl) => !isFilled(sl)); if (j < 0) fail(`${d} is full`); day.slots[j] = { text: t, status: 'pending' }; x.days[d] = day; },
+      };
+    },
+  },
+  {
+    name: 'edit_item',
+    description: 'Change an existing item: its text and/or status (pending = to do, done, missed).',
+    input_schema: obj({ date: str(), slot: int('0–4'), text: str(), status: en(['pending', 'done', 'missed']) }, ['date', 'slot']),
+    plan: (i, s) => {
+      const d = agendaDate(i.date), n = slotNo(i.slot);
+      const cur = dayOf(s, d).slots[n];
+      if (!isFilled(cur)) fail(`slot #${n} on ${d} is empty`);
+      const t = i.text == null ? cur.text : text(i.text, 'text', 120);
+      const st = i.status == null ? cur.status : (['pending', 'done', 'missed'].includes(i.status as string) ? i.status as 'pending' : fail('bad status'));
+      return {
+        title: `Update ${d}`,
+        lines: [['Item', cur.text], ...(t !== cur.text ? [['New text', t] as [string, string]] : []), ...(st !== cur.status ? [['Status', `${STATUS_TXT[cur.status]} → ${STATUS_TXT[st]}`] as [string, string]] : [])],
+        apply: (x) => { const day = dayOf(x, d); day.slots[n] = { ...day.slots[n], text: t, status: st }; x.days[d] = day; },
+      };
+    },
+  },
+  {
+    name: 'move_item',
+    description: 'Move an item to another day (first free slot there).',
+    input_schema: obj({ date: str(), slot: int(), to: str() }, ['date', 'slot', 'to']),
+    plan: (i, s) => {
+      const d = agendaDate(i.date), n = slotNo(i.slot), to = agendaDate(i.to);
+      const cur = dayOf(s, d).slots[n];
+      if (!isFilled(cur)) fail(`slot #${n} on ${d} is empty`);
+      if (d === to) fail('pick a different day');
+      if (dayOf(s, to).slots.every(isFilled)) fail(`${to} is full`);
+      return {
+        title: 'Move item', lines: [['Item', cur.text], ['From', d], ['To', to]],
+        apply: (x) => {
+          const a = dayOf(x, d), b = dayOf(x, to);
+          const item = { text: a.slots[n].text, status: 'pending' as const };
+          const j = b.slots.findIndex((sl) => !isFilled(sl));
+          if (j < 0) fail(`${to} is full`);
+          a.slots[n] = emptySlot();
+          b.slots[j] = item;
+          x.days[d] = a; x.days[to] = b;
+        },
+      };
+    },
+  },
+  {
+    name: 'remove_item',
+    description: 'Remove an item from a day.',
+    input_schema: obj({ date: str(), slot: int() }, ['date', 'slot']),
+    plan: (i, s) => {
+      const d = agendaDate(i.date), n = slotNo(i.slot);
+      const cur = dayOf(s, d).slots[n];
+      if (!isFilled(cur)) fail(`slot #${n} on ${d} is already empty`);
+      return { title: `Remove from ${d}`, lines: [['Item', cur.text]], apply: (x) => { const day = dayOf(x, d); day.slots[n] = emptySlot(); x.days[d] = day; } };
+    },
+  },
+  {
+    name: 'set_day_mark',
+    description: 'Mark or unmark a day as day off, on call or holiday.',
+    input_schema: obj({ date: str(), kind: en(MARKS), on: bool() }, ['date', 'kind', 'on']),
+    plan: (i) => {
+      const d = agendaDate(i.date), k = MARKS.includes(i.kind as MarkKind) ? (i.kind as MarkKind) : fail('bad kind'), on = !!i.on;
+      return {
+        title: on ? `Mark ${d}` : `Unmark ${d}`, lines: [['Mark', k === 'oncall' ? 'on call' : k === 'off' ? 'day off' : 'holiday']],
+        apply: (x) => { const l = x.marks[k].filter((y) => y !== d); if (on) l.push(d); x.marks[k] = l.sort(); },
+      };
+    },
+  },
+  {
+    name: 'set_day_info',
+    description: "Set a day's weight (kg) and/or location (a flag emoji like 🇬🇷).",
+    input_schema: obj({ date: str(), kg: num(), loc: str() }, ['date']),
+    plan: (i) => {
+      const d = agendaDate(i.date);
+      const kg = i.kg == null ? undefined : (typeof i.kg === 'number' && i.kg > 20 && i.kg < 400 ? i.kg : fail('kg looks wrong'));
+      const loc = i.loc == null ? undefined : String(i.loc).slice(0, 16);
+      if (kg === undefined && loc === undefined) fail('nothing to change');
+      return {
+        title: `Update ${d}`, lines: [...(kg !== undefined ? [['Weight', `${kg} kg`] as [string, string]] : []), ...(loc !== undefined ? [['Location', loc || '—'] as [string, string]] : [])],
+        apply: (x) => { const day = dayOf(x, d); if (kg !== undefined) { day.kg = kg; delete day.kgSkip; } if (loc !== undefined) day.loc = loc; x.days[d] = day; },
+      };
+    },
+  },
+];
+
+// ---------------------------------------------------------------- write tools: lists of things (generic)
+
+type FieldKind = 's' | 'n' | 'i' | 'b' | 'd' | 'dn' | 'm' | 'ia' | 'sa' | readonly string[];
+type Coll = {
+  label: string;
+  fields: Record<string, FieldKind>;
+  required: string[];
+  defaults: Json;
+  list: (s: State) => Json[];
+  name: (x: Json) => string;
+  after?: (x: State, id: string, isNew: boolean) => void;
+  before?: (x: State, id: string) => void;
+};
+
+const COLLS: Record<string, Coll> = {
+  goals: {
+    label: 'goal', required: ['title'],
+    fields: { title: 's', category: 's', target: 'm', priority: ['high', 'medium', 'low'], status: ['preparing', 'progress', 'done'], notes: 's' },
+    defaults: { category: 'Life', target: today().slice(0, 7), priority: 'medium', status: 'preparing', notes: '' },
+    list: (s) => s.goals as unknown as Json[], name: (x) => String(x.title),
+  },
+  birthdays: {
+    label: 'birthday', required: ['name', 'month', 'day'],
+    fields: { name: 's', month: 'i', day: 'i', year: 'i', note: 's', group: ['family', 'friend', 'colleague'] },
+    defaults: { year: null, note: '' },
+    list: (s) => s.birthdays as unknown as Json[], name: (x) => String(x.name),
+  },
+  gifts: {
+    label: 'gift', required: ['occasion', 'who'],
+    fields: { occasion: 's', who: 's', kind: ['main', 'fun', 'shared', 'gift'], note: 's', bought: 'b' },
+    defaults: { kind: 'gift', note: '', bought: false },
+    list: (s) => s.gifts as unknown as Json[], name: (x) => `${x.who} (${x.occasion})`,
+  },
+  owed: {
+    label: 'money owed to you', required: ['who', 'amount'],
+    fields: { who: 's', amount: 'n', note: 's', since: 'd', paid: 'dn' },
+    defaults: { note: '', since: today(), paid: null },
+    list: (s) => s.owed as unknown as Json[], name: (x) => `${x.who} €${x.amount}`,
+  },
+  transactions: {
+    label: 'transaction', required: ['date', 'kind', 'amount'],
+    fields: { date: 'd', kind: ['in', 'out'], amount: 'n', category: 's', note: 's' },
+    defaults: { category: 'other', note: '' },
+    list: (s) => s.transactions as unknown as Json[], name: (x) => `${x.kind === 'in' ? '+' : '−'}€${x.amount} ${x.category}`,
+  },
+  trips: {
+    label: 'trip', required: ['from', 'to', 'country'],
+    fields: { from: 'd', to: 'd', country: 's', cities: 's', note: 's' },
+    defaults: { cities: '', note: '' },
+    list: (s) => s.travel.trips as unknown as Json[], name: (x) => `${x.cities || x.country} ${x.from}`,
+  },
+  recurring: {
+    label: 'repeating item', required: ['text', 'days'],
+    fields: { text: 's', days: 'ia', from: 'd', until: 'dn', paused: 'b' },
+    defaults: { from: today(), until: null, paused: false },
+    list: (s) => s.recurring as unknown as Json[], name: (x) => String(x.text),
+    before: (x, id) => clearFutureRepeats(x, id),
+    after: (x, id) => {
+      const r = x.recurring.find((y) => y.id === id);
+      if (r) r.filledUntil = addDays(today(), -1);
+      fillRecurring(x);
+    },
+  },
+  templates: {
+    label: 'day template', required: ['name', 'items'],
+    fields: { name: 's', items: 'sa' },
+    defaults: {},
+    list: (s) => s.templates as unknown as Json[], name: (x) => String(x.name),
+  },
+};
+const COLL_NAMES = Object.keys(COLLS);
+
+const listRef = (x: State, c: string): Json[] => {
+  switch (c) {
+    case 'goals': return x.goals as unknown as Json[];
+    case 'birthdays': return x.birthdays as unknown as Json[];
+    case 'gifts': return x.gifts as unknown as Json[];
+    case 'owed': return x.owed as unknown as Json[];
+    case 'transactions': return x.transactions as unknown as Json[];
+    case 'trips': return x.travel.trips as unknown as Json[];
+    case 'recurring': return x.recurring as unknown as Json[];
+    case 'templates': return x.templates as unknown as Json[];
+    default: return fail('unknown collection');
+  }
+};
+
+function clean(kind: FieldKind, v: unknown, field: string): unknown {
+  if (Array.isArray(kind)) return kind.includes(v as string) ? v : fail(`${field} must be one of ${kind.join(', ')}`);
+  switch (kind) {
+    case 's': return typeof v === 'string' ? v.trim().slice(0, 1000) : fail(`${field} must be text`);
+    case 'n': return typeof v === 'number' && Number.isFinite(v) ? v : fail(`${field} must be a number`);
+    case 'i': return v === null ? null : Number.isInteger(v) ? v : fail(`${field} must be a whole number`);
+    case 'b': return typeof v === 'boolean' ? v : fail(`${field} must be true or false`);
+    case 'd': return date(v, field);
+    case 'dn': return v === null ? null : date(v, field);
+    case 'm': return typeof v === 'string' && MONTH_RE.test(v) ? v : fail(`${field} must be YYYY-MM`);
+    case 'ia': return Array.isArray(v) && v.every((n) => Number.isInteger(n) && n >= 0 && n <= 6) ? [...new Set(v as number[])].sort() : fail(`${field} must be weekdays 0 (Mon) to 6 (Sun)`);
+    case 'sa': return Array.isArray(v) && v.every((n) => typeof n === 'string') ? (v as string[]).map((n) => n.trim()).filter(Boolean).slice(0, SLOTS) : fail(`${field} must be a list of texts`);
+  }
+  return fail('bad field');
+}
+
+const collSchemaDesc = Object.entries(COLLS).map(([k, c]) => `${k}: ${Object.entries(c.fields).map(([f, t]) => `${f}${c.required.includes(f) ? '*' : ''}${Array.isArray(t) ? `(${(t as readonly string[]).join('|')})` : { s: '', n: '(number)', i: '(integer)', b: '(true/false)', d: '(YYYY-MM-DD)', dn: '(YYYY-MM-DD or null)', m: '(YYYY-MM)', ia: '(weekday numbers, 0=Mon)', sa: '(list of texts)' }[t as string]}`).join(', ')}`).join('\n');
+
+const LIST_TOOLS: WriteTool[] = [
+  {
+    name: 'upsert',
+    description: `Add a new thing to a list, or change one (pass its id). Fields per collection (* = required when adding):\n${collSchemaDesc}`,
+    input_schema: obj({ collection: en(COLL_NAMES), id: str('only when changing an existing one'), fields: { type: 'object' } }, ['collection', 'fields']),
+    plan: (i, s) => {
+      const cname = String(i.collection), c = COLLS[cname] ?? fail('unknown collection');
+      const given = (i.fields && typeof i.fields === 'object' ? i.fields : {}) as Json;
+      const changes: Json = {};
+      for (const [f, v] of Object.entries(given)) if (f in c.fields) changes[f] = clean(c.fields[f], v, f);
+      const id = typeof i.id === 'string' && i.id ? i.id : null;
+      const existing = id ? c.list(s).find((x) => x.id === id) ?? fail(`no ${c.label} with id ${id}`) : null;
+      if (!existing) for (const r of c.required) if (changes[r] == null || changes[r] === '') fail(`${r} is required`);
+      if (cname === 'birthdays') { const m = (changes.month ?? existing?.month) as number, d = (changes.day ?? existing?.day) as number; if (m < 1 || m > 12 || d < 1 || d > 31) fail('month/day out of range'); }
+      if (cname === 'trips' && String(changes.to ?? existing?.to) < String(changes.from ?? existing?.from)) fail('trip ends before it starts');
+      if (!Object.keys(changes).length) fail('nothing to change');
+      const lines: [string, string][] = existing
+        ? Object.entries(changes).filter(([f, v]) => JSON.stringify(existing[f]) !== JSON.stringify(v)).map(([f, v]) => [f, `${fmt(existing[f])} → ${fmt(v)}`])
+        : Object.entries({ ...c.defaults, ...changes }).filter(([f]) => f in c.fields).map(([f, v]) => [f, fmt(v)]);
+      if (!lines.length) fail('nothing would change');
+      const newId = uid();
+      return {
+        title: existing ? `Update ${c.label}: ${c.name(existing)}` : `Add ${c.label}`,
+        lines,
+        apply: (x) => {
+          const list = listRef(x, cname);
+          if (existing) {
+            c.before?.(x, id!);
+            const k = list.findIndex((y) => y.id === id);
+            if (k >= 0) list[k] = { ...list[k], ...changes };
+            c.after?.(x, id!, false);
+          } else {
+            list.push({ ...c.defaults, ...changes, id: newId, ...(cname === 'recurring' ? { filledUntil: addDays(today(), -1) } : {}) });
+            c.after?.(x, newId, true);
+          }
+        },
+      };
+    },
+  },
+  {
+    name: 'remove',
+    description: 'Delete one thing from a list by id.',
+    input_schema: obj({ collection: en(COLL_NAMES), id: str() }, ['collection', 'id']),
+    plan: (i, s) => {
+      const cname = String(i.collection), c = COLLS[cname] ?? fail('unknown collection');
+      const it = c.list(s).find((x) => x.id === i.id) ?? fail(`no ${c.label} with id ${String(i.id)}`);
+      return {
+        title: `Delete ${c.label}`, lines: [[c.label, c.name(it)]],
+        apply: (x) => {
+          c.before?.(x, String(i.id));
+          const list = listRef(x, cname);
+          const k = list.findIndex((y) => y.id === i.id);
+          if (k >= 0) list.splice(k, 1);
+        },
+      };
+    },
+  },
+];
+
+// ---------------------------------------------------------------- write tools: money, house, settings, travel
+
+const MONEY_TOOLS: WriteTool[] = [
+  {
+    name: 'set_budget',
+    description: 'Change the monthly salary and/or payday (day of month).',
+    input_schema: obj({ salary: num(), payday: int() }),
+    plan: (i, s) => {
+      const salary = i.salary == null ? undefined : clean('n', i.salary, 'salary') as number;
+      const payday = i.payday == null ? undefined : (Number.isInteger(i.payday) && (i.payday as number) >= 1 && (i.payday as number) <= 31 ? i.payday as number : fail('payday must be 1–31'));
+      if (salary === undefined && payday === undefined) fail('nothing to change');
+      return {
+        title: 'Update money flow',
+        lines: [...(salary !== undefined ? [['Salary', `€${s.budget.salary} → €${salary}`] as [string, string]] : []), ...(payday !== undefined ? [['Payday', `${s.budget.payday} → ${payday}`] as [string, string]] : [])],
+        apply: (x) => { if (salary !== undefined) x.budget.salary = salary; if (payday !== undefined) x.budget.payday = payday; },
+      };
+    },
+  },
+  {
+    name: 'upsert_budget_item',
+    description: 'Add or change a monthly transfer item inside a money group (account), e.g. group "ABN Payments", item "Rent". Pass id to change an existing item. A new group name creates the group.',
+    input_schema: obj({ group: str('group name'), id: str(), name: str(), amount: num(), note: str() }, ['group']),
+    plan: (i, s) => {
+      const gname = text(i.group, 'group', 60);
+      const g = s.budget.groups.find((x) => x.name.toLowerCase() === gname.toLowerCase());
+      const cur = typeof i.id === 'string' ? s.budget.groups.flatMap((x) => x.items).find((x) => x.id === i.id) ?? fail(`no item with id ${i.id}`) : null;
+      const name = i.name == null ? cur?.name ?? fail('name is required') : text(i.name, 'name', 80);
+      const amount = i.amount == null ? cur?.amount ?? fail('amount is required') : clean('n', i.amount, 'amount') as number;
+      const note = i.note == null ? cur?.note ?? '' : String(i.note).slice(0, 200);
+      const id = cur?.id ?? uid();
+      return {
+        title: cur ? `Update ${cur.name}` : `Add to ${g?.name ?? gname}${g ? '' : ' (new group)'}`,
+        lines: [['Item', name], ['Amount', cur && cur.amount !== amount ? `€${cur.amount} → €${amount}` : `€${amount}`], ...(note ? [['Note', note] as [string, string]] : [])],
+        apply: (x) => {
+          for (const gr of x.budget.groups) gr.items = gr.items.filter((it) => it.id !== id);
+          let grp = x.budget.groups.find((y) => y.name.toLowerCase() === gname.toLowerCase());
+          if (!grp) { grp = { id: uid(), name: gname, items: [] }; x.budget.groups.push(grp); }
+          grp.items.push({ id, name, amount, note });
+        },
+      };
+    },
+  },
+  {
+    name: 'remove_budget_item',
+    description: 'Remove a monthly transfer item by id.',
+    input_schema: obj({ id: str() }, ['id']),
+    plan: (i, s) => {
+      const it = s.budget.groups.flatMap((g) => g.items).find((x) => x.id === i.id) ?? fail('no such item');
+      return { title: 'Remove from money flow', lines: [['Item', `${it.name} €${it.amount}`]], apply: (x) => { for (const g of x.budget.groups) g.items = g.items.filter((y) => y.id !== it.id); } };
+    },
+  },
+  {
+    name: 'set_house',
+    description: 'Change the house-purchase plan numbers.',
+    input_schema: obj({ price: num(), mortgage: num(), myMoney: num('cash available'), deedYear: int(), starter: bool('first-time buyer'), ownerOccupied: bool() }),
+    plan: (i, s) => {
+      const keys = ['price', 'mortgage', 'myMoney', 'deedYear', 'starter', 'ownerOccupied'] as const;
+      const ch: Partial<State['house']> = {};
+      for (const k of keys) if (i[k] != null) (ch as Json)[k] = clean(k === 'starter' || k === 'ownerOccupied' ? 'b' : k === 'deedYear' ? 'i' : 'n', i[k], k);
+      if (!Object.keys(ch).length) fail('nothing to change');
+      return {
+        title: 'Update house plan',
+        lines: Object.entries(ch).map(([k, v]) => [k, `${fmt((s.house as unknown as Json)[k])} → ${fmt(v)}`]),
+        apply: (x) => { Object.assign(x.house, ch); },
+      };
+    },
+  },
+  {
+    name: 'set_country',
+    description: 'Travel map: put a country (flag-icons code like "jp", "gr", "gb-eng") on or off the bucket list.',
+    input_schema: obj({ country: str(), bucket: bool() }, ['country', 'bucket']),
+    plan: (i) => {
+      const c = text(i.country, 'country', 10).toLowerCase(), on = !!i.bucket;
+      return { title: on ? 'Add to bucket list' : 'Remove from bucket list', lines: [['Country', c]], apply: (x) => { x.travel.countries[c] = { ...(x.travel.countries[c] ?? {}), bucket: on }; } };
+    },
+  },
+  {
+    name: 'set_weight_goal',
+    description: 'Set the weight goal in kg (or null to clear).',
+    input_schema: obj({ kg: { type: ['number', 'null'] } }, ['kg']),
+    plan: (i, s) => {
+      const kg = i.kg === null ? null : clean('n', i.kg, 'kg') as number;
+      return { title: 'Weight goal', lines: [['Goal', `${fmt(s.settings.kgGoal)} → ${fmt(kg)}`]], apply: (x) => { x.settings.kgGoal = kg; } };
+    },
+  },
+];
+
+// ---------------------------------------------------------------- write tools: profile
+
+const PROFILE_TOOLS: WriteTool[] = [
+  {
+    name: 'save_profile',
+    description: `Save what you learned about the user. answers: for Get started questions, by question id (full answer text, merged with the old answer). facts: anything else, each in one area (${AREAS.map((a) => a.id).join(', ')}). remove_fact_ids: facts that are wrong or outdated.`,
+    input_schema: obj({
+      answers: { type: 'array', items: obj({ question_id: str(), text: str() }, ['question_id', 'text']) },
+      facts: { type: 'array', items: obj({ area: en(AREAS.map((a) => a.id)), text: str() }, ['area', 'text']) },
+      remove_fact_ids: { type: 'array', items: str() },
+    }),
+    plan: (i, s) => {
+      const answers = (Array.isArray(i.answers) ? i.answers : []).map((a: Json) => {
+        const q = questionById(String(a.question_id)) ?? fail(`unknown question id ${String(a.question_id)}; save it as a fact instead`);
+        return { id: q.id, q: q.q, text: text(a.text, 'answer', 4000) };
+      });
+      const facts = (Array.isArray(i.facts) ? i.facts : []).map((f: Json) => ({ area: isArea(f.area) ? f.area : fail(`unknown area ${String(f.area)}`), text: text(f.text, 'fact', 600) }));
+      const gone = (Array.isArray(i.remove_fact_ids) ? i.remove_fact_ids : []).map((id) => s.profile.facts.find((f) => f.id === id) ?? fail(`no fact with id ${String(id)}`));
+      if (!answers.length && !facts.length && !gone.length) fail('nothing to save');
+      return {
+        title: 'Save to your profile',
+        lines: [
+          ...answers.map((a) => [a.q, a.text] as [string, string]),
+          ...facts.map((f) => [AREA_BY_ID[f.area].name, f.text] as [string, string]),
+          ...gone.map((f) => ['Forget', f.text] as [string, string]),
+        ],
+        apply: (x) => {
+          for (const a of answers) x.profile.answers[a.id] = a.text;
+          for (const f of facts) x.profile.facts.push({ id: uid(), area: f.area, text: f.text, at: today() });
+          if (gone.length) x.profile.facts = x.profile.facts.filter((f) => !gone.some((g) => g.id === f.id));
+        },
+      };
+    },
+  },
+];
+
+// ---------------------------------------------------------------- export
+
+const WRITE = [...DAY_TOOLS, ...LIST_TOOLS, ...MONEY_TOOLS, ...PROFILE_TOOLS];
+export const TOOL_DEFS = [...READ, ...WRITE].map(({ name, description, input_schema }) => ({ name, description, input_schema }));
+export const isWrite = (name: string) => WRITE.some((t) => t.name === name);
+
+export type Outcome = { ok: true; text: string } | { ok: false; text: string };
+
+/** Run a read tool. */
+export function runRead(name: string, input: Json): Outcome {
+  const t = READ.find((x) => x.name === name);
+  if (!t) return { ok: false, text: `unknown tool ${name}` };
+  try { const r = t.read(input ?? {}, getState()); return { ok: true, text: typeof r === 'string' ? r : trimJson(r) }; }
+  catch (e) { return { ok: false, text: e instanceof ToolError ? e.message : `error: ${(e as Error).message}` }; }
+}
+
+/** Turn a write tool call into something to approve (or an error to send back to Nova). */
+export function planWrite(name: string, input: Json): Proposal | string {
+  const t = WRITE.find((x) => x.name === name);
+  if (!t) return `unknown tool ${name}`;
+  try { return t.plan(input ?? {}, getState()); }
+  catch (e) { return e instanceof ToolError ? e.message : `error: ${(e as Error).message}`; }
+}

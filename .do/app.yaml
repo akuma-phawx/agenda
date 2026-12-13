@@ -64,6 +64,13 @@ services:
       - key: APP_TZ # time zone for reminders and the morning summary
         value: Europe/Amsterdam
         scope: RUN_TIME
+      # Nova, the assistant (README → "Nova"): set these in the console as encrypted variables
+      # - key: ANTHROPIC_API_KEY      # required for Nova
+      #   type: SECRET
+      #   scope: RUN_TIME
+      # - key: ELEVENLABS_API_KEY     # optional premium voice (or OPENAI_API_KEY)
+      #   type: SECRET
+      #   scope: RUN_TIME
       # optional: a short email with your day every morning (README → "Daily email")
       # - key: RESEND_API_KEY
       #   value: re_xxxxxxxx

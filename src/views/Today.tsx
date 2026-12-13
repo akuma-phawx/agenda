@@ -11,7 +11,10 @@ import { payDate } from './Money';
 import { MonthReview, monthReview, reviewMonthForToday } from './Review';
 import { daysUntil, nextDate, turns, upcomingBirthdays } from '../birthdays';
 import { GroupPill, whenTxt } from './Birthdays';
-import { AlarmClock, ArrowRight, Banknote, Cake, ChartColumn, ChevronRight, CircleSlash, Cloud, HardDrive, Hourglass, Ic, MARK_ICON, Plane, Scale, Settings, Target, X } from '../icons';
+import { AlarmClock, ArrowRight, Banknote, Cake, ChartColumn, ChevronRight, CircleSlash, Cloud, HardDrive, Hourglass, Ic, MARK_ICON, Plane, Scale, Settings, Sparkles, Target, X } from '../icons';
+import { totalProgress } from '../profile';
+import { openNova } from '../nova/brain';
+import { unlockAudio } from '../nova/voice';
 import { currentOrNextTrip, tripDays } from '../travel';
 import { FlagCode, placeName } from '../flags';
 import { AchievementsCard, DayHero } from './Hero';
@@ -32,7 +35,7 @@ const nextMark = (s: State, kind: MarkKind, from: string) => {
   return { date: list[0], run };
 };
 
-export function Today({ openData }: { openData: () => void }) {
+export function Today({ openData, openGetStarted }: { openData: () => void; openGetStarted: () => void }) {
   const s = useApp();
   const wide = useWide();
   const t = today();
@@ -82,7 +85,10 @@ export function Today({ openData }: { openData: () => void }) {
     <>
       <header className="top">
         <h1><span className="num">00</span>today</h1>
-        <button className="btn icon" onClick={openData} aria-label="Data and backup"><Ic i={Settings} /></button>
+        <div className="row">
+          <button className="btn icon" onClick={openGetStarted} aria-label="Get started: teach Nova about you"><Ic i={Sparkles} /></button>
+          <button className="btn icon" onClick={openData} aria-label="Data and backup"><Ic i={Settings} /></button>
+        </div>
       </header>
       <div className="today-cols">
         <div className="today-main">
@@ -90,6 +96,7 @@ export function Today({ openData }: { openData: () => void }) {
               <QuickAdd />
 
               <BackupBanner onSetup={openData} />
+              <NovaCard s={s} openGetStarted={openGetStarted} />
 
               {reviewMonth && rv?.started && rv.total > 0 && (
                 <button className="card review-card" onClick={() => setReview(reviewMonth)}>
@@ -327,6 +334,25 @@ function CarryOver({ s }: { s: State }) {
         <button className="btn sm" onClick={() => markMissed(dates)}><Ic i={X} />mark missed</button>
       </div>
       {toast}
+    </div>
+  );
+}
+
+/** Nova on Today: the morning briefing, and a nudge to finish Get started. */
+function NovaCard({ s, openGetStarted }: { s: State; openGetStarted: () => void }) {
+  const p = totalProgress(s.profile);
+  return (
+    <div className="card nova-card">
+      <button className="nova-card-main" onClick={() => { unlockAudio(); openNova('Give me my briefing for today: what is planned, what is left over, birthdays and goals that need attention, and one suggestion.'); }}>
+        <span className="label"><Ic i={Sparkles} />nova</span>
+        <span>tap for your briefing</span>
+      </button>
+      {p.pct < 100 && (
+        <button className="nova-card-gs" onClick={openGetStarted}>
+          <span className="gs-bar sm"><span style={{ width: `${p.pct}%` }} /></span>
+          <span className="mono faint">get started · {p.pct}% of you</span>
+        </button>
+      )}
     </div>
   );
 }
