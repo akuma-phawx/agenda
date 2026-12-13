@@ -131,6 +131,7 @@ export interface State {
   travel: Travel;
   owed: Owed[];
   recurring: Recurring[];
+  /** @deprecated Day templates were removed (Nova plans days now). Kept so older backups and synced data still load. */
   templates: Template[];
   /** What Nova knows about you: answers from Get started + facts saved in conversation. */
   profile: Profile;

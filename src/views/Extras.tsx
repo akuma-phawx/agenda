@@ -8,14 +8,14 @@ import { useToast } from '../ui';
 import { Check, Ic, RefreshCw } from '../icons';
 import { Bell, BellOff, CalendarPlus, Copy, Mail, Send } from 'lucide-react';
 
-/** Notifications, calendar and email: things your sync server can do. Shown once sync is on. */
-export function ServerExtras() {
+/** Notifications (main page) or the calendar feed and email (advanced): things your sync server can do. Shown once sync is on. */
+export function ServerExtras({ part = 'main' }: { part?: 'main' | 'advanced' }) {
   const st = useSync();
   const [f, setF] = useState<Features | null | undefined>(undefined);
   useEffect(() => { if (syncOn() && st.phase !== 'syncing') getFeatures().then(setF); }, [st.phase]);
   if (!syncOn()) return null;
   if (f === undefined) return null;
-  if (f === null) return (
+  if (f === null) return part === 'advanced' ? null : (
     <>
       <div className="section-title">notifications & calendar</div>
       <div className="card"><p className="muted" style={{ margin: 0, fontSize: 14 }}>Your server doesn’t have these yet: it updates itself after the next deploy.</p></div>
@@ -23,9 +23,8 @@ export function ServerExtras() {
   );
   return (
     <>
-      <Notifications f={f} />
-      <CalendarFeed />
-      <DailyEmail f={f} />
+      {part === 'main' && <Notifications f={f} />}
+      {part === 'advanced' && <><CalendarFeed /><DailyEmail f={f} /></>}
     </>
   );
 }
@@ -153,7 +152,7 @@ function DailyEmail({ f }: { f: Features }) {
           </>
         ) : (
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-            Off. A short summary of your day in your inbox every morning. It needs a free Resend account: the steps are in the README under “Daily email”.
+            Off. Nova’s morning briefing in your inbox every day. It needs a free Resend account: the steps are in the README under “Daily email”.
           </p>
         )}
       </div>

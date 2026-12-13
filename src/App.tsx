@@ -2,33 +2,35 @@ import { useState } from 'react';
 import { useReady } from './store';
 import { useSync } from './sync';
 import { UndoBar } from './ui';
-import { CalendarDays, Ic, Plane, Settings, Sun, Target, Wallet, House } from './icons';
+import { CalendarDays, Ic, Settings, Sun, Target, Wallet } from './icons';
 import type { LucideIcon } from 'lucide-react';
 import { Calendar } from './views/Calendar';
 import { Goals } from './views/Goals';
 import { Money } from './views/Money';
-import { HouseView } from './views/House';
 import { Data } from './views/Data';
 import { Today } from './views/Today';
-import { TravelView } from './views/Travel';
+import { Plans } from './views/Plans';
 import { GetStarted } from './views/GetStarted';
 import { NovaOrb, NovaPanel } from './nova/Nova';
 import { Cosmos } from './nova/Cosmos';
-import { Sparkles } from 'lucide-react';
+import { Map as MapIcon, Sparkles } from 'lucide-react';
 
-type Tab = 'today' | 'cal' | 'goals' | 'money' | 'house' | 'travel' | 'data' | 'me';
+type Tab = 'today' | 'cal' | 'goals' | 'money' | 'plans' | 'data' | 'me';
 const TABS: { id: Tab; ico: LucideIcon; label: string }[] = [
   { id: 'today', ico: Sun, label: 'today' },
   { id: 'cal', ico: CalendarDays, label: 'agenda' },
   { id: 'goals', ico: Target, label: 'goals' },
   { id: 'money', ico: Wallet, label: 'money' },
-  { id: 'house', ico: House, label: 'house' },
-  { id: 'travel', ico: Plane, label: 'travel' },
+  { id: 'plans', ico: MapIcon, label: 'plans' },
 ];
 
 export function App() {
   const ready = useReady();
-  const [tab, setTab] = useState<Tab>(() => (sessionStorage.getItem('tab') as Tab) || 'today');
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = sessionStorage.getItem('tab');
+    if (t === 'house' || t === 'travel') { sessionStorage.setItem('plans', t); return 'plans'; } // the old tabs live under plans now
+    return (t as Tab) || 'today';
+  });
   const go = (t: Tab) => { setTab(t); sessionStorage.setItem('tab', t); window.scrollTo(0, 0); };
 
   return (
@@ -41,8 +43,7 @@ export function App() {
             {tab === 'cal' && <Calendar />}
             {tab === 'goals' && <Goals />}
             {tab === 'money' && <Money />}
-            {tab === 'house' && <HouseView />}
-            {tab === 'travel' && <TravelView />}
+            {tab === 'plans' && <Plans />}
             {tab === 'data' && <Data onBack={() => go('today')} />}
             {tab === 'me' && <GetStarted />}
           </>

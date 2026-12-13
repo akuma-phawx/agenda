@@ -36,7 +36,7 @@ Nova is the assistant built into the app: a spinning galaxy orb on every screen.
 
 - **Knows your life.** Every question goes with your agenda (last 7 days and the next two weeks), open goals, upcoming birthdays, money flow, the house plan, trips, gifts and routines, plus your **profile** from Get started.
 - **Get started** (✦ on Today, or *get started* in the sidebar): 87 questions in 14 areas (about me, family, friends, work, money, home, health, hobbies, food, travel, routines, goals, values, and how Nova should help). Type the answers, or tap **let Nova interview me** and it asks them one by one, out loud.
-- **Can change anything, only after you approve.** Nova can add, move, tick off and remove day items, mark days off / on call / holiday, set weight and location, and add, change or delete goals, birthdays, gifts, money owed, transactions, trips, repeating items, day templates, monthly transfers, the house plan and your profile. Each change appears as a card you approve or skip (with checkboxes when there are several). Approved changes save, sync and can be undone like any other.
+- **Can change anything, only after you approve.** Nova can add, move, tick off and remove day items, mark days off / on call / holiday, set weight and location, and add, change or delete goals, birthdays, gifts, money owed, transactions, trips, repeating items, monthly transfers, the house plan and your profile. Each change appears as a card you approve or skip (with checkboxes when there are several). Approved changes save, sync and can be undone like any other.
 - **Voice:** push to talk with the mic button (Safari and Chrome speech recognition). Nova answers out loud with a premium voice if the server has an ElevenLabs or OpenAI key, otherwise with the device's own voice. The speaker button mutes it.
 - **Private by design:** your data stays offline-first on your devices and your server. Nova runs through your own sync server, which holds the API keys; the app sends Claude only what each answer needs.
 
@@ -71,16 +71,16 @@ The profile is part of the app data (`profile` in the backup file), so it syncs,
 | **▦ agenda** | **Week** view (cards per day), **month** view (calendar grid) and **year** heatmap. Swipe left/right or use prev / this / next. Tap a day to edit it. In month view, **tap sets** marks days off, on-call days or holidays with one tap each. **🔍 Search** finds any item across the year. **📊 Month review** sums up a month. |
 | **◎ goals** | Life goals grouped **by area** or **by date**, with priority, status (📋 preparing → ⏳ in progress → ✅ completed, tap to advance), and time left. Switch at the top to **🎄** the Christmas gift list or **🎂** birthdays. |
 | **€ money** | Monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. Next payday countdown. When no group takes "the rest", a **left for spending** line shows salary minus the transfers. The ⚙ on each group renames it, sets *round up*, or **moves all its items into another group and removes it** (e.g. Revolut's fixed costs into ABN Payments); an item's **paid from** moves just that one. Add a group with **+ account / group**. |
-| **⌂ house** | Dutch house-purchase calculator: down payment, deposit fee, transfer tax (starter exemption, 2% / 8%), 5% buffer, and a running total compared with the cash you have. |
-| **✈ travel** | **trips**: trip log by year with the current / next trip and a countdown. **countries**: per continent with visits, cities and home countries, plus a 🪣 bucket list. **map**: world map coloured by home / visited / planned / bucket list, with totals and trips and days away per year. |
-| **⚙ data** | Export / import a JSON backup, server sync, notifications, calendar link, daily email, Google Drive backup, storage status. |
+| **🗺 plans** | The bigger plans in one tab, with a **✈️ travel / 🏠 house** switch at the top. |
+| ↳ **travel** | **trips**: trip log by year with the current / next trip and a countdown. **countries**: per continent with visits, cities and home countries, plus a 🪣 bucket list. **map**: world map coloured by home / visited / planned / bucket list, with totals and trips and days away per year. |
+| ↳ **house** | Dutch house-purchase calculator: down payment, deposit fee, transfer tax (starter exemption, 2% / 8%), 5% buffer, and a running total compared with the cash you have. |
+| **⚙ data** | Export / import a JSON backup, server sync and notifications. Under **advanced**: the sync server, history and disconnect, the calendar link, the daily email, Google Drive backup, device status, erase. |
 
 **Also:**
 - **Day ring:** at the top of Today, the app icon's ring fills up as you tick things off, turns gold with a 👑 when the day is complete, and is tinted by morning / afternoon / evening / night.
 - **Celebrations:** ticking something done gives a small burst; finishing the day makes the card glow gold.
 - **Routines** (agenda → week → routines):
   - **Repeating items** fill free slots on chosen weekdays, up to 4 weeks ahead.
-  - **Day templates** fill a whole day in one tap.
   - Any item can be made to repeat from the day editor.
 - **Reviews:**
   - A **weekly review** on Sunday and Monday, which can move unfinished items to next week.
@@ -437,7 +437,7 @@ The feed is read-only and calendars refresh it about every hour. The address has
 For Google Calendar: **Other calendars → + → From URL**, then paste the address.
 
 ### Daily email (optional)
-A short email with your day: items with times, birthdays, on-call, what's coming up this week. It goes through [Resend](https://resend.com), which is free for up to 100 emails a day.
+Nova's morning briefing in your inbox: a few sentences Nova writes about your day and what to prepare for (when `ANTHROPIC_API_KEY` is set), then the items with times, birthdays, on-call and what's coming up this week. Without the key it's the plain summary. It goes through [Resend](https://resend.com), which is free for up to 100 emails a day.
 1. Sign up at resend.com with **the email address you want the summary sent to**. Without your own domain, Resend can only send to that address, which is exactly what this needs.
 2. In Resend: **API Keys → Create API key** (sending access) and copy it.
 3. In DigitalOcean: **your app → Settings → api → Environment Variables**, then add:
@@ -508,6 +508,7 @@ src/
 server/
   server.mjs          sync API (Postgres): /api/health, /api/state, /api/snapshots
   features.mjs        notifications (web push), calendar feed (.ics), daily email (Resend)
+  brief.mjs           Nova writing on its own: the morning briefing
   agenda.mjs          reading the data on the server: day items, summaries, iCalendar
   quickadd.mjs        plain-language quick add + emoji learning (used by the app)
 .do/

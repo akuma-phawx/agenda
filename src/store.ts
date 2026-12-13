@@ -435,25 +435,6 @@ export const clearFutureRepeats = (draft: State, rid: string, t = today()) => {
   }
 };
 
-/** Fill a day's free slots from a template (skips things already on the day). */
-export const applyTemplate = (date: string, items: string[], name: string) => {
-  let added = 0, skipped = 0;
-  const prevState = state;
-  mutate((s) => {
-    const d = s.days[date] ?? emptyDay();
-    for (const text of items.map((x) => x.trim()).filter(Boolean)) {
-      if (d.slots.some((sl) => sl.text.trim().toLowerCase() === text.toLowerCase())) continue;
-      const j = d.slots.findIndex((sl) => !isFilled(sl));
-      if (j < 0) { skipped++; continue; }
-      d.slots[j] = { text, status: 'pending' };
-      added++;
-    }
-    s.days[date] = d;
-  });
-  if (added) undoSet(`${name}: ${added} added${skipped ? ` · ${skipped} didn't fit` : ''}`, prevState);
-  return { added, skipped };
-};
-
 /** How often a goal's tracked word was done this week / month. */
 export const goalProgress = (s: State, track: { word: string; per: 'week' | 'month' }, t = today()) => {
   const word = track.word.trim().toLowerCase();
