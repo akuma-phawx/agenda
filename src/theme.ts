@@ -5,7 +5,7 @@ export const isBlack = () => { try { return localStorage.getItem(KEY) === '1'; }
 export function applyTheme() {
   const black = isBlack();
   document.documentElement.dataset.theme = black ? 'black' : '';
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', black ? '#000000' : '#0b0d10');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', black ? '#000000' : '#07041a');
 }
 
 export function setBlack(on: boolean) {

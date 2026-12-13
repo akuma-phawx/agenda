@@ -27,6 +27,7 @@ export const emptyState = (): State => ({
   owed: [],
   recurring: [],
   templates: [],
+  profile: { answers: {}, facts: [] },
 });
 
 let state: State = emptyState();
@@ -144,6 +145,7 @@ export const normalize = (raw: Partial<State>): State => {
     house: { ...base.house, ...(raw.house ?? {}) },
     settings: { ...base.settings, ...(raw.settings ?? {}) },
     travel: { ...base.travel, ...(raw.travel ?? {}) },
+    profile: { ...base.profile, ...(raw.profile ?? {}) },
     version: 2,
   };
   // The agenda starts on START: drop anything dated earlier.
@@ -181,7 +183,7 @@ const fromV1 = (raw: Record<string, unknown>): State => {
 };
 
 /** Parts of the data a file can carry. Import replaces only the parts present in the file. */
-export const SECTIONS = ['days', 'marks', 'goals', 'gifts', 'birthdays', 'budget', 'house', 'settings', 'transactions', 'travel', 'owed', 'recurring', 'templates'] as const;
+export const SECTIONS = ['days', 'marks', 'goals', 'gifts', 'birthdays', 'budget', 'house', 'settings', 'transactions', 'travel', 'owed', 'recurring', 'templates', 'profile'] as const;
 export const sectionsIn = (raw: Record<string, unknown>) => SECTIONS.filter((k) => k in raw);
 
 export const importState = (raw: unknown) => {

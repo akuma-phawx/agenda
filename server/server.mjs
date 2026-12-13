@@ -7,6 +7,7 @@
 //   GET  /api/snapshots           → [{ id, version, savedAt, bytes }]  (hourly history, newest first)
 //   GET  /api/snapshots/:id       → { version, savedAt, state }
 //   + notifications, calendar feed, daily email: see features.mjs
+//   + Nova, the assistant (Claude + optional voice): see nova.mjs
 //
 // Every /api call except /health needs `Authorization: Bearer <SYNC_TOKEN>`.
 //
@@ -20,11 +21,13 @@
 //   APP_TZ           time zone for reminders, default Europe/Amsterdam
 //   APP_URL          the app's address (App Platform: ${APP_URL}), used as the push contact
 //   RESEND_API_KEY, EMAIL_TO, EMAIL_FROM, EMAIL_AT   optional daily email (features.mjs)
+//   ANTHROPIC_API_KEY, NOVA_MODEL, ELEVENLABS_API_KEY, OPENAI_API_KEY   Nova (nova.mjs)
 
 import http from 'node:http';
 import crypto from 'node:crypto';
 import pg from 'pg';
 import { handleCalendar, handleFeatures, setupFeatures } from './features.mjs';
+import { handleNova } from './nova.mjs';
 
 const PORT = Number(process.env.PORT || 8080);
 const TOKEN = process.env.SYNC_TOKEN || '';
@@ -204,6 +207,7 @@ async function handle(req, res) {
   if (auth !== 'ok') return send(res, 401, { error: 'wrong sync key' });
 
   if (await handleFeatures(req, res, path, send, readJson)) return;
+  if (await handleNova(req, res, path, send, readJson)) return;
 
   if (path === '/api/state' && req.method === 'GET') {
     const row = await current();

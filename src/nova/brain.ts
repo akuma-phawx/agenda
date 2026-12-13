@@ -1,0 +1,209 @@
+/**
+ * Nova's conversation: sends your question (with the context from tools.ts) to Claude through your own server,
+ * streams the answer in, runs the tools, and asks you before any change.
+ */
+import { useSyncExternalStore } from 'react';
+import { api, syncOn } from '../sync';
+import { getState, mutate, uid } from '../store';
+import { isWrite, planWrite, runRead, systemPrompt, TOOL_DEFS, type Proposal } from './tools';
+import { speak, stopSpeaking } from './voice';
+
+// ---------------------------------------------------------------- UI state
+
+export type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
+export type Entry =
+  | { id: string; kind: 'user' | 'nova' | 'trace' | 'error'; text: string }
+  | { id: string; kind: 'approval'; items: { p: Proposal; on: boolean }[]; done: string | null };
+
+type View = { open: boolean; phase: Phase; entries: Entry[]; busy: boolean };
+let view: View = { open: false, phase: 'idle', entries: [], busy: false };
+const listeners = new Set<() => void>();
+const set = (patch: Partial<View>) => { view = { ...view, ...patch }; listeners.forEach((l) => l()); };
+export const useNova = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => view);
+export const setPhase = (phase: Phase) => set({ phase });
+
+const push = (e: Entry) => set({ entries: [...view.entries, e] });
+const patch = (id: string, fn: (e: Entry) => Entry) => set({ entries: view.entries.map((e) => (e.id === id ? fn(e) : e)) });
+const say = (kind: 'user' | 'nova' | 'trace' | 'error', text: string) => { const id = uid(); push({ id, kind, text }); return id; };
+
+/** Show a problem (e.g. from the microphone) in the conversation. */
+export const showError = (text: string) => { say('error', text); };
+
+export const openNova = (prompt?: string, focus?: string) => {
+  set({ open: true });
+  if (prompt) void ask(prompt, focus);
+};
+export const closeNova = () => { stopSpeaking(); set({ open: false }); };
+export const newChat = () => { if (view.busy) return; history = []; set({ entries: [] }); };
+
+// ---------------------------------------------------------------- approvals
+
+const waiting = new Map<string, (chosen: Proposal[]) => void>();
+
+export const toggleItem = (id: string, k: number) =>
+  patch(id, (e) => (e.kind === 'approval' && !e.done ? { ...e, items: e.items.map((it, i) => (i === k ? { ...it, on: !it.on } : it)) } : e));
+
+export const decide = (id: string, approve: boolean) => {
+  const e = view.entries.find((x) => x.id === id);
+  if (!e || e.kind !== 'approval' || e.done) return;
+  const chosen = approve ? e.items.filter((it) => it.on).map((it) => it.p) : [];
+  patch(id, () => ({ ...e, done: chosen.length ? `approved ${chosen.length} of ${e.items.length}` : 'skipped' }));
+  waiting.get(id)?.(chosen);
+  waiting.delete(id);
+};
+
+const askApproval = (ps: Proposal[]) => new Promise<Proposal[]>((resolve) => {
+  const id = uid();
+  waiting.set(id, resolve);
+  push({ id, kind: 'approval', items: ps.map((p) => ({ p, on: true })), done: null });
+  set({ phase: 'idle' });
+});
+
+// ---------------------------------------------------------------- Claude messages
+
+type Block =
+  | { type: 'text'; text: string }
+  | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
+  | { type: 'tool_result'; tool_use_id: string; content: string; is_error?: boolean };
+type Msg = { role: 'user' | 'assistant'; content: string | Block[] };
+
+let history: Msg[] = [];
+
+/** Keep the conversation small: cut at the start of an earlier question so tool calls stay paired. */
+function trimmed(): Msg[] {
+  const MAX = 30;
+  if (history.length <= MAX) return history;
+  for (let k = history.length - MAX; k < history.length; k++) {
+    if (history[k].role === 'user' && typeof history[k].content === 'string') return history.slice(k);
+  }
+  return history.slice(-1);
+}
+
+/** One request to Claude (through the sync server), streamed. Calls onText with the text so far. */
+async function stream(system: string, onText: (t: string) => void): Promise<{ blocks: Block[]; stop: string }> {
+  const r = await api('/nova/messages', { method: 'POST', body: JSON.stringify({ system, messages: trimmed(), tools: TOOL_DEFS }) });
+  if (!r.body) throw new Error('no answer from the server');
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  const blocks: (Block & { json?: string })[] = [];
+  let buf = '', stop = 'end_turn';
+  const textSoFar = () => blocks.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join('');
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let cut: number;
+    while ((cut = buf.indexOf('\n\n')) >= 0) {
+      const raw = buf.slice(0, cut);
+      buf = buf.slice(cut + 2);
+      const data = raw.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('');
+      if (!data) continue;
+      let ev: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+      try { ev = JSON.parse(data); } catch { continue; }
+      if (ev.type === 'content_block_start') {
+        const cb = ev.content_block;
+        blocks[ev.index] = cb.type === 'tool_use' ? { type: 'tool_use', id: cb.id, name: cb.name, input: {}, json: '' } : { type: 'text', text: cb.text ?? '' };
+      } else if (ev.type === 'content_block_delta') {
+        const b = blocks[ev.index];
+        if (ev.delta.type === 'text_delta' && b?.type === 'text') { b.text += ev.delta.text; onText(textSoFar()); }
+        if (ev.delta.type === 'input_json_delta' && b?.type === 'tool_use') b.json += ev.delta.partial_json;
+      } else if (ev.type === 'content_block_stop') {
+        const b = blocks[ev.index];
+        if (b?.type === 'tool_use') { try { b.input = b.json ? JSON.parse(b.json) : {}; } catch { b.input = {}; } delete b.json; }
+      } else if (ev.type === 'message_delta') {
+        if (ev.delta?.stop_reason) stop = ev.delta.stop_reason;
+      } else if (ev.type === 'error') {
+        throw new Error(ev.error?.message || 'Claude API error');
+      }
+    }
+  }
+  return { blocks: blocks.filter(Boolean).filter((b) => b.type !== 'text' || (b as { text: string }).text !== ''), stop };
+}
+
+/** Run the tools Nova asked for: reads straight away, writes after one approval card for the whole turn. */
+async function runTools(uses: Extract<Block, { type: 'tool_use' }>[]): Promise<Block[]> {
+  const results = new Map<string, { content: string; is_error?: boolean }>();
+  const toApprove: { id: string; p: Proposal }[] = [];
+  for (const u of uses) {
+    if (isWrite(u.name)) {
+      const p = planWrite(u.name, u.input);
+      if (typeof p === 'string') results.set(u.id, { content: p, is_error: true });
+      else toApprove.push({ id: u.id, p });
+    } else {
+      say('trace', `looking at ${u.name === 'get_days' ? 'your agenda' : u.name === 'search_agenda' ? `“${String(u.input.query ?? '')}”` : String(u.input.section ?? 'your data')}`);
+      const r = runRead(u.name, u.input);
+      results.set(u.id, r.ok ? { content: r.text } : { content: r.text, is_error: true });
+    }
+  }
+  if (toApprove.length) {
+    void speakShort('I need your approval.');
+    const chosen = await askApproval(toApprove.map((x) => x.p));
+    set({ phase: 'thinking' });
+    for (const { id, p } of toApprove) {
+      if (!chosen.includes(p)) { results.set(id, { content: 'The user skipped this change. Nothing was changed.' }); continue; }
+      try {
+        mutate((draft) => p.apply(draft), p.title.toLowerCase());
+        results.set(id, { content: 'Done: the user approved and it is saved.' });
+      } catch (e) {
+        results.set(id, { content: `Could not apply: ${(e as Error).message}`, is_error: true });
+      }
+    }
+  }
+  return uses.map((u) => ({ type: 'tool_result', tool_use_id: u.id, ...results.get(u.id)! }));
+}
+
+let voiceOn = (() => { try { return localStorage.getItem('nova.voice') !== 'off'; } catch { return true; } })();
+export const isVoiceOn = () => voiceOn;
+export const setVoiceOn = (on: boolean) => {
+  voiceOn = on;
+  try { localStorage.setItem('nova.voice', on ? 'on' : 'off'); } catch { /* private mode */ }
+  if (!on) stopSpeaking();
+  set({});
+};
+async function speakShort(text: string) { if (voiceOn) await speak(text).catch(() => {}); }
+
+/** Ask Nova something. `focus` adds instructions to the system prompt for this conversation turn. */
+export async function ask(question: string, focus?: string) {
+  const q = question.trim();
+  if (!q || view.busy) return;
+  stopSpeaking();
+  say('user', q);
+  if (!syncOn()) {
+    say('error', 'Nova lives on your server. Connect it first: ⚙ data → server sync.');
+    return;
+  }
+  const mark = history.length;
+  history.push({ role: 'user', content: q });
+  set({ busy: true, phase: 'thinking' });
+  let answer = '';
+  try {
+    for (let turn = 0; turn < 8; turn++) {
+      const id = say('nova', '');
+      const { blocks, stop } = await stream(systemPrompt(getState(), focus), (t) => patch(id, (e) => ({ ...e, text: t } as Entry)));
+      const txt = blocks.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join('').trim();
+      if (txt) { patch(id, (e) => ({ ...e, text: txt } as Entry)); answer = txt; }
+      else set({ entries: view.entries.filter((e) => e.id !== id) });
+      history.push({ role: 'assistant', content: blocks.length ? blocks : [{ type: 'text', text: '…' }] });
+      const uses = blocks.filter((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+      if (stop !== 'tool_use' || !uses.length) break;
+      history.push({ role: 'user', content: await runTools(uses) });
+    }
+  } catch (e) {
+    const msg = (e as Error).message || 'something went wrong';
+    say('error', /not switched on/.test(msg) ? 'Nova is not switched on yet: add ANTHROPIC_API_KEY to the server (see README → Nova).' : msg);
+    history = history.slice(0, mark); // drop the unfinished exchange so the next question starts clean
+  } finally {
+    set({ busy: false, phase: 'idle' });
+  }
+  if (answer && voiceOn) {
+    set({ phase: 'speaking' });
+    await speak(answer).catch(() => {});
+    if (view.phase === 'speaking') set({ phase: 'idle' });
+  }
+}
+
+/** Is the server set up for Nova? */
+export async function novaStatus(): Promise<{ ai: boolean; tts: string | null } | null> {
+  if (!syncOn()) return null;
+  try { return await (await api('/nova/status')).json(); } catch { return null; }
+}

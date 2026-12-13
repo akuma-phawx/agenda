@@ -132,6 +132,8 @@ export interface State {
   owed: Owed[];
   recurring: Recurring[];
   templates: Template[];
+  /** What Nova knows about you: answers from Get started + facts saved in conversation. */
+  profile: Profile;
 }
 
 export interface Trip {
@@ -181,4 +183,23 @@ export interface Gift {
 
 export interface Settings {
   kgGoal: number | null;
+}
+
+/** Life areas for Get started and Nova's profile. */
+export type ProfileArea =
+  | 'me' | 'family' | 'people' | 'work' | 'money' | 'home' | 'health' | 'hobbies'
+  | 'food' | 'travel' | 'routines' | 'goals' | 'values' | 'nova';
+
+/** Something Nova learned in conversation ("Has a younger sister, Maria, in Athens"). */
+export interface ProfileFact {
+  id: string;
+  area: ProfileArea;
+  text: string;
+  at: string; // YYYY-MM-DD
+}
+
+export interface Profile {
+  /** Get started answers, by question id (see profile.ts). */
+  answers: Record<string, string>;
+  facts: ProfileFact[];
 }
