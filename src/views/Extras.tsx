@@ -50,7 +50,7 @@ function Notifications({ f }: { f: Features }) {
       <div className="section-title"><Ic i={Bell} />notifications</div>
       <div className="card stack">
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-          Your server sends them, so they arrive even when the app is closed: a reminder before each thing with a time, Nova’s morning briefing (tap it to talk it through), and a review on Sunday evening.
+          Your server sends them, so they arrive even when the app is closed: a reminder before each thing with a time, Nova’s morning briefing and evening check-in (tap them to talk with Nova), and a review on Sunday evening.
         </p>
         {blocker && !on ? <p className="banner info" style={{ margin: 0 }}>{blocker}</p> : on === false ? (
           <button className="btn primary" disabled={busy} onClick={() => run(async () => { await enablePush(f.push.publicKey, prefs); setOn(true); }, 'notifications on ✓')}>
@@ -77,6 +77,15 @@ function Notifications({ f }: { f: Features }) {
               {prefs.morning && (
                 <div className="line"><span className="nm">at</span>
                   <input className="input sm" type="time" value={prefs.morning} onChange={(e) => e.target.value && update({ ...prefs, morning: e.target.value })} style={{ width: 120 }} />
+                </div>
+              )}
+              <label className="line toggle-line">
+                <span className="nm">evening check-in with Nova</span>
+                <input type="checkbox" checked={!!prefs.evening} onChange={(e) => update({ ...prefs, evening: e.target.checked ? DEFAULT_PREFS.evening : null })} />
+              </label>
+              {prefs.evening && (
+                <div className="line"><span className="nm">at</span>
+                  <input className="input sm" type="time" value={prefs.evening} onChange={(e) => e.target.value && update({ ...prefs, evening: e.target.value })} style={{ width: 120 }} />
                 </div>
               )}
               <label className="line toggle-line">

@@ -12,7 +12,7 @@ import { Today } from './views/Today';
 import { Plans } from './views/Plans';
 import { GetStarted } from './views/GetStarted';
 import { NovaOrb, NovaPanel } from './nova/Nova';
-import { showBriefing } from './nova/brain';
+import { showBriefing, startCheckin } from './nova/brain';
 import { Cosmos } from './nova/Cosmos';
 import { Map as MapIcon, Sparkles } from 'lucide-react';
 
@@ -40,6 +40,7 @@ export function App() {
     const handle = (href: string) => {
       const what = new URL(href, location.href).searchParams.get('nova');
       if (what === 'briefing') void showBriefing();
+      if (what === 'checkin') startCheckin();
     };
     if (new URLSearchParams(location.search).has('nova')) {
       handle(location.href);

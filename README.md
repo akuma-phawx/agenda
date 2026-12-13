@@ -425,6 +425,7 @@ Once a device is connected to your server (**⚙ → server sync**), the data pa
 Open the app **from the home screen icon**. On iPhone, web apps can only get notifications from there. Then tap **⚙ → notifications → turn on notifications on this device** and allow them. You can choose:
 - **Reminders** for things with a time ("17:00 booking/google social"): at the time, or 10 / 30 / 60 minutes before.
 - **Morning briefing by Nova** at a time you pick: a few sentences Nova writes about your day and what to prepare for. Tap it and Nova opens with the briefing, so you can reply ("move the gym to tomorrow"). Today shows it too. The same briefing goes in the daily email. Without `ANTHROPIC_API_KEY` it's the plain summary: how many things today, the first one, birthdays, on-call, trips.
+- **Evening check-in with Nova** at a time you pick (default 21:00), on days that had something planned: what's still open. Tap it and Nova asks how the day went. Answer in your own words ("cleaned the flat, skipped the side project, move it to Thursday") and Nova ticks things done or missed and moves what's left, all in one approval card. It's also the **🌙 check-in** button in Nova after 17:00.
 - **Weekly review**, Sunday at 19:00: how the week went and what's planned next week.
 
 **send a test** checks the whole chain. Settings are per device, so the phone and laptop can differ.
