@@ -49,6 +49,8 @@ Nova needs server sync to be connected (see below), plus a Claude API key on the
 3. Optional, a premium voice: add `ELEVENLABS_API_KEY` (and `ELEVENLABS_VOICE_ID` to pick a voice; the default is a British male voice), **or** `OPENAI_API_KEY` (voice `OPENAI_TTS_VOICE`, default `fable`).
 4. Optional: `NOVA_MODEL` (default `claude-sonnet-5-5`).
 
+**Prompt caching:** Nova's instructions come in three blocks (rules, your profile, then the clock and agenda data), and the conversation so far is marked for caching too. Follow-up questions re-use everything that didn't change, at about a tenth of the price and a bit faster. The server log shows `nova: … fresh · … from cache` for each request.
+
 The server only passes requests on (`server/nova.mjs`): it fixes the model, caps the answer length and allows at most 120 requests per 10 minutes, so a leaked sync key can't run up a big bill. All the logic (context, tools, approvals) is in `src/nova/`.
 
 | file | what it does |

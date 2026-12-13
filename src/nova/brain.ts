@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from 'react';
 import { api, syncOn } from '../sync';
 import { getState, mutate, uid } from '../store';
-import { isWrite, planWrite, runRead, systemPrompt, TOOL_DEFS, type Proposal } from './tools';
+import { isWrite, planWrite, runRead, systemPrompt, TOOL_DEFS, type Proposal, type SystemBlock } from './tools';
 import { speak, stopSpeaking } from './voice';
 
 // ---------------------------------------------------------------- UI state
@@ -79,9 +79,18 @@ function trimmed(): Msg[] {
   return history.slice(-1);
 }
 
+/** The conversation to send, with a cache mark on its last block so the next turn re-uses all of it. */
+function withCacheMark(msgs: Msg[]): unknown[] {
+  return msgs.map((m, i) => {
+    if (i !== msgs.length - 1) return m;
+    const blocks: Block[] = typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : m.content;
+    return { ...m, content: blocks.map((b, k) => (k === blocks.length - 1 ? { ...b, cache_control: { type: 'ephemeral' } } : b)) };
+  });
+}
+
 /** One request to Claude (through the sync server), streamed. Calls onText with the text so far. */
-async function stream(system: string, onText: (t: string) => void): Promise<{ blocks: Block[]; stop: string }> {
-  const r = await api('/nova/messages', { method: 'POST', body: JSON.stringify({ system, messages: trimmed(), tools: TOOL_DEFS }) });
+async function stream(system: SystemBlock[], onText: (t: string) => void): Promise<{ blocks: Block[]; stop: string }> {
+  const r = await api('/nova/messages', { method: 'POST', body: JSON.stringify({ system, messages: withCacheMark(trimmed()), tools: TOOL_DEFS }) });
   if (!r.body) throw new Error('no answer from the server');
   const reader = r.body.getReader();
   const dec = new TextDecoder();

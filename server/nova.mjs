@@ -37,11 +37,27 @@ const isMsgList = (m) =>
   Array.isArray(m) && m.length > 0 && m.length <= 80 &&
   m.every((x) => x && (x.role === 'user' || x.role === 'assistant') && (typeof x.content === 'string' || Array.isArray(x.content)));
 
+/** The system prompt: plain text, or up to 4 text blocks (so the app can mark them for prompt caching). */
+const isSystem = (s) =>
+  typeof s === 'string' ||
+  (Array.isArray(s) && s.length >= 1 && s.length <= 4 && s.every((b) => b?.type === 'text' && typeof b.text === 'string') &&
+    s.reduce((n, b) => n + b.text.length, 0) <= 120_000);
+
+// How well the cache works shows in the logs: tokens read from the cache vs written to it vs sent fresh.
+function logUsage(chunk) {
+  const m = /"type":"message_start".*?"usage":(\{[^}]*\})/.exec(chunk);
+  if (!m) return;
+  try {
+    const u = JSON.parse(m[1]);
+    console.log(`nova: ${u.input_tokens ?? 0} fresh · ${u.cache_read_input_tokens ?? 0} from cache · ${u.cache_creation_input_tokens ?? 0} cached now`);
+  } catch { /* partial chunk */ }
+}
+
 async function messages(req, res, send, readJson) {
   if (!AI_KEY) return send(res, 503, { error: 'Nova is not switched on: set ANTHROPIC_API_KEY on the server' });
   if (!allowed()) return send(res, 429, { error: 'Nova is taking a breather: too many requests, try again in a few minutes' });
   const body = await readJson(req);
-  if (typeof body?.system !== 'string' || !isMsgList(body.messages) || (body.tools && !Array.isArray(body.tools))) {
+  if (!isSystem(body?.system) || !isMsgList(body.messages) || (body.tools && !Array.isArray(body.tools))) {
     return send(res, 400, { error: 'expected { system, messages, tools }' });
   }
   const upstream = await fetch('https://api.anthropic.com/v1/messages', {
@@ -50,7 +66,7 @@ async function messages(req, res, send, readJson) {
     body: JSON.stringify({
       model: MODEL, // fixed here: the app can't pick a (pricier) model
       max_tokens: MAX_TOKENS,
-      system: body.system.slice(0, 120_000),
+      system: typeof body.system === 'string' ? body.system.slice(0, 120_000) : body.system, // blocks may carry cache marks
       messages: body.messages,
       tools: (body.tools || []).slice(0, 64),
       stream: true,
@@ -65,7 +81,11 @@ async function messages(req, res, send, readJson) {
   res.statusCode = 200;
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('X-Accel-Buffering', 'no');
-  for await (const chunk of upstream.body) res.write(chunk);
+  let first = true;
+  for await (const chunk of upstream.body) {
+    if (first) { first = false; logUsage(Buffer.from(chunk).toString()); }
+    res.write(chunk);
+  }
   res.end();
 }
 
