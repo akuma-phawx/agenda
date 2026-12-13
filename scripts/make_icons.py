@@ -1,6 +1,7 @@
 """Draw the app icon (SVG) and export the PNG sizes the PWA needs.
 
 The mark: a ring cut into 5 segments, one per daily slot, four of them lit, around a check.
+Note: the app icon is now the Nova galaxy (scripts/make_galaxy_icon.py); running this script brings back the old ring icon.
 usage: python3 scripts/make_icons.py   (needs rsvg-convert)
 """
 import math, subprocess, pathlib
