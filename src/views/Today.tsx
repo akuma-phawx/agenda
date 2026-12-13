@@ -13,7 +13,7 @@ import { daysUntil, nextDate, turns, upcomingBirthdays } from '../birthdays';
 import { GroupPill, whenTxt } from './Birthdays';
 import { AlarmClock, ArrowRight, Banknote, Cake, ChartColumn, ChevronRight, CircleSlash, Cloud, HardDrive, Hourglass, Ic, MARK_ICON, Plane, Scale, Settings, Sparkles, Target, X } from '../icons';
 import { totalProgress } from '../profile';
-import { openNova } from '../nova/brain';
+import { fetchBriefing, showBriefing, type Briefing } from '../nova/brain';
 import { unlockAudio } from '../nova/voice';
 import { currentOrNextTrip, tripDays } from '../travel';
 import { FlagCode, placeName } from '../flags';
@@ -341,11 +341,13 @@ function CarryOver({ s }: { s: State }) {
 /** Nova on Today: the morning briefing, and a nudge to finish Get started. */
 function NovaCard({ s, openGetStarted }: { s: State; openGetStarted: () => void }) {
   const p = totalProgress(s.profile);
+  const [brief, setBrief] = useState<Briefing | null>(null);
+  useEffect(() => { let live = true; fetchBriefing().then((b) => live && setBrief(b)); return () => { live = false; }; }, []);
   return (
     <div className="card nova-card">
-      <button className="nova-card-main" onClick={() => { unlockAudio(); openNova('Give me my briefing for today: what is planned, what is left over, birthdays and goals that need attention, and one suggestion.'); }}>
-        <span className="label"><Ic i={Sparkles} />nova</span>
-        <span>tap for your briefing</span>
+      <button className="nova-card-main" onClick={() => { unlockAudio(); void showBriefing(brief); }}>
+        <span className="label"><Ic i={Sparkles} />nova · {brief ? "this morning's briefing" : 'briefing'}</span>
+        {brief ? <><strong>{brief.title}</strong><span className="nova-card-text">{brief.text}</span></> : <span>tap for your briefing</span>}
       </button>
       {p.pct < 100 && (
         <button className="nova-card-gs" onClick={openGetStarted}>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useReady } from './store';
 import { useSync } from './sync';
 import { UndoBar } from './ui';
@@ -12,6 +12,7 @@ import { Today } from './views/Today';
 import { Plans } from './views/Plans';
 import { GetStarted } from './views/GetStarted';
 import { NovaOrb, NovaPanel } from './nova/Nova';
+import { showBriefing } from './nova/brain';
 import { Cosmos } from './nova/Cosmos';
 import { Map as MapIcon, Sparkles } from 'lucide-react';
 
@@ -32,6 +33,22 @@ export function App() {
     return (t as Tab) || 'today';
   });
   const go = (t: Tab) => { setTab(t); sessionStorage.setItem('tab', t); window.scrollTo(0, 0); };
+
+  // Tapping Nova's notification: "?nova=briefing" when the app opens, or a message from the service worker when it's already open.
+  useEffect(() => {
+    if (!ready) return;
+    const handle = (href: string) => {
+      const what = new URL(href, location.href).searchParams.get('nova');
+      if (what === 'briefing') void showBriefing();
+    };
+    if (new URLSearchParams(location.search).has('nova')) {
+      handle(location.href);
+      history.replaceState(null, '', location.pathname + location.hash);
+    }
+    const onMsg = (e: MessageEvent) => { if (e.data?.type === 'open' && typeof e.data.url === 'string') handle(e.data.url); };
+    navigator.serviceWorker?.addEventListener('message', onMsg);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMsg);
+  }, [ready]);
 
   return (
     <>
