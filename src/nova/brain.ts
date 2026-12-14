@@ -138,7 +138,7 @@ async function runTools(uses: Extract<Block, { type: 'tool_use' }>[]): Promise<B
   for (const u of uses) {
     if (isWrite(u.name)) {
       const p = planWrite(u.name, u.input);
-      if (typeof p === 'string') results.set(u.id, { content: p, is_error: true });
+      if (typeof p === 'string') { results.set(u.id, { content: p, is_error: true }); say('trace', `⚠ ${u.name.replace(/_/g, ' ')}: ${p.split('. ')[0]}`); }
       else toApprove.push({ id: u.id, p });
     } else {
       say('trace', `looking at ${u.name === 'get_days' ? 'your agenda' : u.name === 'search_agenda' ? `“${String(u.input.query ?? '')}”` : String(u.input.section ?? 'your data')}`);
@@ -154,7 +154,8 @@ async function runTools(uses: Extract<Block, { type: 'tool_use' }>[]): Promise<B
       if (!chosen.includes(p)) { results.set(id, { content: 'The user skipped this change. Nothing was changed.' }); continue; }
       try {
         mutate((draft) => p.apply(draft), p.title.toLowerCase());
-        results.set(id, { content: 'Done: the user approved and it is saved.' });
+        const now = p.after?.(getState());
+        results.set(id, { content: `Done: the user approved it and it is saved.${now ? ` Now:\n${now}` : ''}` });
       } catch (e) {
         results.set(id, { content: `Could not apply: ${(e as Error).message}`, is_error: true });
       }
@@ -189,7 +190,7 @@ export async function ask(question: string, focus?: string) {
   set({ busy: true, phase: 'thinking' });
   let answer = '';
   try {
-    for (let turn = 0; turn < 8; turn++) {
+    for (let turn = 0; turn < 16; turn++) {
       const id = say('nova', '');
       const { blocks, stop } = await stream(systemPrompt(getState(), mode), (t) => patch(id, (e) => ({ ...e, text: t } as Entry)));
       const txt = blocks.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join('').trim();

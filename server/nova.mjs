@@ -18,7 +18,7 @@ const EL_KEY = process.env.ELEVENLABS_API_KEY || '';
 const EL_VOICE = process.env.ELEVENLABS_VOICE_ID || 'JBFqnCBsd6RMkjVDRZzb';
 const OA_KEY = process.env.OPENAI_API_KEY || '';
 const OA_VOICE = process.env.OPENAI_TTS_VOICE || 'fable';
-const MAX_TOKENS = 2048;
+const MAX_TOKENS = 4096; // room for a big save_profile (sorting a whole profile)
 const MAX_TTS_CHARS = 2500;
 
 const ttsProvider = () => (EL_KEY ? 'elevenlabs' : OA_KEY ? 'openai' : null);
