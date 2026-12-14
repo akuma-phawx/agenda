@@ -9,22 +9,40 @@ import { unlockAudio } from '../nova/voice';
 import { Galaxy } from '../nova/Galaxy';
 import type { Profile } from '../types';
 
-const openList = (p: Profile, areas: Area[]) =>
-  areas.map((a) => {
-    const qs = unanswered(p, a);
-    return qs.length ? `${a.name} (${a.id}):\n${qs.map((q) => `- ${q.id}: ${q.q}${q.hint ? ` (${q.hint})` : ''}`).join('\n')}` : '';
-  }).filter(Boolean).join('\n');
+/** Every question with its id, so Nova can always file an answer under the right one (✓ = already answered). */
+const idList = (p: Profile, areas: Area[]) =>
+  areas.map((a) => `${a.name}:\n${a.qs.map((q) => `- ${q.id}${(p.answers[q.id] ?? '').trim() ? ' ✓' : ''}: ${q.q}${q.hint ? ` (${q.hint})` : ''}`).join('\n')}`).join('\n');
 
 function interview(p: Profile, area?: Area) {
   unlockAudio();
   const areas = area ? [area] : AREAS;
-  const open = openList(p, areas);
+  const open = areas.some((a) => unanswered(p, a).length);
   const focus = `INTERVIEW MODE (Get started${area ? `, area: ${area.name}` : ', all areas'}).
-Ask one question at a time, in a warm, curious way, and follow up briefly when an answer is thin or interesting.
-Save with save_profile every two or three answers, using these question ids. When ${area ? 'this area' : 'an area'} is done, ${area ? 'say so and offer to continue with another area' : 'move on to the next area with open questions'}.
-Open questions:
-${open || '(all answered: ask deeper follow-up questions and save them as facts)'}`;
+Ask one question at a time, in a warm, curious way, and follow up briefly when an answer is thin or interesting. Go through the questions without ✓ in order.
+Every two or three answers, call save_profile with "answers": one entry per question answered, under its exact id from the list below (e.g. "family.parents"), with the full answer text merged with anything saved before. Only details that fit no question go in "facts".
+When ${area ? 'this area' : 'an area'} is done, ${area ? 'say so and offer to continue with another area' : 'move on to the next area with open questions'}.${open ? '' : '\nEverything is answered already: ask deeper follow-up questions, and add what you learn to the matching answers.'}
+
+Questions (id: question, ✓ = answered):
+${idList(p, areas)}`;
   openNova(area ? `Interview me about ${area.name.toLowerCase()}.` : "Let's do Get started: interview me so you really know me.", focus);
+}
+
+/** Move what Nova saved as loose facts into the Get started answers they belong to. */
+function sortFacts(p: Profile) {
+  unlockAudio();
+  const facts = p.facts.map((f) => `- ${f.id} (${f.area}): ${f.text}`).join('\n');
+  const focus = `SORTING THE PROFILE.
+The user's profile has ${p.facts.length} loose facts that should mostly be answers to Get started questions. Move them:
+- For each question that one or more facts answer, write the answer: merge those facts (and any answer already saved under that id) into one clear text in the user's own voice.
+- In the same save_profile call, list the facts you moved in "remove_fact_ids". Facts that fit no question stay where they are.
+- Work through the areas in order, a few areas per save_profile call (at most about 20 answers per call), then continue with the next areas after each approval, until all facts are sorted. Keep your messages to one short line between calls.
+
+Questions (id: question, ✓ = answered):
+${idList(p, AREAS)}
+
+Facts (id (area): text):
+${facts}`;
+  openNova(`Please sort the ${p.facts.length} things you learned about me into my Get started answers.`, focus);
 }
 
 export function GetStarted() {
@@ -49,7 +67,10 @@ export function GetStarted() {
           <p className="muted">The more Nova knows, the better it plans with you. Type your answers, or let Nova interview you out loud. Everything stays in your own data, on your devices and your server.</p>
           <div className="gs-bar" aria-label={`${t.pct}% complete`}><span style={{ width: `${t.pct}%` }} /></div>
           <p className="mono faint">{t.answered} of {t.total} answered · {p.facts.length} {p.facts.length === 1 ? 'thing' : 'things'} learned in conversation</p>
-          <button className="btn primary" onClick={() => interview(p)}><Ic i={Mic} /> let Nova interview me</button>
+          <div className="row">
+            <button className="btn primary" onClick={() => interview(p)}><Ic i={Mic} /> let Nova interview me</button>
+            {p.facts.length > 0 && <button className="btn" onClick={() => sortFacts(p)}>🧭 sort {p.facts.length} learned {p.facts.length === 1 ? 'thing' : 'things'} into answers</button>}
+          </div>
         </div>
       </div>
 

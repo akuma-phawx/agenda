@@ -95,11 +95,13 @@ HOW TO ANSWER
 - Don't read money figures aloud unless the user asked about money.
 - Use the read tools when the context isn't enough. Never invent data.
 - Every change goes through a write tool, which shows the user an approval card. Group related changes in one turn. If something was skipped, accept that gracefully and don't propose it again unless asked.
+- When a write tool answers "Done", the change is already saved, and the result shows how things look now: confirm it in one short sentence. Don't search for the old version again, and never say you couldn't find something you just changed.
+- To change an existing agenda item, pass part of its text as \`match\` (more reliable than the slot number).
 - Agenda items are short texts, often with a time and an emoji first, like "💪 18:00 gym". A day holds at most ${SLOTS} items.
 - Dates are YYYY-MM-DD. The agenda starts on ${START}.
 
 GETTING TO KNOW THE USER
-When the user wants to be interviewed (Get started), ask ONE question at a time, warm and curious, with a short follow-up when an answer is thin. After every two or three answers, save them with save_profile: put answers to listed questions under their question id (send the full answer text, merged with what was already saved), and anything else as facts in the right area. Then move on to the next unanswered question. Areas: ${AREAS.map((a) => `${a.id} (${a.name})`).join(', ')}.`;
+When the user wants to be interviewed (Get started), ask ONE question at a time, warm and curious, with a short follow-up when an answer is thin. After every two or three answers, save them with save_profile: every answer goes under its question id (the ids are listed in the interview instructions; send the full answer text, merged with what was already saved). Use facts only for extra details that fit no question. Then move on to the next unanswered question. Areas: ${AREAS.map((a) => `${a.id} (${a.name})`).join(', ')}.`;
   const clock = `It is about ${now.toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })} (${Intl.DateTimeFormat().resolvedOptions().timeZone}). Today is ${today()}.`;
   return [
     cached(rules),
@@ -114,6 +116,8 @@ export type Proposal = {
   title: string;
   lines: [string, string][];
   apply: (draft: State) => void;
+  /** After it's applied: how things look now (sent back to Nova, so it doesn't go looking for the old version). */
+  after?: (s: State) => string;
 };
 type Json = Record<string, unknown>;
 type ReadTool = { name: string; description: string; input_schema: Json; read: (input: Json, s: State) => unknown };
@@ -134,8 +138,29 @@ const MONTH_RE = /^\d{4}-\d{2}$/;
 const date = (v: unknown, what = 'date') => (typeof v === 'string' && DATE_RE.test(v) ? v : fail(`${what} must be YYYY-MM-DD`));
 const agendaDate = (v: unknown) => { const d = date(v); return d < START ? fail(`the agenda starts on ${START}`) : d; };
 const text = (v: unknown, what: string, max = 500) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : fail(`${what} is required`));
-const slotNo = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < SLOTS ? (v as number) : fail(`slot must be 0–${SLOTS - 1}`));
 const dayOf = (s: State, d: string): Day => s.days[d] ?? emptyDay();
+
+/**
+ * Find the item to change: by its text (`match`, any part of it, case-insensitive) or by slot number.
+ * The text wins when both are given, because slot numbers shift as a day changes. On a miss the error
+ * lists what the day holds, so Nova can try again with the right one.
+ */
+function findItem(s: State, d: string, slot: unknown, match: unknown): number {
+  const slots = dayOf(s, d).slots;
+  const listing = () => {
+    const items = slots.map((sl, k) => (isFilled(sl) ? `#${k} ${sl.text}` : null)).filter(Boolean);
+    return items.length ? `${d} has: ${items.join('; ')}` : `${d} has nothing planned`;
+  };
+  const m = typeof match === 'string' ? match.trim().toLowerCase() : '';
+  if (m) {
+    const k = slots.findIndex((sl) => isFilled(sl) && sl.text.toLowerCase().includes(m));
+    if (k >= 0) return k;
+    if (!Number.isInteger(slot)) fail(`no item matching "${match}". ${listing()}`);
+  }
+  const n = Number.isInteger(slot) ? (slot as number) : fail(`give the item's text (match) or slot number. ${listing()}`);
+  if (n < 0 || n >= SLOTS || !isFilled(slots[n])) fail(`slot #${n} is empty. ${listing()}`);
+  return n;
+}
 const trimJson = (v: unknown, max = 12000) => { const j = JSON.stringify(v ?? null); return j.length > max ? j.slice(0, max) + '…(cut off: ask for a smaller range)' : j; };
 const fmt = (v: unknown) => (v == null || v === '' ? '—' : Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v));
 
@@ -201,34 +226,34 @@ const DAY_TOOLS: WriteTool[] = [
       return {
         title: `Add to ${d}`, lines: [['Item', t]],
         apply: (x) => { const day = dayOf(x, d); const j = day.slots.findIndex((sl) => !isFilled(sl)); if (j < 0) fail(`${d} is full`); day.slots[j] = { text: t, status: 'pending' }; x.days[d] = day; },
+        after: (x) => dayLine(x, d),
       };
     },
   },
   {
     name: 'edit_item',
     description: 'Change an existing item: its text and/or status (pending = to do, done, missed).',
-    input_schema: obj({ date: str(), slot: int('0–4'), text: str(), status: en(['pending', 'done', 'missed']) }, ['date', 'slot']),
+    input_schema: obj({ date: str(), match: str('part of the current item text, to find it'), slot: int('0–4, if you know it'), text: str('new text'), status: en(['pending', 'done', 'missed']) }, ['date']),
     plan: (i, s) => {
-      const d = agendaDate(i.date), n = slotNo(i.slot);
+      const d = agendaDate(i.date), n = findItem(s, d, i.slot, i.match);
       const cur = dayOf(s, d).slots[n];
-      if (!isFilled(cur)) fail(`slot #${n} on ${d} is empty`);
       const t = i.text == null ? cur.text : text(i.text, 'text', 120);
       const st = i.status == null ? cur.status : (['pending', 'done', 'missed'].includes(i.status as string) ? i.status as 'pending' : fail('bad status'));
       return {
         title: `Update ${d}`,
         lines: [['Item', cur.text], ...(t !== cur.text ? [['New text', t] as [string, string]] : []), ...(st !== cur.status ? [['Status', `${STATUS_TXT[cur.status]} → ${STATUS_TXT[st]}`] as [string, string]] : [])],
         apply: (x) => { const day = dayOf(x, d); day.slots[n] = { ...day.slots[n], text: t, status: st }; x.days[d] = day; },
+        after: (x) => dayLine(x, d),
       };
     },
   },
   {
     name: 'move_item',
     description: 'Move an item to another day (first free slot there).',
-    input_schema: obj({ date: str(), slot: int(), to: str() }, ['date', 'slot', 'to']),
+    input_schema: obj({ date: str(), match: str('part of the item text, to find it'), slot: int('if you know it'), to: str() }, ['date', 'to']),
     plan: (i, s) => {
-      const d = agendaDate(i.date), n = slotNo(i.slot), to = agendaDate(i.to);
+      const d = agendaDate(i.date), n = findItem(s, d, i.slot, i.match), to = agendaDate(i.to);
       const cur = dayOf(s, d).slots[n];
-      if (!isFilled(cur)) fail(`slot #${n} on ${d} is empty`);
       if (d === to) fail('pick a different day');
       if (dayOf(s, to).slots.every(isFilled)) fail(`${to} is full`);
       return {
@@ -242,18 +267,18 @@ const DAY_TOOLS: WriteTool[] = [
           b.slots[j] = item;
           x.days[d] = a; x.days[to] = b;
         },
+        after: (x) => `${dayLine(x, d)}\n${dayLine(x, to)}`,
       };
     },
   },
   {
     name: 'remove_item',
     description: 'Remove an item from a day.',
-    input_schema: obj({ date: str(), slot: int() }, ['date', 'slot']),
+    input_schema: obj({ date: str(), match: str('part of the item text, to find it'), slot: int('if you know it') }, ['date']),
     plan: (i, s) => {
-      const d = agendaDate(i.date), n = slotNo(i.slot);
+      const d = agendaDate(i.date), n = findItem(s, d, i.slot, i.match);
       const cur = dayOf(s, d).slots[n];
-      if (!isFilled(cur)) fail(`slot #${n} on ${d} is already empty`);
-      return { title: `Remove from ${d}`, lines: [['Item', cur.text]], apply: (x) => { const day = dayOf(x, d); day.slots[n] = emptySlot(); x.days[d] = day; } };
+      return { title: `Remove from ${d}`, lines: [['Item', cur.text]], apply: (x) => { const day = dayOf(x, d); day.slots[n] = emptySlot(); x.days[d] = day; }, after: (x) => dayLine(x, d) };
     },
   },
   {
@@ -530,10 +555,28 @@ const MONEY_TOOLS: WriteTool[] = [
 
 // ---------------------------------------------------------------- write tools: profile
 
+/**
+ * The Get started question for an id. Forgiving about how Nova writes it ("Family.Parents", "family_parents",
+ * "family/parents" or the question text itself); on a miss the error lists the real ids of that area.
+ */
+function resolveQuestion(raw: unknown) {
+  const id = String(raw ?? '').trim();
+  const exact = questionById(id);
+  if (exact) return exact;
+  const norm = id.toLowerCase().replace(/[\s_\-/:]+/g, '.').replace(/\.+/g, '.');
+  const byNorm = questionById(norm);
+  if (byNorm) return byNorm;
+  const all = AREAS.flatMap((a) => a.qs);
+  const byText = all.find((q) => q.q.toLowerCase() === id.toLowerCase());
+  if (byText) return byText;
+  const area = AREAS.find((a) => norm.startsWith(a.id + '.')) ?? AREAS.find((a) => norm.includes(a.id));
+  return fail(`unknown question id "${id}". ${area ? `Ids in ${area.name}: ${area.qs.map((q) => q.id).join(', ')}` : `Ids look like area.topic, e.g. ${AREAS.map((a) => a.qs[0].id).join(', ')}`}. Retry with the right id.`);
+}
+
 const PROFILE_TOOLS: WriteTool[] = [
   {
     name: 'save_profile',
-    description: `Save what you learned about the user. answers: for Get started questions, by question id (full answer text, merged with the old answer). facts: anything else, each in one area (${AREAS.map((a) => a.id).join(', ')}). remove_fact_ids: facts that are wrong or outdated.`,
+    description: `Save what you learned about the user. ANSWERS come first: whenever what the user said answers (part of) a Get started question, save it under that question's id (like "family.parents") with the full answer text, merged with what was already saved for it. FACTS are only for details that fit no question, each in one area (${AREAS.map((a) => a.id).join(', ')}). remove_fact_ids: facts that are wrong, outdated, or now saved as an answer.`,
     input_schema: obj({
       answers: { type: 'array', items: obj({ question_id: str(), text: str() }, ['question_id', 'text']) },
       facts: { type: 'array', items: obj({ area: en(AREAS.map((a) => a.id)), text: str() }, ['area', 'text']) },
@@ -541,11 +584,17 @@ const PROFILE_TOOLS: WriteTool[] = [
     }),
     plan: (i, s) => {
       const answers = (Array.isArray(i.answers) ? i.answers : []).map((a: Json) => {
-        const q = questionById(String(a.question_id)) ?? fail(`unknown question id ${String(a.question_id)}; save it as a fact instead`);
+        const q = resolveQuestion(a.question_id);
         return { id: q.id, q: q.q, text: text(a.text, 'answer', 4000) };
       });
+      // one answer per question: merge duplicates in the same call
+      for (let k = answers.length - 1; k > 0; k--) {
+        const first = answers.findIndex((a) => a.id === answers[k].id);
+        if (first < k) { answers[first].text += `\n${answers[k].text}`; answers.splice(k, 1); }
+      }
       const facts = (Array.isArray(i.facts) ? i.facts : []).map((f: Json) => ({ area: isArea(f.area) ? f.area : fail(`unknown area ${String(f.area)}`), text: text(f.text, 'fact', 600) }));
-      const gone = (Array.isArray(i.remove_fact_ids) ? i.remove_fact_ids : []).map((id) => s.profile.facts.find((f) => f.id === id) ?? fail(`no fact with id ${String(id)}`));
+      // unknown ids are skipped (e.g. already removed), so one stale id doesn't block a whole sorting step
+      const gone = (Array.isArray(i.remove_fact_ids) ? i.remove_fact_ids : []).map((id) => s.profile.facts.find((f) => f.id === id)).filter((f): f is NonNullable<typeof f> => !!f);
       if (!answers.length && !facts.length && !gone.length) fail('nothing to save');
       return {
         title: 'Save to your profile',
@@ -559,6 +608,7 @@ const PROFILE_TOOLS: WriteTool[] = [
           for (const f of facts) x.profile.facts.push({ id: uid(), area: f.area, text: f.text, at: today() });
           if (gone.length) x.profile.facts = x.profile.facts.filter((f) => !gone.some((g) => g.id === f.id));
         },
+        after: (x) => `Saved ${answers.length} answers, ${facts.length} facts${gone.length ? `, removed ${gone.length} facts` : ''}. Get started: ${AREAS.flatMap((ar) => ar.qs).filter((q) => (x.profile.answers[q.id] ?? '').trim()).length} answered; ${x.profile.facts.length} loose facts left.`,
       };
     },
   },
