@@ -552,7 +552,7 @@ button.line.country-line:last-child { border-bottom: 0; }
 .hero.complete .hero-count { color: var(--s-star); }
 .hero-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .hero-part { font: 12px var(--mono); color: var(--faint); }
-.hero-head { font: 600 26px/1.1 var(--sans); letter-spacing: -0.02em; }
+.hero-head { font: 700 clamp(32px, 9vw, 52px)/1 var(--sans); letter-spacing: -0.035em; }
 .hero.complete .hero-head { color: var(--s-star); }
 .hero-sub { font: 12px var(--mono); color: var(--muted); }
 .hero-sub .ic { font-size: 12px; }

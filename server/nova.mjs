@@ -25,7 +25,7 @@ const ttsProvider = () => (EL_KEY ? 'elevenlabs' : OA_KEY ? 'openai' : null);
 
 // A small brake so a leaked sync key can't run up a big bill: at most 120 requests per 10 minutes.
 const recent = [];
-function allowed() {
+export function allowed() {
   const now = Date.now();
   while (recent.length && now - recent[0] > 10 * 60_000) recent.shift();
   if (recent.length >= 120) return false;

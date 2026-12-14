@@ -7,7 +7,7 @@ import { Routines } from './Routines';
 import { StatsView } from './Stats';
 import { Repeat } from 'lucide-react';
 import { Image as ImageIcon } from 'lucide-react';
-import { Cake, ChartColumn, ChevronLeft, ChevronRight, CircleSlash, Flame, GROUP_ICON, Ic, MapPin, MARK_ICON, Plus, Scale, Search as SearchI, StatusIcon, CalendarDays as CalendarDaysIcon } from '../icons';
+import { ArrowRight, Cake, ChartColumn, ChevronLeft, ChevronRight, CircleSlash, Flame, GROUP_ICON, Ic, MapPin, MARK_ICON, Plus, Scale, Search as SearchI, StatusIcon, CalendarDays as CalendarDaysIcon } from '../icons';
 import type { Day, MarkKind, Slot, State, Status } from '../types';
 import { DayEditor } from './DayEditor';
 import { Flag } from '../flags';
@@ -140,6 +140,7 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
               <SwipeItem key={i} className={`item slot s-${sl.status}`}
                 onRight={(li) => setStatus(sl.status === 'done' ? 'pending' : 'done', li.querySelector('.st'))}
                 onLeft={() => setStatus(sl.status === 'missed' ? 'pending' : 'missed', null)}
+                onFarLeft={() => { if (!moveItemTo(date, i, addDays(date, 1), null)) navigator.vibrate?.([30, 40, 30]); }}
                 rightUndo={sl.status === 'done'} leftUndo={sl.status === 'missed'} date={date} index={i}>
                 <button className="item-text" onClick={() => onOpen(date)}>
                   <ItemText slot={sl} late={isToday && sl.status === 'pending'} />
@@ -177,11 +178,12 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
 const short = (t: string) => (t.length > 24 ? t.slice(0, 23) + '…' : t);
 
 /**
- * An item row you can swipe: right = done, left = missed (again = back to to do).
+ * An item row you can swipe: right = done, left = missed (again = back to to do), a long swipe left = move to tomorrow.
  * Press and hold to pick it up, then drag it onto another day to move it, or within its day to reorder.
  * Vertical scrolling stays native (touch-action: pan-y); a short drag or a tap still taps.
  */
 const ARM = 72;
+const FAR = ARM + 30; // (after the damping) a long swipe left
 const HOLD_MS = 380;
 type Gesture = {
   x: number; y: number; id: number; on: boolean; dx: number;
@@ -189,8 +191,8 @@ type Gesture = {
 };
 const blockScroll = (e: TouchEvent) => e.preventDefault();
 
-function SwipeItem({ className, children, onRight, onLeft, rightUndo, leftUndo, date, index }: {
-  className: string; children: React.ReactNode; onRight: (li: HTMLElement) => void; onLeft: (li: HTMLElement) => void;
+function SwipeItem({ className, children, onRight, onLeft, onFarLeft, rightUndo, leftUndo, date, index }: {
+  className: string; children: React.ReactNode; onRight: (li: HTMLElement) => void; onLeft: (li: HTMLElement) => void; onFarLeft?: () => void;
   rightUndo: boolean; leftUndo: boolean; date: string; index: number;
 }) {
   const ref = useRef<HTMLLIElement>(null);
@@ -204,6 +206,9 @@ function SwipeItem({ className, children, onRight, onLeft, rightUndo, leftUndo, 
     el.style.setProperty('--p', String(Math.min(1, Math.abs(dx) / ARM)));
     el.dataset.dir = dx > 0 ? 'right' : dx < 0 ? 'left' : '';
     el.classList.toggle('armed', Math.abs(dx) >= ARM);
+    const far = !!onFarLeft && dx <= -FAR;
+    if (far !== (el.dataset.far === 'left')) navigator.vibrate?.(8);
+    el.dataset.far = far ? 'left' : '';
   };
   const end = (commit: boolean) => {
     const st = g.current;
@@ -215,11 +220,12 @@ function SwipeItem({ className, children, onRight, onLeft, rightUndo, leftUndo, 
     if (st.on) {
       quietClick();
       if (commit && st.dx >= ARM) onRight(el);
+      else if (commit && onFarLeft && st.dx <= -FAR) onFarLeft();
       else if (commit && st.dx <= -ARM) onLeft(el);
     }
     el.classList.add('settling');
     set(0);
-    setTimeout(() => el.classList.remove('settling', 'swiping'), 220);
+    setTimeout(() => el.classList.remove('settling', 'swiping'), 450);
   };
 
   // ---- press & hold → drag to another day
@@ -314,7 +320,10 @@ function SwipeItem({ className, children, onRight, onLeft, rightUndo, leftUndo, 
       onClickCapture={(e) => { if (swallow.current) { e.stopPropagation(); e.preventDefault(); } }}
     >
       <span className="sw-bg sw-right" aria-hidden="true"><StatusIcon status={rightUndo ? 'pending' : 'done'} size={20} /></span>
-      <span className="sw-bg sw-left" aria-hidden="true"><StatusIcon status={leftUndo ? 'pending' : 'missed'} size={20} /></span>
+      <span className="sw-bg sw-left" aria-hidden="true">
+        <span className="near"><StatusIcon status={leftUndo ? 'pending' : 'missed'} size={20} /></span>
+        {onFarLeft && <span className="far mono" style={{ fontSize: 11, gap: 4, alignItems: 'center' }}><Ic i={ArrowRight} />tmrw</span>}
+      </span>
       {children}
     </li>
   );

@@ -9,6 +9,8 @@
 //   GET  /api/calendar/<token>.ics    → the calendar (no key: the long token in the address is the key)
 //   POST /api/email/test              → send today's email now
 //   GET  /api/nova/briefing[?make=1]  → { date, briefing }          today's briefing by Nova (make: write it now if missing)
+//   GET  /api/widget                  → today at a glance, for a home-screen widget (Scriptable: docs/widget)
+//   POST /api/nova/ask   { text }     → { answer }                    a quick spoken answer, for Siri (read-only)
 //
 // Notifications and the calendar need no setup: the server makes its own keys and keeps them in the database.
 // The daily email needs RESEND_API_KEY and EMAIL_TO (see README). With ANTHROPIC_API_KEY set, Nova writes it.
@@ -16,7 +18,8 @@
 import crypto from 'node:crypto';
 import * as webpush from 'web-push';
 import { addDays, buildIcs, dayItems, daySummary, localNow, TZ, weekSummary } from './agenda.mjs';
-import { morningBriefing, novaWrites } from './brief.mjs';
+import { morningBriefing, novaWrites, quickAnswer } from './brief.mjs';
+import { allowed as novaAllowed } from './nova.mjs';
 
 export const DEFAULT_PREFS = { items: true, lead: 10, morning: '07:30', evening: '21:00', weekly: true };
 const EMAIL = {
@@ -268,6 +271,27 @@ export async function handleFeatures(req, res, path, send, readJson) {
     if (saved || !new URL(req.url, 'http://x').searchParams.has('make')) return send(res, 200, { date, briefing: saved }), true;
     const s = (await pool.query('select data from agenda_state where id = 1')).rows[0]?.data || {};
     return send(res, 200, { date, briefing: await briefingFor(s, date) }), true;
+  }
+  if (path === '/api/widget' && req.method === 'GET') {
+    const s = (await pool.query('select data from agenda_state where id = 1')).rows[0]?.data || {};
+    const date = localNow().date;
+    const d = daySummary(s, date);
+    const items = d.items.map((x) => ({ text: x.t ? x.t.rest || x.text : x.text, time: x.t?.label ?? null, status: x.status }));
+    const brief = await kv.get(`brief|${date}`);
+    return send(res, 200, {
+      date, title: d.title, lines: d.lines, items,
+      done: items.filter((x) => x.status === 'done').length, total: items.length,
+      next: items.find((x) => x.status === 'pending') ?? null,
+      briefing: brief ? { title: brief.title, text: brief.text } : null,
+    }), true;
+  }
+  if (path === '/api/nova/ask' && req.method === 'POST') {
+    if (!novaWrites()) return send(res, 503, { error: 'Nova is not switched on: set ANTHROPIC_API_KEY' }), true;
+    if (!novaAllowed()) return send(res, 429, { error: 'too many requests' }), true;
+    const body = await readJson(req);
+    const s = (await pool.query('select data from agenda_state where id = 1')).rows[0]?.data || {};
+    try { return send(res, 200, { answer: await quickAnswer(s, body?.text) }), true; }
+    catch (e) { console.error('nova ask:', e.message); return send(res, 502, { answer: "Sorry, I couldn't reach my brain just now. Try again in a moment." }), true; }
   }
   if (path === '/api/calendar/link' && req.method === 'GET') return send(res, 200, { path: `/api/calendar/${await calToken()}.ics` }), true;
   if (path === '/api/calendar/rotate' && req.method === 'POST') return send(res, 200, { path: `/api/calendar/${await calToken(true)}.ics` }), true;

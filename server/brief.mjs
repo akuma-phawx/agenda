@@ -84,3 +84,18 @@ export async function morningBriefing(s, date = localNow().date) {
     return null;
   }
 }
+
+/**
+ * A quick spoken answer for Siri ("Hey Siri, ask Nova…"): read-only, from the same context as the briefing.
+ * Returns plain text for the phone to read out.
+ */
+export async function quickAnswer(s, question, date = localNow().date) {
+  if (!KEY) return null;
+  const q = String(question || '').trim().slice(0, 800);
+  if (!q) return 'What would you like to know?';
+  return complete(
+    persona(s) + ' You are answering through Siri on the phone: the answer is read aloud. You can only look, not change anything here: if the user asks for a change, tell them to open the app and ask Nova there.',
+    `${context(s, date)}\n\nNow is ${localNow().date}, ${String(Math.floor(localNow().mins / 60)).padStart(2, '0')}:${String(localNow().mins % 60).padStart(2, '0')}.\n\nThe user asks: ${q}\n\nAnswer in 1–3 short spoken sentences. No lists, no emoji. Don't read out money amounts unless they asked about money.`,
+    300,
+  );
+}

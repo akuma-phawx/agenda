@@ -61,6 +61,32 @@ The server only passes requests on (`server/nova.mjs`): it fixes the model, caps
 | `src/nova/Nova.tsx`, `Galaxy.tsx`, `Cosmos.tsx` | the orb, the panel, the galaxy and the starry background |
 | `src/profile.ts`, `src/views/GetStarted.tsx` | Get started: the questions, progress, and the profile text Nova reads |
 
+### Nova everywhere: what's new
+
+- **Live conversation:** tap the 〰 button in Nova and it keeps listening after each answer, like a phone call. Say "stop" (or stay quiet) to end it. On iPhone, Safari may still ask you to tap the mic now and then.
+- **Answers as cards:** Nova can show a **week strip** (7 days as rings), a **money** card and a **goals** card right in the conversation.
+- **Nova noticed…** On Today, up to three hints worked out on the device: something you keep planning (make it a routine?), something that slipped twice this week, a birthday without a gift, a goal due soon but not started, an empty tomorrow in the evening. Tap one to talk it through, × to hide it for today.
+- **⌘K command bar** (or Ctrl+K, or `/`): type "gym tomorrow 18:00" to add it, ask Nova anything, or jump to a tab.
+- **The galaxy lives with your day:** it grows brighter as you tick things off, gets a gold edge when the day is complete, turns warmer in the evening and calmer at night.
+- **Smoother:** tabs slide into each other (View Transitions), rows spring back, ticks pop. **A long swipe left moves an item to tomorrow** (a short swipe left still marks it missed).
+
+### Home-screen widget and Siri
+
+Your server has two small endpoints for your phone, protected by the sync key:
+
+- `GET /api/widget`: today at a glance (progress, what's next, the first lines of Nova's briefing).
+- `POST /api/nova/ask` `{ "text": "…" }` → `{ "answer": "…" }`: a quick spoken answer. It's read-only: changes still happen in the app, where you approve them.
+
+**Widget:** install the free [Scriptable](https://scriptable.app) app, paste [`docs/widget/nova-widget.js`](docs/widget/nova-widget.js) into a new script, fill in your app's address and sync key, then add a Scriptable widget to your home screen and pick the script. It works in small, medium and large, and has a `MONO` switch for the black/white look.
+
+**"Hey Siri, Nova":** in the Shortcuts app, make a new shortcut called **Nova** with these actions:
+1. **Dictate Text** (or *Ask for Input*).
+2. **Get Contents of URL**: `https://YOUR-APP.ondigitalocean.app/api/nova/ask`, method **POST**, header `Authorization: Bearer YOUR-SYNC-KEY`, request body **JSON** with `text` = *Dictated Text*.
+3. **Get Dictionary Value** `answer` from *Contents of URL*.
+4. **Speak Text** *Dictionary Value*.
+
+Then say "Hey Siri, Nova" and ask "what's on today?" or "when is Maria's birthday?".
+
 The profile is part of the app data (`profile` in the backup file), so it syncs, backs up and restores like everything else.
 
 ---

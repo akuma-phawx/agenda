@@ -13,6 +13,8 @@ import { daysUntil, nextDate, turns, upcomingBirthdays } from '../birthdays';
 import { GroupPill, whenTxt } from './Birthdays';
 import { AlarmClock, ArrowRight, Banknote, Cake, ChartColumn, ChevronRight, CircleSlash, Cloud, HardDrive, Hourglass, Ic, MARK_ICON, Plane, Scale, Settings, Sparkles, Target, X } from '../icons';
 import { totalProgress } from '../profile';
+import { hints } from '../nova/suggest';
+import { openNova } from '../nova/brain';
 import { fetchBriefing, showBriefing, type Briefing } from '../nova/brain';
 import { unlockAudio } from '../nova/voice';
 import { currentOrNextTrip, tripDays } from '../travel';
@@ -97,6 +99,7 @@ export function Today({ openData, openGetStarted }: { openData: () => void; open
 
               <BackupBanner onSetup={openData} />
               <NovaCard s={s} openGetStarted={openGetStarted} />
+              <NovaHints s={s} />
 
               {reviewMonth && rv?.started && rv.total > 0 && (
                 <button className="card review-card" onClick={() => setReview(reviewMonth)}>
@@ -355,6 +358,25 @@ function NovaCard({ s, openGetStarted }: { s: State; openGetStarted: () => void 
           <span className="mono faint">get started · {p.pct}% of you</span>
         </button>
       )}
+    </div>
+  );
+}
+
+/** Things Nova noticed (worked out on the device): tap one to talk it through, × to hide it for today. */
+function NovaHints({ s }: { s: State }) {
+  const key = `nova.hidden.${today()}`;
+  const [hidden, setHidden] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch { return []; } });
+  const list = hints(s).filter((h) => !hidden.includes(h.id));
+  if (!list.length) return null;
+  const hide = (id: string) => { const next = [...hidden, id]; setHidden(next); try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* private mode */ } };
+  return (
+    <div className="nova-hints">
+      {list.map((h) => (
+        <div key={h.id} className="nova-hint">
+          <button className="nova-hint-main" onClick={() => { unlockAudio(); openNova(h.prompt); }}><span aria-hidden="true">✦</span>{h.text}</button>
+          <button className="nova-hint-x" onClick={() => hide(h.id)} aria-label="Hide for today"><Ic i={X} /></button>
+        </div>
+      ))}
     </div>
   );
 }

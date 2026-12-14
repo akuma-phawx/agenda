@@ -28,7 +28,7 @@
   .nav button:hover { background: var(--surface); color: var(--text); }
   .nav button.on { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
   .nav .nav-extra { margin-top: auto; align-items: center; }
-  .nav .nav-me + .nav-extra { margin-top: 0; }
+  .nav .nav-me + .nav-extra, .nav .nav-cmd + .nav-extra { margin-top: 0; }
   .sync-dot { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
   .sync-dot.syncing { animation: syncPulse 1s ease-in-out infinite; }
   @keyframes syncPulse { 50% { opacity: 0.3; } }
