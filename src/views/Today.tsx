@@ -20,7 +20,6 @@ import { unlockAudio } from '../nova/voice';
 import { currentOrNextTrip, tripDays } from '../travel';
 import { FlagCode, placeName } from '../flags';
 import { AchievementsCard, DayHero } from './Hero';
-import { QuickAdd } from './QuickAdd';
 import { StatsView } from './Stats';
 import { ChartNoAxesColumn } from 'lucide-react';
 import { reviewWeekForToday, WeekReview, WeekReviewCard } from './WeekReview';
@@ -95,7 +94,6 @@ export function Today({ openData, openGetStarted }: { openData: () => void; open
       <div className="today-cols">
         <div className="today-main">
               <DayHero s={s} date={t} extra={driveEnabled() && lastDriveBackupDay() && <> · <Ic i={Cloud} /> {lastDriveBackupDay() === t ? 'backed up today' : `last Drive backup ${fmtShort(lastDriveBackupDay()!)}`}</>} />
-              <QuickAdd />
 
               <BackupBanner onSetup={openData} />
               <NovaCard s={s} openGetStarted={openGetStarted} />

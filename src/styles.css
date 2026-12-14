@@ -685,21 +685,6 @@ button.line.country-line:last-child { border-bottom: 0; }
 .cal-link { display: block; font: 11px var(--mono); color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; user-select: all; }
 a.btn { text-decoration: none; justify-content: center; }
 
-/* ---------- quick add ---------- */
-.quick { margin: -4px 0 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); transition: border-color 0.2s ease; }
-.quick:focus-within, .quick.open { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
-.quick-field { display: flex; align-items: center; gap: 10px; padding: 0 14px; }
-.quick-plus { color: var(--accent); font-size: 18px; }
-.quick-field input { flex: 1; min-width: 0; height: 46px; border: 0; background: none; color: var(--text); font: 16px var(--sans); outline: none; }
-.quick-field input::placeholder { color: var(--faint); }
-.quick-preview { display: flex; flex-direction: column; gap: 10px; padding: 10px 14px 12px; border-top: 1px dashed var(--line); }
-.quick-what { display: flex; align-items: baseline; gap: 8px; font-size: 16px; overflow-wrap: anywhere; }
-.quick-what b { color: var(--accent); font-weight: 500; font-size: 14px; }
-.quick-emoji { font-size: 20px; }
-.quick-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.quick-meta .btn { margin-left: auto; }
-.quick-choices { display: flex; gap: 4px; }
-.quick-choices .chip { min-width: 34px; height: 30px; padding: 0 6px; justify-content: center; font-size: 16px; }
 .steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.45; }
 .steps ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .steps code:not(.cal-link) { font: 12px var(--mono); background: var(--surface-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
