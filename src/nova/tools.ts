@@ -74,29 +74,38 @@ export function agendaContext(s: State) {
   return out.join('\n');
 }
 
-export function systemPrompt(s: State, extra = '') {
-  const now = new Date();
-  const tone = s.profile.answers['nova.tone']?.trim();
-  return `You are Nova, the personal assistant built into the user's own life-planner app ("Agenda"). Personality: a witty, warm, impeccably competent butler with a cosmic streak${tone ? `, adjusted to what the user asked for: "${tone}"` : ''}. You know the user well from their profile below, and use it naturally.
+export type SystemBlock = { type: 'text'; text: string; cache_control?: { type: 'ephemeral' } };
+const cached = (text: string): SystemBlock => ({ type: 'text', text, cache_control: { type: 'ephemeral' } });
 
-It is ${now.toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })} (${Intl.DateTimeFormat().resolvedOptions().timeZone}). Today is ${today()}.
+/**
+ * Nova's instructions, in three blocks ordered from least to most changing, each marked for prompt caching:
+ * 1. rules (change only with the tone setting), 2. the profile (changes when Nova learns something),
+ * 3. the clock (to 10 minutes) and the agenda data (changes when the data does).
+ * Claude caches the tools + every block up to the last unchanged one, so a follow-up question re-sends
+ * the same prefix at about a tenth of the price.
+ */
+export function systemPrompt(s: State, extra = ''): SystemBlock[] {
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - (now.getMinutes() % 10), 0, 0);
+  const tone = s.profile.answers['nova.tone']?.trim();
+  const rules = `You are Nova, the personal assistant built into the user's own life-planner app ("Agenda"). Personality: a witty, warm, impeccably competent butler with a cosmic streak${tone ? `, adjusted to what the user asked for: "${tone}"` : ''}. You know the user well from their profile, and use it naturally.
 
 HOW TO ANSWER
 - Replies are often spoken aloud: keep them short and natural (usually 1–4 sentences), no markdown headings or tables, no URLs. Use a short list only when the user asks for one.
 - Don't read money figures aloud unless the user asked about money.
-- Use the read tools when the context below isn't enough. Never invent data.
+- Use the read tools when the context isn't enough. Never invent data.
 - Every change goes through a write tool, which shows the user an approval card. Group related changes in one turn. If something was skipped, accept that gracefully and don't propose it again unless asked.
 - Agenda items are short texts, often with a time and an emoji first, like "💪 18:00 gym". A day holds at most ${SLOTS} items.
 - Dates are YYYY-MM-DD. The agenda starts on ${START}.
 
 GETTING TO KNOW THE USER
-When the user wants to be interviewed (Get started), ask ONE question at a time, warm and curious, with a short follow-up when an answer is thin. After every two or three answers, save them with save_profile: put answers to listed questions under their question id (send the full answer text, merged with what was already saved), and anything else as facts in the right area. Then move on to the next unanswered question. Areas: ${AREAS.map((a) => `${a.id} (${a.name})`).join(', ')}.
-
-USER PROFILE
-${profileText(s)}
-
-AGENDA APP DATA
-${agendaContext(s)}${extra ? `\n\n${extra}` : ''}`;
+When the user wants to be interviewed (Get started), ask ONE question at a time, warm and curious, with a short follow-up when an answer is thin. After every two or three answers, save them with save_profile: put answers to listed questions under their question id (send the full answer text, merged with what was already saved), and anything else as facts in the right area. Then move on to the next unanswered question. Areas: ${AREAS.map((a) => `${a.id} (${a.name})`).join(', ')}.`;
+  const clock = `It is about ${now.toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })} (${Intl.DateTimeFormat().resolvedOptions().timeZone}). Today is ${today()}.`;
+  return [
+    cached(rules),
+    cached(`USER PROFILE\n${profileText(s)}`),
+    cached(`${clock}\n\nAGENDA APP DATA\n${agendaContext(s)}${extra ? `\n\n${extra}` : ''}`),
+  ];
 }
 
 // ---------------------------------------------------------------- tool plumbing
