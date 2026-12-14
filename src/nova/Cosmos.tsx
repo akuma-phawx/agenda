@@ -1,8 +1,10 @@
 /** The app's background: drifting purple/orange nebula (CSS) and a twinkling starfield with the odd shooting star. */
 import { useEffect, useRef } from 'react';
+import { usePalette } from '../theme';
 
 export function Cosmos() {
   const ref = useRef<HTMLCanvasElement>(null);
+  const pal = usePalette();
 
   useEffect(() => {
     const cv = ref.current!;
@@ -20,7 +22,7 @@ export function Cosmos() {
       stars = Array.from({ length: Math.min(420, Math.round((w * h) / 3200)) }, () => ({
         x: Math.random() * w, y: Math.random() * h, r: Math.random() * 1.2 + 0.2,
         p: Math.random() * 6.3, s: Math.random() * 0.03 + 0.005,
-        c: Math.random() < 0.15 ? '255,190,140' : Math.random() < 0.3 ? '205,180,255' : '255,255,255',
+        c: pal === 'mono' ? (Math.random() < 0.3 ? '190,190,196' : '255,255,255') : Math.random() < 0.15 ? '255,190,140' : Math.random() < 0.3 ? '205,180,255' : '255,255,255',
       }));
       draw(performance.now());
     };
@@ -40,8 +42,8 @@ export function Cosmos() {
         if (shoot) {
           shoot.l += dt * 0.9;
           const g = ctx.createLinearGradient(shoot.x, shoot.y, shoot.x + shoot.l, shoot.y + shoot.l * 0.4);
-          g.addColorStop(0, 'rgba(255,170,100,0)');
-          g.addColorStop(1, 'rgba(255,232,210,.9)');
+          g.addColorStop(0, pal === 'mono' ? 'rgba(255,255,255,0)' : 'rgba(255,170,100,0)');
+          g.addColorStop(1, pal === 'mono' ? 'rgba(255,255,255,.9)' : 'rgba(255,232,210,.9)');
           ctx.globalAlpha = 1; ctx.strokeStyle = g; ctx.lineWidth = 1.4;
           ctx.beginPath(); ctx.moveTo(shoot.x, shoot.y); ctx.lineTo(shoot.x + shoot.l, shoot.y + shoot.l * 0.4); ctx.stroke();
           if (shoot.l > 260) shoot = null;
@@ -62,7 +64,7 @@ export function Cosmos() {
     addEventListener('resize', size);
     document.addEventListener('visibilitychange', onVis);
     return () => { cancelAnimationFrame(raf); removeEventListener('resize', size); document.removeEventListener('visibilitychange', onVis); };
-  }, []);
+  }, [pal]);
 
   return (
     <div className="cosmos" aria-hidden="true">

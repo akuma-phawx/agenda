@@ -2,7 +2,7 @@
 
 My personal life planner, now with **Nova**, a voice assistant that knows my life and can plan with me (see [Nova](#nova)). The planner itself is rebuilt from my **Life Plan** Google Sheet as an offline-first phone app (PWA). Each day is simply **5 things to do**, each ✅ done or ❌ missed, plus weight, location and day type. Around it: life goals, Christmas gifts, birthdays, money flow, a house-buying calculator and a travel tracker.
 
-It has a cosmic look: deep-space `#07041a` background with a twinkling starfield and drifting nebula, violet `#b58cff` and orange `#ff9447` accents on frosted-glass cards, Space Grotesk and JetBrains Mono.
+It has a cosmic look: deep-space `#07041a` background with a twinkling starfield and drifting nebula, violet `#b58cff` and orange `#ff9447` accents on frosted-glass cards, Space Grotesk and JetBrains Mono. Prefer it quieter? **⚙ → look → astral mono** gives the same starry look in black, white and greys (per device).
 
 ![Overview: today, week, month, goals, money, house](docs/screenshots/overview.png)
 
