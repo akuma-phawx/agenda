@@ -8,6 +8,7 @@
 //   POST /api/calendar/rotate         → { path }                  new address (the old one stops working)
 //   GET  /api/calendar/<token>.ics    → the calendar (no key: the long token in the address is the key)
 //   POST /api/email/test              → send today's email now
+//   GET  /api/nova/briefing[?make=1]  → { date, briefing }          today's briefing by Nova (make: write it now if missing)
 //
 // Notifications and the calendar need no setup: the server makes its own keys and keeps them in the database.
 // The daily email needs RESEND_API_KEY and EMAIL_TO (see README). With ANTHROPIC_API_KEY set, Nova writes it.
@@ -15,7 +16,7 @@
 import crypto from 'node:crypto';
 import * as webpush from 'web-push';
 import { addDays, buildIcs, dayItems, daySummary, localNow, TZ, weekSummary } from './agenda.mjs';
-import { morningBriefing } from './brief.mjs';
+import { morningBriefing, novaWrites } from './brief.mjs';
 
 export const DEFAULT_PREFS = { items: true, lead: 10, morning: '07:30', weekly: true };
 const EMAIL = {
@@ -91,6 +92,14 @@ export async function briefingFor(s, date) {
   return b;
 }
 
+/** A notification shows about two lines: the first sentences that fit. */
+const teaser = (t, max = 170) => {
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+  return end > 60 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '') + '…';
+};
+
 async function push(row, payload) {
   try {
     await webpush.sendNotification(row.sub, JSON.stringify(payload), { TTL: 60 * 60, urgency: 'high' });
@@ -120,7 +129,7 @@ export function jobsFor(s, prefs, now) {
   }
   if (p.morning && due(now.mins, hhmm(p.morning))) {
     const d = daySummary(s, now.date);
-    jobs.push({ key: `morning|${now.date}`, title: d.title, body: d.body, tag: `morning-${now.date}` });
+    jobs.push({ key: `morning|${now.date}`, kind: 'morning', title: d.title, body: d.body, tag: `morning-${now.date}` });
   }
   if (p.weekly && now.weekday === 6 && due(now.mins, 19 * 60)) {
     const w = weekSummary(s, now.date);
@@ -137,7 +146,13 @@ async function tick() {
   const subs = (await pool.query('select endpoint, sub, prefs from agenda_push')).rows;
   for (const row of subs) {
     for (const job of jobsFor(s, row.prefs, now)) {
-      if (await claim(`${short(row.endpoint)}|${job.key}`)) await push(row, { title: job.title, body: job.body, tag: job.tag, url: './' });
+      if (!(await claim(`${short(row.endpoint)}|${job.key}`))) continue;
+      if (job.kind === 'morning' && novaWrites()) {
+        // Nova's briefing (written once a day, shared by every device and the email); tapping opens it in the app
+        const b = await briefingFor(s, now.date);
+        if (b) { await push(row, { title: b.title, body: teaser(b.text), tag: job.tag, url: './?nova=briefing' }); continue; }
+      }
+      await push(row, { title: job.title, body: job.body, tag: job.tag, url: './' });
     }
   }
   if (emailOn() && due(now.mins, hhmm(EMAIL.at)) && (await claim(`email|${now.date}`))) await sendEmail(s, now).catch((e) => console.error('email:', e.message));
@@ -234,6 +249,13 @@ export async function handleFeatures(req, res, path, send, readJson) {
     const d = daySummary(s, localNow().date);
     const ok = await push(row, { title: 'Notifications are on ✓', body: `${d.title}. ${d.body.split('\n')[0]}`, tag: 'test', url: './' });
     return send(res, ok ? 200 : 502, ok ? { ok: true } : { error: 'the push service refused it; try turning notifications off and on' }), true;
+  }
+  if (path === '/api/nova/briefing' && req.method === 'GET') {
+    const date = localNow().date;
+    const saved = await kv.get(`brief|${date}`);
+    if (saved || !new URL(req.url, 'http://x').searchParams.has('make')) return send(res, 200, { date, briefing: saved }), true;
+    const s = (await pool.query('select data from agenda_state where id = 1')).rows[0]?.data || {};
+    return send(res, 200, { date, briefing: await briefingFor(s, date) }), true;
   }
   if (path === '/api/calendar/link' && req.method === 'GET') return send(res, 200, { path: `/api/calendar/${await calToken()}.ics` }), true;
   if (path === '/api/calendar/rotate' && req.method === 'POST') return send(res, 200, { path: `/api/calendar/${await calToken(true)}.ics` }), true;

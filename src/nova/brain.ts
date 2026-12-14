@@ -211,6 +211,30 @@ export async function ask(question: string, focus?: string) {
   }
 }
 
+// ---------------------------------------------------------------- the morning briefing
+
+export type Briefing = { title: string; text: string };
+
+/** Today's briefing from the server (written there each morning). make: write it now if there isn't one yet. */
+export async function fetchBriefing(make = false): Promise<Briefing | null> {
+  if (!syncOn()) return null;
+  try { return (await (await api(`/nova/briefing${make ? '?make=1' : ''}`)).json()).briefing ?? null; } catch { return null; }
+}
+
+/** Open Nova with the briefing as its first message, so you can reply to it ("move the gym to 19:00"). */
+export async function showBriefing(b?: Briefing | null) {
+  set({ open: true });
+  if (view.busy) return;
+  const brief = b ?? await fetchBriefing(true);
+  if (!brief) { void ask('Give me my briefing for today: what is planned, what is left over, birthdays and goals that need attention, and one suggestion.'); return; }
+  history = [
+    { role: 'user', content: "What's my briefing for today?" },
+    { role: 'assistant', content: `${brief.title}\n\n${brief.text}` },
+  ];
+  set({ entries: [{ id: uid(), kind: 'trace', text: "this morning's briefing" }, { id: uid(), kind: 'nova', text: `${brief.title}\n\n${brief.text}` }] });
+  if (voiceOn) { set({ phase: 'speaking' }); await speak(brief.text).catch(() => {}); if (view.phase === 'speaking') set({ phase: 'idle' }); }
+}
+
 /** Is the server set up for Nova? */
 export async function novaStatus(): Promise<{ ai: boolean; tts: string | null } | null> {
   if (!syncOn()) return null;

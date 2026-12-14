@@ -419,12 +419,12 @@ Add `https://agenda-xxxxx.ondigitalocean.app` as a JavaScript origin, and `https
 
 ## Notifications, calendar & daily email
 
-Once a device is connected to your server (**⚙ → server sync**), the data page shows three more sections. The server does the work, so these arrive even when the app is closed.
+Once a device is connected to your server (**⚙ → server sync**), the data page shows notifications, and **advanced** has the calendar link and the daily email. The server does the work, so these arrive even when the app is closed.
 
 ### Notifications
 Open the app **from the home screen icon**. On iPhone, web apps can only get notifications from there. Then tap **⚙ → notifications → turn on notifications on this device** and allow them. You can choose:
 - **Reminders** for things with a time ("17:00 booking/google social"): at the time, or 10 / 30 / 60 minutes before.
-- **Morning summary** at a time you pick: how many things today, the first one, birthdays, on-call, trips.
+- **Morning briefing by Nova** at a time you pick: a few sentences Nova writes about your day and what to prepare for. Tap it and Nova opens with the briefing, so you can reply ("move the gym to tomorrow"). Today shows it too. The same briefing goes in the daily email. Without `ANTHROPIC_API_KEY` it's the plain summary: how many things today, the first one, birthdays, on-call, trips.
 - **Weekly review**, Sunday at 19:00: how the week went and what's planned next week.
 
 **send a test** checks the whole chain. Settings are per device, so the phone and laptop can differ.

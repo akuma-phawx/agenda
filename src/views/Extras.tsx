@@ -50,7 +50,7 @@ function Notifications({ f }: { f: Features }) {
       <div className="section-title"><Ic i={Bell} />notifications</div>
       <div className="card stack">
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-          Your server sends them, so they arrive even when the app is closed: a reminder before each thing with a time, a morning summary, and a review on Sunday evening.
+          Your server sends them, so they arrive even when the app is closed: a reminder before each thing with a time, Nova’s morning briefing (tap it to talk it through), and a review on Sunday evening.
         </p>
         {blocker && !on ? <p className="banner info" style={{ margin: 0 }}>{blocker}</p> : on === false ? (
           <button className="btn primary" disabled={busy} onClick={() => run(async () => { await enablePush(f.push.publicKey, prefs); setOn(true); }, 'notifications on ✓')}>
@@ -71,7 +71,7 @@ function Notifications({ f }: { f: Features }) {
                 </div>
               )}
               <label className="line toggle-line">
-                <span className="nm">morning summary</span>
+                <span className="nm">morning briefing by Nova</span>
                 <input type="checkbox" checked={!!prefs.morning} onChange={(e) => update({ ...prefs, morning: e.target.checked ? DEFAULT_PREFS.morning : null })} />
               </label>
               {prefs.morning && (

@@ -130,3 +130,5 @@ details.more.inline[open] { display: flex; flex-direction: column; gap: 10px; }
 /* plans: travel / house switch */
 .plans-switch { display: flex; justify-content: center; padding-top: 4px; }
 .plans-switch .seg button { font-size: 13px; padding: 8px 16px; }
+.nova-card-main strong { font-size: 16px; }
+.nova-card-text { color: var(--muted); font-size: 14.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
