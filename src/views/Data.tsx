@@ -9,7 +9,7 @@ import { SyncSection } from './Sync';
 import { ServerExtras } from './Extras';
 import { Check, ChevronLeft, ChevronRight, Cloud, Download, Hourglass, Ic, Trash2, TriangleAlert, Upload } from '../icons';
 import { Moon } from 'lucide-react';
-import { isBlack, setBlack } from '../theme';
+import { isBlack, palette, setBlack, setPalette, type Palette } from '../theme';
 
 /** yes / no as a pill. */
 const OnOff = ({ on, unknown }: { on?: boolean | null; unknown?: boolean }) =>
@@ -136,13 +136,23 @@ export function Data({ onBack }: { onBack: () => void }) {
   );
 }
 
-/** Pure black background for OLED screens: a setting per device. */
+/** Colours (cosmic or astral mono) and a pure black background: settings per device. */
 function LookSection() {
   const [black, setB] = useState(isBlack());
+  const [pal, setP] = useState<Palette>(palette());
+  const pick = (p: Palette) => { setPalette(p); setP(p); };
   return (
     <>
       <div className="section-title"><Ic i={Moon} />look</div>
       <div className="card lines">
+        <div className="line">
+          <span className="nm">Colours</span>
+          <div className="seg" role="radiogroup" aria-label="Colours">
+            <button role="radio" aria-checked={pal === 'cosmic'} className={pal === 'cosmic' ? 'on' : ''} onClick={() => pick('cosmic')}>🌌 cosmic</button>
+            <button role="radio" aria-checked={pal === 'mono'} className={pal === 'mono' ? 'on' : ''} onClick={() => pick('mono')}>🌑 astral mono</button>
+          </div>
+          <span className="nt">Cosmic is violet and orange. Astral mono is the same starry look in black, white and greys. Just for this device.</span>
+        </div>
         <label className="line toggle-line">
           <span className="nm">Pure black background</span>
           <input type="checkbox" checked={black} onChange={(e) => { setBlack(e.target.checked); setB(e.target.checked); }} />

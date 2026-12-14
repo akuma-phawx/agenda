@@ -6,6 +6,7 @@ import '@fontsource/jetbrains-mono/600.css';
 import './styles.css';
 import './desktop.css';
 import './nova/nova.css';
+import './nova/mono.css';
 import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
 import { load } from './store';

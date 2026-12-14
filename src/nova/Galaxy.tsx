@@ -1,12 +1,17 @@
 /** Nova's face: a small spiral galaxy that spins faster while thinking and pulses while listening or speaking. */
 import { useEffect, useRef } from 'react';
 import type { Phase } from './brain';
+import { usePalette, type Palette } from '../theme';
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// white-hot core → violet arms → orange rim
-const C1 = [255, 244, 255], C2 = [170, 120, 255], C3 = [255, 140, 66];
-const mix = (t: number) => {
+// cosmic: white-hot core → violet arms → orange rim · mono: white core → silver → grey
+const COLOURS: Record<Palette, number[][]> = {
+  cosmic: [[255, 244, 255], [170, 120, 255], [255, 140, 66]],
+  mono: [[255, 255, 255], [196, 196, 200], [120, 120, 126]],
+};
+const mix = (t: number, pal: Palette) => {
+  const [C1, C2, C3] = COLOURS[pal];
   const [a, b, k] = t < 0.45 ? [C1, C2, t / 0.45] : [C2, C3, (t - 0.45) / 0.55];
   return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * k)).join(',')})`;
 };
@@ -15,6 +20,7 @@ export function Galaxy({ phase, size, particles = 700 }: { phase: Phase; size: n
   const ref = useRef<HTMLCanvasElement>(null);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
+  const pal = usePalette();
 
   useEffect(() => {
     const cv = ref.current!;
@@ -25,7 +31,7 @@ export function Galaxy({ phase, size, particles = 700 }: { phase: Phase; size: n
     const R = size * 0.46, c = size / 2;
     const pts = Array.from({ length: particles }, (_, i) => {
       const t = Math.pow(Math.random(), 0.65);
-      return { t, r: t * R, a: (i % 3) * 2.094 + t * 5.2 + (Math.random() - 0.5) * (0.9 - t * 0.4), z: Math.random() * (size > 120 ? 1.5 : 1.1) + 0.3, col: mix(t), al: (1 - t * 0.6) * 0.85 };
+      return { t, r: t * R, a: (i % 3) * 2.094 + t * 5.2 + (Math.random() - 0.5) * (0.9 - t * 0.4), z: Math.random() * (size > 120 ? 1.5 : 1.1) + 0.3, col: mix(t, pal), al: (1 - t * 0.6) * 0.85 };
     });
     let spin = 0, last = performance.now(), raf = 0;
     const frame = (now: number) => {
@@ -38,8 +44,8 @@ export function Galaxy({ phase, size, particles = 700 }: { phase: Phase; size: n
       ctx.globalCompositeOperation = 'lighter';
       const g = ctx.createRadialGradient(c, c, 0, c, c, size * 0.32 * pulse);
       g.addColorStop(0, 'rgba(255,246,255,.95)');
-      g.addColorStop(0.25, p === 'listening' ? 'rgba(255,170,100,.6)' : 'rgba(190,140,255,.55)');
-      g.addColorStop(0.6, 'rgba(255,120,60,.12)');
+      g.addColorStop(0.25, pal === 'mono' ? (p === 'listening' ? 'rgba(255,255,255,.7)' : 'rgba(220,220,226,.45)') : p === 'listening' ? 'rgba(255,170,100,.6)' : 'rgba(190,140,255,.55)');
+      g.addColorStop(0.6, pal === 'mono' ? 'rgba(160,160,166,.1)' : 'rgba(255,120,60,.12)');
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(c, c, size * 0.32 * pulse, 0, 6.283); ctx.fill();
@@ -57,7 +63,7 @@ export function Galaxy({ phase, size, particles = 700 }: { phase: Phase; size: n
     const wake = () => { cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(frame); };
     document.addEventListener('visibilitychange', wake);
     return () => { cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', wake); };
-  }, [size, particles]);
+  }, [size, particles, pal]);
 
   return <canvas ref={ref} className="galaxy" style={{ width: size, height: size }} aria-hidden="true" />;
 }
