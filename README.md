@@ -117,7 +117,7 @@ The profile is part of the app data (`profile` in the backup file), so it syncs,
 - **Goals** can track a word from the agenda ("workout" 12× a month).
 - **Achievements:** 13 badges earned from your own data.
 - **Trips:** upcoming trip cards are tinted with the flag's colours.
-- **Quick add** (box under the day ring on Today): type it like you'd say it, e.g. "dinner with Nikos friday 20:00".
+- **Quick add** lives in the **⌘K command bar** now (the box on Today is gone: just tell Nova). Type it like you'd say it, e.g. "dinner with Nikos friday 20:00".
   - It shows the day, time and emoji before adding, and puts **🍽️ 20:00 dinner with Nikos** in the first free slot.
   - **Emoji** are learned from your own items ("workout" → 💪, "wfh" → 💻), with a built-in list for new words. You can tap another choice.
   - **Days it understands:** today, tomorrow, friday, next tuesday, 12 jan, 24/1, the 15th, in 3 days, next week.
@@ -539,7 +539,7 @@ server/
   features.mjs        notifications (web push), calendar feed (.ics), daily email (Resend)
   brief.mjs           Nova writing on its own: the morning briefing
   agenda.mjs          reading the data on the server: day items, summaries, iCalendar
-  quickadd.mjs        plain-language quick add + emoji learning (used by the app)
+  quickadd.mjs        plain-language quick add + emoji learning (used by the ⌘K command bar)
 .do/
   app.yaml            DigitalOcean App Platform spec (web + api + database)
 scripts/
