@@ -617,7 +617,13 @@ const PROFILE_TOOLS: WriteTool[] = [
 // ---------------------------------------------------------------- export
 
 const WRITE = [...DAY_TOOLS, ...LIST_TOOLS, ...MONEY_TOOLS, ...PROFILE_TOOLS];
-export const TOOL_DEFS = [...READ, ...WRITE].map(({ name, description, input_schema }) => ({ name, description, input_schema }));
+/** Not data but a picture: Nova puts a small live card in the conversation (week strip, money, goals). */
+const SHOW_CARD = {
+  name: 'show_card',
+  description: 'Show the user a small visual card in the conversation, next to your answer: "week" (7 days as rings from `from`, default today: good for "my week", planning), "money" (this month in/out and the monthly flow), "goals" (open goals). Use it when a picture says it faster; then keep your text short and don\'t repeat what the card shows.',
+  input_schema: obj({ kind: en(['week', 'money', 'goals']), from: str('YYYY-MM-DD, for week') }, ['kind']),
+};
+export const TOOL_DEFS = [...READ, ...WRITE, SHOW_CARD].map(({ name, description, input_schema }) => ({ name, description, input_schema }));
 export const isWrite = (name: string) => WRITE.some((t) => t.name === name);
 
 export type Outcome = { ok: true; text: string } | { ok: false; text: string };

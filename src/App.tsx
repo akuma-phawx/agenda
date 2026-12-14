@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useReady } from './store';
 import { useSync } from './sync';
 import { UndoBar } from './ui';
@@ -14,6 +15,7 @@ import { GetStarted } from './views/GetStarted';
 import { NovaOrb, NovaPanel } from './nova/Nova';
 import { showBriefing, startCheckin } from './nova/brain';
 import { Cosmos } from './nova/Cosmos';
+import { CommandBar } from './nova/CommandBar';
 import { Map as MapIcon, Sparkles } from 'lucide-react';
 
 type Tab = 'today' | 'cal' | 'goals' | 'money' | 'plans' | 'data' | 'me';
@@ -32,7 +34,15 @@ export function App() {
     if (t === 'house' || t === 'travel') { sessionStorage.setItem('plans', t); return 'plans'; } // the old tabs live under plans now
     return (t as Tab) || 'today';
   });
-  const go = (t: Tab) => { setTab(t); sessionStorage.setItem('tab', t); window.scrollTo(0, 0); };
+  const go = (t: Tab) => {
+    const swap = () => { setTab(t); sessionStorage.setItem('tab', t); window.scrollTo(0, 0); };
+    // a smooth slide between tabs where the browser can (View Transitions), in the direction you're going
+    const order: Tab[] = ['today', 'cal', 'goals', 'money', 'plans', 'me', 'data'];
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+    if (!doc.startViewTransition || t === tab || matchMedia('(prefers-reduced-motion: reduce)').matches) return swap();
+    document.documentElement.dataset.vt = order.indexOf(t) > order.indexOf(tab) ? 'fwd' : 'back';
+    doc.startViewTransition(() => flushSync(swap));
+  };
 
   // Tapping Nova's notification: "?nova=briefing" when the app opens, or a message from the service worker when it's already open.
   useEffect(() => {
@@ -70,6 +80,7 @@ export function App() {
       <UndoBar />
       {ready && <NovaOrb />}
       {ready && <NovaPanel onGetStarted={() => go('me')} />}
+      {ready && <CommandBar go={go} />}
       <nav className="nav">
         <div className="nav-brand" aria-hidden="true"><img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="brand-mark" /><span className="num">~/</span>nova</div>
         {TABS.map((t) => (
@@ -78,6 +89,10 @@ export function App() {
             {t.label}
           </button>
         ))}
+        <button className="nav-extra nav-cmd" onClick={() => dispatchEvent(new Event('open-command-bar'))} aria-label="Command bar">
+          <span className="ico mono">⌘K</span>
+          quick command
+        </button>
         <button className={`nav-extra nav-me${tab === 'me' ? ' on' : ''}`} onClick={() => go('me')} aria-current={tab === 'me' ? 'page' : undefined}>
           <span className="ico"><Ic i={Sparkles} /></span>
           get started

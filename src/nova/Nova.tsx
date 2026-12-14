@@ -1,11 +1,15 @@
 /** The galaxy orb on every screen, and the Nova panel it opens. */
 import { useEffect, useRef, useState } from 'react';
-import { Mic, RotateCcw, SendHorizontal, Volume2, VolumeX, X } from 'lucide-react';
+import { AudioLines, Mic, RotateCcw, SendHorizontal, Volume2, VolumeX, X } from 'lucide-react';
 import { Ic } from '../icons';
 import { syncOn } from '../sync';
 import { ask, startCheckin, closeNova, decide, isVoiceOn, newChat, novaStatus, openNova, setPhase, setVoiceOn, showError, toggleItem, useNova, type Entry } from './brain';
 import { canListen, listen, stopSpeaking, unlockAudio } from './voice';
-import { Galaxy } from './Galaxy';
+import { Galaxy, type Mood } from './Galaxy';
+import { NovaCardView } from './Cards';
+import { getDay, isFilled, useApp } from '../store';
+import { today } from '../dates';
+import { daypart } from '../views/Hero';
 
 const PHASE_TXT = { idle: 'standing by', listening: 'listening…', thinking: 'thinking…', speaking: 'speaking' } as const;
 
@@ -17,21 +21,35 @@ const CHIPS: [string, string][] = [
   ['📅 my week', 'How did the last 7 days go, and what does the coming week look like?'],
 ];
 
+/** How today is going, for the galaxy's mood. */
+export function useDayMood(): Mood {
+  const s = useApp();
+  const items = getDay(s, today()).slots.filter(isFilled);
+  const done = items.filter((x) => x.status === 'done').length;
+  const p = daypart();
+  return { progress: items.length ? done / items.length : 0.6, complete: items.length > 0 && done === items.length, part: p };
+}
+
 export function NovaOrb() {
   const { open, phase } = useNova();
+  const mood = useDayMood();
   if (open) return null;
   return (
-    <button className={`nova-orb ${phase}`} onClick={() => { unlockAudio(); openNova(); }} aria-label="Talk to Nova">
-      <Galaxy phase={phase} size={64} particles={260} />
+    <button className={`nova-orb ${phase}${mood.complete ? ' complete' : ''}`} onClick={() => { unlockAudio(); openNova(); }} aria-label="Talk to Nova">
+      <Galaxy phase={phase} size={64} particles={260} mood={mood} />
     </button>
   );
 }
 
 export function NovaPanel({ onGetStarted }: { onGetStarted: () => void }) {
   const { open, phase, entries, busy } = useNova();
+  const mood = useDayMood();
   const [draft, setDraft] = useState('');
   const [status, setStatus] = useState<{ ai: boolean; tts: string | null } | null | 'checking'>('checking');
   const stopRef = useRef<(() => void) | null>(null);
+  // live conversation: after Nova answers, it listens again by itself (until you say "stop" or tap the button)
+  const [live, setLive] = useState(false);
+  const prevPhase = useRef(phase);
   const logRef = useRef<HTMLDivElement>(null);
   const [, force] = useState(0);
 
@@ -47,6 +65,13 @@ export function NovaPanel({ onGetStarted }: { onGetStarted: () => void }) {
 
   useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' }); }, [entries]);
   useEffect(() => () => stopRef.current?.(), []);
+  useEffect(() => {
+    const was = prevPhase.current;
+    prevPhase.current = phase;
+    const waiting = entries.some((e) => e.kind === 'approval' && !e.done);
+    if (live && open && !busy && !waiting && phase === 'idle' && (was === 'speaking' || was === 'thinking') && !stopRef.current) toggleMic();
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!open) setLive(false); }, [open]);
 
   if (!open) return null;
 
@@ -67,8 +92,10 @@ export function NovaPanel({ onGetStarted }: { onGetStarted: () => void }) {
       (t, err) => {
         stopRef.current = null;
         setPhase('idle');
-        if (err) { setDraft(''); showError(err); return; }
+        if (err) { setDraft(''); setLive(false); showError(err); return; }
+        if (t && /^(stop|bye|goodbye|that'?s (all|it)|thanks,? that'?s all)\b/i.test(t.trim())) { setDraft(''); setLive(false); return; }
         if (t) { setDraft(''); void ask(t); }
+        else setLive(false); // silence ends a live conversation
       },
     );
   };
@@ -84,11 +111,17 @@ export function NovaPanel({ onGetStarted }: { onGetStarted: () => void }) {
       <div className="nova-scrim" onClick={closeNova} />
       <section className={`nova-panel ${phase}`}>
         <header className="nova-head">
-          <Galaxy phase={phase} size={56} particles={320} />
+          <Galaxy phase={phase} size={56} particles={320} mood={mood} />
           <div className="nova-title">
             <h2>Nova</h2>
             <span className="mono">{PHASE_TXT[phase]}</span>
           </div>
+          {canListen() && (
+            <button className={`btn icon${live ? ' live-on' : ''}`} aria-pressed={live} title={live ? 'live conversation on: say “stop” to end' : 'live conversation'} aria-label="Live conversation"
+              onClick={() => { const on = !live; setLive(on); if (on) { if (!isVoiceOn()) { setVoiceOn(true); force((n) => n + 1); } if (!busy && !stopRef.current) toggleMic(); } else stopRef.current?.(); }}>
+              <Ic i={AudioLines} />
+            </button>
+          )}
           <button className="btn icon" onClick={() => { setVoiceOn(!isVoiceOn()); force((n) => n + 1); }} aria-label={isVoiceOn() ? 'Mute Nova' : 'Let Nova speak'} title={isVoiceOn() ? 'spoken replies on' : 'spoken replies off'}>
             <Ic i={isVoiceOn() ? Volume2 : VolumeX} />
           </button>
@@ -100,7 +133,7 @@ export function NovaPanel({ onGetStarted }: { onGetStarted: () => void }) {
           {notice && <p className="nova-notice">{notice}</p>}
           {!entries.length && (
             <div className="nova-hello">
-              <Galaxy phase={phase} size={180} particles={900} />
+              <Galaxy phase={phase} size={180} particles={900} mood={mood} />
               <p>{greeting()}. What can I do for you?</p>
               <button className="btn primary wrap" onClick={() => { closeNova(); onGetStarted(); }}>✨ get started: teach Nova about you</button>
             </div>
@@ -164,6 +197,7 @@ function Bubble({ e }: { e: Entry }) {
     );
   }
   if (e.kind === 'trace') return <p className="nova-trace mono">› {e.text}</p>;
+  if (e.kind === 'card') return <NovaCardView spec={e.card} />;
   return <div className={`nova-msg ${e.kind}`}>{e.text || (e.kind === 'nova' ? '…' : '')}</div>;
 }
 

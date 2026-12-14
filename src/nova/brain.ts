@@ -7,13 +7,15 @@ import { api, syncOn } from '../sync';
 import { getState, mutate, uid } from '../store';
 import { isWrite, planWrite, runRead, systemPrompt, TOOL_DEFS, type Proposal, type SystemBlock } from './tools';
 import { speak, stopSpeaking } from './voice';
+import { CARD_KINDS, type CardSpec } from './Cards';
 
 // ---------------------------------------------------------------- UI state
 
 export type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 export type Entry =
   | { id: string; kind: 'user' | 'nova' | 'trace' | 'error'; text: string }
-  | { id: string; kind: 'approval'; items: { p: Proposal; on: boolean }[]; done: string | null };
+  | { id: string; kind: 'approval'; items: { p: Proposal; on: boolean }[]; done: string | null }
+  | { id: string; kind: 'card'; card: CardSpec };
 
 type View = { open: boolean; phase: Phase; entries: Entry[]; busy: boolean };
 let view: View = { open: false, phase: 'idle', entries: [], busy: false };
@@ -136,7 +138,11 @@ async function runTools(uses: Extract<Block, { type: 'tool_use' }>[]): Promise<B
   const results = new Map<string, { content: string; is_error?: boolean }>();
   const toApprove: { id: string; p: Proposal }[] = [];
   for (const u of uses) {
-    if (isWrite(u.name)) {
+    if (u.name === 'show_card') {
+      const kind = CARD_KINDS.find((k) => k === u.input.kind);
+      if (kind) { push({ id: uid(), kind: 'card', card: { kind, from: typeof u.input.from === 'string' ? u.input.from : undefined } }); results.set(u.id, { content: 'The card is on the screen now, live.' }); }
+      else results.set(u.id, { content: 'kind must be week, money or goals', is_error: true });
+    } else if (isWrite(u.name)) {
       const p = planWrite(u.name, u.input);
       if (typeof p === 'string') { results.set(u.id, { content: p, is_error: true }); say('trace', `⚠ ${u.name.replace(/_/g, ' ')}: ${p.split('. ')[0]}`); }
       else toApprove.push({ id: u.id, p });
