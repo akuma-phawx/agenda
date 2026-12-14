@@ -1,9 +1,9 @@
 /** The galaxy orb on every screen, and the Nova panel it opens. */
 import { useEffect, useRef, useState } from 'react';
-import { AudioLines, Mic, RotateCcw, SendHorizontal, Volume2, VolumeX, X } from 'lucide-react';
+import { Mic, RotateCcw, SendHorizontal, Volume2, VolumeX, X } from 'lucide-react';
 import { Ic } from '../icons';
 import { syncOn } from '../sync';
-import { ask, startCheckin, closeNova, decide, isVoiceOn, newChat, novaStatus, openNova, setPhase, setVoiceOn, showError, toggleItem, useNova, type Entry } from './brain';
+import { ask, startCheckin, closeNova, decide, isVoiceOn, newChat, novaStatus, openNova, setPhase, setVoiceOn, showError, toggleItem, useNova, novaSnapshot, type Entry } from './brain';
 import { canListen, listen, stopSpeaking, unlockAudio } from './voice';
 import { Galaxy, type Mood } from './Galaxy';
 import { NovaCardView } from './Cards';
@@ -11,7 +11,7 @@ import { getDay, isFilled, useApp } from '../store';
 import { today } from '../dates';
 import { daypart } from '../views/Hero';
 
-const PHASE_TXT = { idle: 'standing by', listening: 'listening…', thinking: 'thinking…', speaking: 'speaking' } as const;
+const PHASE_TXT = { idle: 'standing by', listening: 'listening…', thinking: 'thinking…', speaking: 'speaking · tap the mic to interrupt' } as const;
 
 const CHIPS: [string, string][] = [
   ['☀️ briefing', 'Give me my briefing for today: what is planned, what is left over, birthdays and goals that need attention, and one suggestion.'],
@@ -47,31 +47,65 @@ export function NovaPanel({ onGetStarted }: { onGetStarted: () => void }) {
   const [draft, setDraft] = useState('');
   const [status, setStatus] = useState<{ ai: boolean; tts: string | null } | null | 'checking'>('checking');
   const stopRef = useRef<(() => void) | null>(null);
-  // live conversation: after Nova answers, it listens again by itself (until you say "stop" or tap the button)
-  const [live, setLive] = useState(false);
+  // voice mode, like a phone call: tap the mic once, talk, and Nova answers when you pause, then listens again.
+  // It ends when you tap the mic, say "stop", stay quiet, or close Nova.
+  const [voice, setVoice] = useState(false);
+  const voiceRef = useRef(false);
+  voiceRef.current = voice;
   const prevPhase = useRef(phase);
   const logRef = useRef<HTMLDivElement>(null);
   const [, force] = useState(0);
 
   useEffect(() => {
     if (!open) return;
-    let live = true;
+    let alive = true;
     setStatus('checking');
-    novaStatus().then((s) => live && setStatus(s));
+    novaStatus().then((s) => alive && setStatus(s));
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeNova();
     addEventListener('keydown', onKey);
-    return () => { live = false; removeEventListener('keydown', onKey); };
+    return () => { alive = false; removeEventListener('keydown', onKey); };
   }, [open]);
 
   useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' }); }, [entries]);
   useEffect(() => () => stopRef.current?.(), []);
+  useEffect(() => { if (!open) { setVoice(false); stopRef.current?.(); } }, [open]);
+
+  const pending = entries.find((e) => e.kind === 'approval' && !e.done);
+
+  /** Listen to one turn. What happens with it depends on whether a change is waiting for a yes or no. */
+  const listenOnce = (auto = false) => {
+    if (stopRef.current) return;
+    stopSpeaking();
+    setPhase('listening');
+    stopRef.current = listen(
+      (t) => setDraft(t),
+      (t, err) => {
+        stopRef.current = null;
+        setPhase('idle');
+        setDraft('');
+        if (err) { setVoice(false); showError(auto && /not allowed/i.test(err) ? 'Tap the mic to keep talking: this browser wants a tap each time.' : err); return; }
+        const said = t.trim();
+        if (!said) { setVoice(false); return; } // quiet: pause voice mode (tap the mic to go on)
+        if (/^(stop|bye|goodbye|that'?s (all|it)|thanks,? that'?s all|never ?mind)\b/i.test(said)) { setVoice(false); return; }
+        const waiting = novaSnapshot().entries.find((e) => e.kind === 'approval' && !e.done);
+        if (waiting) {
+          if (/^(yes|yeah|yep|yup|sure|ok(ay)?|approve|do it|go ahead|please|sounds good|perfect)\b/i.test(said)) decide(waiting.id, true);
+          else if (/^(no|nope|nah|skip|cancel|don'?t|leave it)\b/i.test(said)) decide(waiting.id, false);
+          else { decide(waiting.id, false); void ask(said); } // something else: skip this one and answer the new question
+          return;
+        }
+        void ask(said);
+      },
+    );
+  };
+
+  // keep the conversation going: listen again after Nova has answered (or when it asks for a yes / no)
   useEffect(() => {
     const was = prevPhase.current;
     prevPhase.current = phase;
-    const waiting = entries.some((e) => e.kind === 'approval' && !e.done);
-    if (live && open && !busy && !waiting && phase === 'idle' && (was === 'speaking' || was === 'thinking') && !stopRef.current) toggleMic();
+    if (!voice || !open || busy || stopRef.current || phase !== 'idle') return;
+    if (was === 'speaking' || was === 'thinking' || pending) listenOnce(true);
   }); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!open) setLive(false); }, [open]);
 
   if (!open) return null;
 
@@ -82,22 +116,13 @@ export function NovaPanel({ onGetStarted }: { onGetStarted: () => void }) {
     void ask(text);
   };
 
-  const toggleMic = () => {
+  const tapMic = () => {
     unlockAudio();
-    if (stopRef.current) { stopRef.current(); stopRef.current = null; return; }
-    stopSpeaking();
-    setPhase('listening');
-    stopRef.current = listen(
-      (t) => setDraft(t),
-      (t, err) => {
-        stopRef.current = null;
-        setPhase('idle');
-        if (err) { setDraft(''); setLive(false); showError(err); return; }
-        if (t && /^(stop|bye|goodbye|that'?s (all|it)|thanks,? that'?s all)\b/i.test(t.trim())) { setDraft(''); setLive(false); return; }
-        if (t) { setDraft(''); void ask(t); }
-        else setLive(false); // silence ends a live conversation
-      },
-    );
+    if (phase === 'speaking') { stopSpeaking(); listenOnce(); return; } // interrupt Nova and talk
+    if (voice) { setVoice(false); stopRef.current?.(); return; }         // end voice mode
+    if (!isVoiceOn()) { setVoiceOn(true); force((n) => n + 1); }          // voice mode answers out loud
+    setVoice(true);
+    if (!busy) listenOnce();
   };
 
   const notice = !syncOn()
@@ -116,12 +141,6 @@ export function NovaPanel({ onGetStarted }: { onGetStarted: () => void }) {
             <h2>Nova</h2>
             <span className="mono">{PHASE_TXT[phase]}</span>
           </div>
-          {canListen() && (
-            <button className={`btn icon${live ? ' live-on' : ''}`} aria-pressed={live} title={live ? 'live conversation on: say “stop” to end' : 'live conversation'} aria-label="Live conversation"
-              onClick={() => { const on = !live; setLive(on); if (on) { if (!isVoiceOn()) { setVoiceOn(true); force((n) => n + 1); } if (!busy && !stopRef.current) toggleMic(); } else stopRef.current?.(); }}>
-              <Ic i={AudioLines} />
-            </button>
-          )}
           <button className="btn icon" onClick={() => { setVoiceOn(!isVoiceOn()); force((n) => n + 1); }} aria-label={isVoiceOn() ? 'Mute Nova' : 'Let Nova speak'} title={isVoiceOn() ? 'spoken replies on' : 'spoken replies off'}>
             <Ic i={isVoiceOn() ? Volume2 : VolumeX} />
           </button>
@@ -150,7 +169,7 @@ export function NovaPanel({ onGetStarted }: { onGetStarted: () => void }) {
 
         <form className="nova-compose" onSubmit={(e) => { e.preventDefault(); send(); }}>
           {canListen() && (
-            <button type="button" className={`nova-mic${phase === 'listening' ? ' on' : ''}`} onClick={toggleMic} disabled={busy} aria-label={phase === 'listening' ? 'Stop listening' : 'Talk'}>
+            <button type="button" className={`nova-mic${phase === 'listening' ? ' on' : ''}${voice ? ' voice' : ''}`} onClick={tapMic} disabled={busy && !voice} aria-label={voice ? 'End voice conversation' : 'Talk to Nova'}>
               <Ic i={Mic} />
             </button>
           )}
@@ -158,7 +177,7 @@ export function NovaPanel({ onGetStarted }: { onGetStarted: () => void }) {
             className="textarea"
             rows={1}
             value={draft}
-            placeholder={phase === 'listening' ? 'listening…' : 'ask Nova anything'}
+            placeholder={phase === 'listening' ? 'listening… I’ll answer when you pause' : voice ? 'voice mode on · tap the mic to end' : 'ask Nova anything, or tap the mic and talk'}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
           />

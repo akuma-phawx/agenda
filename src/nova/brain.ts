@@ -21,6 +21,8 @@ type View = { open: boolean; phase: Phase; entries: Entry[]; busy: boolean };
 let view: View = { open: false, phase: 'idle', entries: [], busy: false };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<View>) => { view = { ...view, ...patch }; listeners.forEach((l) => l()); };
+/** The current view, outside React (for callbacks that need the latest state). */
+export const novaSnapshot = () => view;
 export const useNova = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => view);
 export const setPhase = (phase: Phase) => set({ phase });
 
@@ -153,7 +155,7 @@ async function runTools(uses: Extract<Block, { type: 'tool_use' }>[]): Promise<B
     }
   }
   if (toApprove.length) {
-    void speakShort('I need your approval.');
+    await speakShort(toApprove.length === 1 ? `${toApprove[0].p.title}. Shall I?` : `I have ${toApprove.length} changes for you. Shall I?`);
     const chosen = await askApproval(toApprove.map((x) => x.p));
     set({ phase: 'thinking' });
     for (const { id, p } of toApprove) {

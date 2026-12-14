@@ -206,3 +206,7 @@ main.app { view-transition-name: page; }
 .nav-cmd .ico { font-size: 11px; }
 .btn.icon.live-on { background: linear-gradient(100deg, #8d5cff, var(--accent-2)); color: #fff; border-color: transparent; animation: micPulse 1.4s ease-in-out infinite; }
 :root[data-palette='mono'] .btn.icon.live-on { background: linear-gradient(100deg, #fff, #9e9e9e); color: #0a0a0a; }
+
+/* voice mode: the mic glows while the conversation is on */
+.nova-mic.voice { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-2) 55%, transparent), 0 0 28px rgba(255, 148, 71, 0.55); }
+:root[data-palette='mono'] .nova-mic.voice { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.5), 0 0 28px rgba(255, 255, 255, 0.4); }
