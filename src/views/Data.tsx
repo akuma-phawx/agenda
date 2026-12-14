@@ -89,7 +89,7 @@ export function Data({ onBack }: { onBack: () => void }) {
           <button className="btn" onClick={() => file.current?.click()}><Ic i={Upload} />import file</button>
           <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) doImport(f); e.target.value = ''; }} />
         </div>
-        <span className="mono faint" style={{ fontSize: 11 }}>last file export: {last ?? 'never'}</span>
+        {!syncOn() && <span className="mono faint" style={{ fontSize: 11 }}>last file export: {last ?? 'never'}</span>}
       </div>
 
       <SyncSection />
@@ -97,8 +97,9 @@ export function Data({ onBack }: { onBack: () => void }) {
       <LookSection />
 
       <details className="more">
-        <summary><Ic i={ChevronRight} />more: Google Drive backup, device status, old agenda, erase</summary>
+        <summary><Ic i={ChevronRight} />advanced: calendar feed, daily email, Google Drive, device, old agenda, erase</summary>
 
+        <ServerExtras part="advanced" />
         <DriveSection />
 
         <div className="section-title">this device</div>

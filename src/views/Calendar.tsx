@@ -74,7 +74,7 @@ function Week({ start, setAnchor, onOpen, onRoutines }: { start: string; setAnch
   return (
     <>
       <div className="cal-toolbar">
-        <span className="cal-range">{weekRange(start)}<button className="btn sm routines-btn" onClick={onRoutines} aria-label="Routines: repeating items and templates"><Ic i={Repeat} />routines</button></span>
+        <span className="cal-range">{weekRange(start)}<button className="btn sm routines-btn" onClick={onRoutines} aria-label="Routines: repeating items"><Ic i={Repeat} />routines</button></span>
         <div className="cal-nav">
           <button className="btn" disabled={!canPrev} onClick={() => go(-7)}><Ic i={ChevronLeft} />prev</button>
           <button className="btn accent" onClick={() => { setDir(''); setAnchor(t); }}>this week</button>

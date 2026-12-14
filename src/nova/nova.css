@@ -121,3 +121,12 @@
 
 /* keep the orb clear of the undo toast */
 .undo ~ .nova-orb { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 74px); }
+
+/* advanced bits tucked inside a card */
+details.more.inline { margin-top: 4px; }
+details.more.inline > summary { font-size: 12px; padding: 6px 10px; }
+details.more.inline[open] { display: flex; flex-direction: column; gap: 10px; }
+
+/* plans: travel / house switch */
+.plans-switch { display: flex; justify-content: center; padding-top: 4px; }
+.plans-switch .seg button { font-size: 13px; padding: 8px 16px; }

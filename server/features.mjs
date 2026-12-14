@@ -10,17 +10,18 @@
 //   POST /api/email/test              → send today's email now
 //
 // Notifications and the calendar need no setup: the server makes its own keys and keeps them in the database.
-// The daily email needs RESEND_API_KEY and EMAIL_TO (see README).
+// The daily email needs RESEND_API_KEY and EMAIL_TO (see README). With ANTHROPIC_API_KEY set, Nova writes it.
 
 import crypto from 'node:crypto';
 import * as webpush from 'web-push';
 import { addDays, buildIcs, dayItems, daySummary, localNow, TZ, weekSummary } from './agenda.mjs';
+import { morningBriefing } from './brief.mjs';
 
 export const DEFAULT_PREFS = { items: true, lead: 10, morning: '07:30', weekly: true };
 const EMAIL = {
   key: process.env.RESEND_API_KEY || '',
   to: process.env.EMAIL_TO || '',
-  from: process.env.EMAIL_FROM || 'Agenda <onboarding@resend.dev>',
+  from: process.env.EMAIL_FROM || 'Nova <onboarding@resend.dev>',
   at: process.env.EMAIL_AT || '07:00',
 };
 const emailOn = () => !!(EMAIL.key && EMAIL.to);
@@ -80,6 +81,16 @@ const calToken = async (rotate = false) => {
 /** Only the first one to claim a key gets true: makes every notification / email go out once, even across restarts. */
 const claim = async (key) => (await pool.query('insert into agenda_sent (k) values ($1) on conflict do nothing returning k', [key])).rowCount === 1;
 
+/** Nova's briefing for a day, written once and kept (so the email and notifications say the same thing). */
+export async function briefingFor(s, date) {
+  const k = `brief|${date}`;
+  const saved = await kv.get(k);
+  if (saved) return saved;
+  const b = await morningBriefing(s, date);
+  if (b) await kv.set(k, b);
+  return b;
+}
+
 async function push(row, payload) {
   try {
     await webpush.sendNotification(row.sub, JSON.stringify(payload), { TTL: 60 * 60, urgency: 'high' });
@@ -138,9 +149,10 @@ async function tick() {
 const h = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const fmtDay = (iso) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 
-export function emailContent(s, date) {
+/** The morning email: Nova's briefing on top (when Nova is on), then the day's items and what's coming up. */
+export function emailContent(s, date, brief = null) {
   const d = daySummary(s, date);
-  const rows = d.items.map((x) => `<tr><td style="padding:8px 12px 8px 0;font:13px ui-monospace,monospace;color:#7cf0c5;white-space:nowrap">${x.t ? x.t.label : ''}</td><td style="padding:8px 0;font:15px system-ui,sans-serif;color:${x.status === 'done' ? '#8b93a1' : '#e8ecf1'}">${x.status === 'done' ? '✅ ' : ''}${h(x.t ? x.t.rest || x.text : x.text)}</td></tr>`).join('');
+  const rows = d.items.map((x) => `<tr><td style="padding:8px 12px 8px 0;font:13px ui-monospace,monospace;color:#ff9447;white-space:nowrap">${x.t ? x.t.label : ''}</td><td style="padding:8px 0;font:15px system-ui,sans-serif;color:${x.status === 'done' ? '#8e83b3' : '#efe9ff'}">${x.status === 'done' ? '✅ ' : ''}${h(x.t ? x.t.rest || x.text : x.text)}</td></tr>`).join('');
   // the week ahead: birthdays and trips
   const ahead = [];
   for (let i = 1; i <= 7; i++) {
@@ -148,22 +160,24 @@ export function emailContent(s, date) {
     for (const b of s.birthdays || []) if (`${day.slice(5)}` === `${String(b.month).padStart(2, '0')}-${String(b.day).padStart(2, '0')}`) ahead.push(`🎂 ${b.name} · ${fmtDay(day)}`);
     for (const t of s.travel?.trips || []) if (t.from === day) ahead.push(`✈️ ${t.cities || t.country.toUpperCase()} · ${fmtDay(day)}`);
   }
-  const subject = `${d.title} · ${fmtDay(date)}`;
-  const html = `<!doctype html><html><body style="margin:0;background:#0b0d10;padding:28px 16px">
-  <div style="max-width:520px;margin:0 auto;background:#12161c;border:1px solid #1f262f;border-radius:16px;padding:24px">
-    <div style="font:13px ui-monospace,monospace;color:#7cf0c5">~/agenda</div>
-    <h1 style="margin:6px 0 2px;font:600 26px system-ui,sans-serif;color:#e8ecf1">${h(d.title)}</h1>
-    <div style="font:13px ui-monospace,monospace;color:#8b93a1;margin-bottom:16px">${h(fmtDay(date))}</div>
-    ${d.lines.map((l) => `<div style="font:14px system-ui,sans-serif;color:#f5b86b;margin:4px 0">${h(l)}</div>`).join('')}
-    ${rows ? `<table style="border-collapse:collapse;margin-top:10px">${rows}</table>` : '<p style="font:15px system-ui,sans-serif;color:#8b93a1">Nothing planned. A free day!</p>'}
-    ${ahead.length ? `<div style="margin-top:22px;font:12px ui-monospace,monospace;color:#7cf0c5">coming up</div>${ahead.map((l) => `<div style="font:14px system-ui,sans-serif;color:#c9d1db;margin:6px 0">${h(l)}</div>`).join('')}` : ''}
+  const title = brief?.title || d.title;
+  const subject = `${title} · ${fmtDay(date)}`;
+  const html = `<!doctype html><html><body style="margin:0;background:#07041a;padding:28px 16px">
+  <div style="max-width:520px;margin:0 auto;background:linear-gradient(160deg,#1d1046,#120a2e 60%,#1a0f28);border:1px solid #3a2470;border-radius:18px;padding:24px">
+    <div style="font:13px ui-monospace,monospace;color:#ff9447">✦ nova</div>
+    <h1 style="margin:6px 0 2px;font:600 25px system-ui,sans-serif;color:#efe9ff">${h(title)}</h1>
+    <div style="font:13px ui-monospace,monospace;color:#b3a7d6;margin-bottom:16px">${h(fmtDay(date))}</div>
+    ${brief ? `<p style="font:16px/1.55 system-ui,sans-serif;color:#efe9ff;margin:0 0 18px">${h(brief.text).replace(/\n+/g, '<br><br>')}</p>` : ''}
+    ${d.lines.map((l) => `<div style="font:14px system-ui,sans-serif;color:#ffc35b;margin:4px 0">${h(l)}</div>`).join('')}
+    ${rows ? `<table style="border-collapse:collapse;margin-top:10px">${rows}</table>` : '<p style="font:15px system-ui,sans-serif;color:#b3a7d6">Nothing planned. A free day!</p>'}
+    ${ahead.length ? `<div style="margin-top:22px;font:12px ui-monospace,monospace;color:#b58cff">coming up</div>${ahead.map((l) => `<div style="font:14px system-ui,sans-serif;color:#d9d0f5;margin:6px 0">${h(l)}</div>`).join('')}` : ''}
   </div></body></html>`;
-  const text = `${d.title} · ${fmtDay(date)}\n\n${d.lines.join('\n')}\n${d.items.map((x) => `${x.t ? x.t.label + '  ' : ''}${x.t ? x.t.rest || x.text : x.text}${x.status === 'done' ? ' ✓' : ''}`).join('\n')}\n\n${ahead.length ? 'coming up\n' + ahead.join('\n') : ''}`;
+  const text = `${title} · ${fmtDay(date)}\n\n${brief ? brief.text + '\n\n' : ''}${d.lines.join('\n')}\n${d.items.map((x) => `${x.t ? x.t.label + '  ' : ''}${x.t ? x.t.rest || x.text : x.text}${x.status === 'done' ? ' ✓' : ''}`).join('\n')}\n\n${ahead.length ? 'coming up\n' + ahead.join('\n') : ''}`;
   return { subject, html, text };
 }
 
 async function sendEmail(s, now) {
-  const { subject, html, text } = emailContent(s, now.date);
+  const { subject, html, text } = emailContent(s, now.date, await briefingFor(s, now.date));
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${EMAIL.key}`, 'Content-Type': 'application/json' },

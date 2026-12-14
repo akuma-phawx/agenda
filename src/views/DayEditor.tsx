@@ -1,13 +1,13 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { addDays, fmtLong, fmtShort, START } from '../dates';
-import { applyTemplate, getDay, hasMark, isFilled, moveSlot, moveUnfinished, mutate, setKg, setKgSkip, unfinished, slotName, STATUS, toggleMark, updateDay, useApp } from '../store';
+import { getDay, hasMark, isFilled, moveSlot, moveUnfinished, mutate, setKg, setKgSkip, unfinished, slotName, STATUS, toggleMark, updateDay, useApp } from '../store';
 import { SLOTS, type Status as SlotStatus } from '../types';
-import type { Day, Recurring, Slot, Status, Template } from '../types';
+import type { Day, Recurring, Slot, Status } from '../types';
 import { NumInput, Sheet, useToast } from '../ui';
 import { codeToEmoji, COUNTRIES, countryName, emojiToCode, Flag } from '../flags';
 import { birthdaysOn, turns } from '../birthdays';
 import { Repeat } from 'lucide-react';
-import { daysTxt, newRule, RepeatEditor, TemplateChips, TemplateEditor } from './Routines';
+import { daysTxt, newRule, RepeatEditor } from './Routines';
 import { ArrowRight, Cake, Check, ChevronLeft, ChevronRight, CircleSlash, Globe, Ic, MapPin, MARK_ICON, Scale, StatusIcon, X } from '../icons';
 
 const DEFAULT_FLAGS = ['🇳🇱', '🇬🇷', '🇧🇬', '🇦🇪', '🇮🇹', '🇩🇪', '🇧🇪'];
@@ -20,7 +20,6 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
   const [toast, show] = useToast();
   const [picking, setPicking] = useState(false);
   const [rule, setRule] = useState<Recurring | null>(null);
-  const [tpl, setTpl] = useState<Template | null>(null);
   const move = (ref: number, to: string) => {
     const t = day.slots[ref].text;
     const err = moveSlot(date, ref, to, `${t.length > 22 ? t.slice(0, 21) + '…' : t || slotName(ref)} moved to ${to === addDays(date, 1) ? 'tomorrow' : fmtShort(to)}`);
@@ -66,10 +65,6 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
             </button>
           ))}
         </div>
-
-        <TemplateChips date={date}
-          onApply={(tp) => { const r = applyTemplate(date, tp.items, tp.name); if (!r.added) show(r.skipped ? 'Day is full' : 'Already on this day'); }}
-          onSaveDay={() => setTpl({ id: '', name: '', items: day.slots.filter(isFilled).map((x) => x.text) })} />
 
         {birthdaysOn(s, date).map((b) => (
           <div key={b.id} className="bday-line"><Ic i={Cake} /> <b>{b.name}</b>'s birthday{turns(b, date) ? ` · turns ${turns(b, date)}` : ''}{b.note ? <span className="faint"> · {b.note}</span> : null}</div>
@@ -132,7 +127,6 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
       </div>
       {toast}
       {rule && <RepeatEditor rule={rule} onClose={() => setRule(null)} />}
-      {tpl && <TemplateEditor tpl={tpl} onClose={() => setTpl(null)} />}
       {picking && <CountryPicker current={day.loc} onClose={() => setPicking(false)} onPick={(loc) => { set((d) => (d.loc = loc)); setPicking(false); }} />}
     </Sheet>
   );

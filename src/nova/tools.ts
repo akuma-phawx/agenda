@@ -70,7 +70,6 @@ export function agendaContext(s: State) {
   const gifts = s.gifts.filter((g) => !g.bought);
   if (gifts.length) out.push('GIFTS STILL TO BUY: ' + gifts.map((g) => `[${g.id}] ${g.occasion}: ${g.who} – ${g.note || g.kind}`).join('; '));
   if (s.recurring.length) out.push('REPEATING ITEMS: ' + s.recurring.map((r) => `[${r.id}] "${r.text}" on ${r.days.map((d) => DOW[d]).join('/')}${r.paused ? ' (paused)' : ''}`).join('; '));
-  if (s.templates.length) out.push('DAY TEMPLATES: ' + s.templates.map((x) => `[${x.id}] ${x.name}: ${x.items.join(', ')}`).join('; '));
   if (s.settings.kgGoal) out.push(`Weight goal: ${s.settings.kgGoal} kg.`);
   return out.join('\n');
 }
@@ -133,7 +132,7 @@ const fmt = (v: unknown) => (v == null || v === '' ? '—' : Array.isArray(v) ? 
 
 // ---------------------------------------------------------------- read tools
 
-const SECTIONS = ['goals', 'birthdays', 'gifts', 'budget', 'transactions', 'owed', 'house', 'travel', 'recurring', 'templates', 'marks', 'settings', 'profile'] as const;
+const SECTIONS = ['goals', 'birthdays', 'gifts', 'budget', 'transactions', 'owed', 'house', 'travel', 'recurring', 'marks', 'settings', 'profile'] as const;
 
 const READ: ReadTool[] = [
   {
@@ -340,12 +339,6 @@ const COLLS: Record<string, Coll> = {
       fillRecurring(x);
     },
   },
-  templates: {
-    label: 'day template', required: ['name', 'items'],
-    fields: { name: 's', items: 'sa' },
-    defaults: {},
-    list: (s) => s.templates as unknown as Json[], name: (x) => String(x.name),
-  },
 };
 const COLL_NAMES = Object.keys(COLLS);
 
@@ -358,7 +351,6 @@ const listRef = (x: State, c: string): Json[] => {
     case 'transactions': return x.transactions as unknown as Json[];
     case 'trips': return x.travel.trips as unknown as Json[];
     case 'recurring': return x.recurring as unknown as Json[];
-    case 'templates': return x.templates as unknown as Json[];
     default: return fail('unknown collection');
   }
 };

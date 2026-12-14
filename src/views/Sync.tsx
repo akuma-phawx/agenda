@@ -5,7 +5,7 @@ import {
   type ConnectResult, type Snapshot,
 } from '../sync';
 import { Sheet, useToast } from '../ui';
-import { Check, CloudOff, History, Ic, RefreshCw, TriangleAlert, Unplug } from '../icons';
+import { ChevronRight, Check, CloudOff, History, Ic, RefreshCw, TriangleAlert, Unplug } from '../icons';
 import type { SyncPhase } from '../sync';
 
 const when = (iso: string | null) =>
@@ -67,8 +67,8 @@ export function SyncSection() {
       <div className="section-title">server sync</div>
       <div className="card stack">
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-          Keeps a copy in your own database on DigitalOcean, so your phone and laptop show the same agenda and nothing is lost if a device is.
-          The app still works offline: changes sync when you're back online.
+          {on ? 'Your data is kept in your own database, and Nova runs through it.' : <>Keeps a copy in your own database on DigitalOcean, so your phone and laptop show the same agenda and nothing is lost if a device is. Nova needs it too.
+          The app still works offline: changes sync when you're back online.</>}
         </p>
 
         {!on ? (
@@ -100,13 +100,20 @@ export function SyncSection() {
                 {st.msg && st.phase !== 'synced' && <span className="nt" style={{ color: st.phase === 'error' ? 'var(--danger)' : undefined }}>{st.msg}</span>}
               </div>
               <div className="line"><span className="nm">Last sync</span><span className="amt">{when(st.at)}</span></div>
-              <div className="line"><span className="nm">Server</span><span className="amt mono" style={{ fontSize: 12 }}>{new URL(syncServer()).host}</span></div>
             </div>
             <div className="row">
               <button className="btn primary" disabled={st.phase === 'syncing'} onClick={() => syncNow()}><Ic i={RefreshCw} />sync now</button>
-              <button className="btn" onClick={openHistory}><Ic i={History} />history</button>
-              <button className="btn danger" onClick={() => { if (confirm('Stop syncing on this device?\n\nThe data stays on this device and on the server.')) disconnectSync(); }}><Ic i={Unplug} />disconnect</button>
             </div>
+            <details className="more inline">
+              <summary><Ic i={ChevronRight} />advanced: server, history, disconnect</summary>
+              <div className="lines">
+                <div className="line"><span className="nm">Server</span><span className="amt mono" style={{ fontSize: 12 }}>{new URL(syncServer()).host}</span></div>
+              </div>
+              <div className="row">
+                <button className="btn" onClick={openHistory}><Ic i={History} />history</button>
+                <button className="btn danger" onClick={() => { if (confirm('Stop syncing on this device?\n\nThe data stays on this device and on the server.')) disconnectSync(); }}><Ic i={Unplug} />disconnect</button>
+              </div>
+            </details>
           </>
         )}
       </div>
