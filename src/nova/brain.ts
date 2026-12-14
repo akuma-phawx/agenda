@@ -34,7 +34,7 @@ export const openNova = (prompt?: string, focus?: string) => {
   if (prompt) void ask(prompt, focus);
 };
 export const closeNova = () => { stopSpeaking(); set({ open: false }); };
-export const newChat = () => { if (view.busy) return; history = []; set({ entries: [] }); };
+export const newChat = () => { if (view.busy) return; history = []; mode = ''; set({ entries: [] }); };
 
 // ---------------------------------------------------------------- approvals
 
@@ -68,6 +68,8 @@ type Block =
 type Msg = { role: 'user' | 'assistant'; content: string | Block[] };
 
 let history: Msg[] = [];
+/** Extra instructions for the current conversation (interview, evening check-in); kept until a new chat. */
+let mode = '';
 
 /** Keep the conversation small: cut at the start of an earlier question so tool calls stay paired. */
 function trimmed(): Msg[] {
@@ -171,8 +173,9 @@ export const setVoiceOn = (on: boolean) => {
 };
 async function speakShort(text: string) { if (voiceOn) await speak(text).catch(() => {}); }
 
-/** Ask Nova something. `focus` adds instructions to the system prompt for this conversation turn. */
+/** Ask Nova something. `focus` sets extra instructions for this conversation (kept for the follow-ups). */
 export async function ask(question: string, focus?: string) {
+  if (focus !== undefined && !view.busy) { if (focus !== mode) { history = []; set({ entries: [] }); } mode = focus; }
   const q = question.trim();
   if (!q || view.busy) return;
   stopSpeaking();
@@ -188,7 +191,7 @@ export async function ask(question: string, focus?: string) {
   try {
     for (let turn = 0; turn < 8; turn++) {
       const id = say('nova', '');
-      const { blocks, stop } = await stream(systemPrompt(getState(), focus), (t) => patch(id, (e) => ({ ...e, text: t } as Entry)));
+      const { blocks, stop } = await stream(systemPrompt(getState(), mode), (t) => patch(id, (e) => ({ ...e, text: t } as Entry)));
       const txt = blocks.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join('').trim();
       if (txt) { patch(id, (e) => ({ ...e, text: txt } as Entry)); answer = txt; }
       else set({ entries: view.entries.filter((e) => e.id !== id) });
@@ -227,12 +230,27 @@ export async function showBriefing(b?: Briefing | null) {
   if (view.busy) return;
   const brief = b ?? await fetchBriefing(true);
   if (!brief) { void ask('Give me my briefing for today: what is planned, what is left over, birthdays and goals that need attention, and one suggestion.'); return; }
+  mode = '';
   history = [
     { role: 'user', content: "What's my briefing for today?" },
     { role: 'assistant', content: `${brief.title}\n\n${brief.text}` },
   ];
   set({ entries: [{ id: uid(), kind: 'trace', text: "this morning's briefing" }, { id: uid(), kind: 'nova', text: `${brief.title}\n\n${brief.text}` }] });
   if (voiceOn) { set({ phase: 'speaking' }); await speak(brief.text).catch(() => {}); if (view.phase === 'speaking') set({ phase: 'idle' }); }
+}
+
+// ---------------------------------------------------------------- the evening check-in
+
+const CHECKIN = `EVENING CHECK-IN.
+Open warmly and briefly: name today's items that are still "to do" (from the agenda data, today's line) and ask how the day went. If everything is done, celebrate it in one line and ask how the day felt.
+When the user answers, turn it into changes in ONE turn, so it's one approval card: edit_item to mark each of today's items done or missed as they described, and for unfinished things they still want to do, move_item to tomorrow (or the day they name). Don't mark anything they didn't mention; ask about it instead.
+If they share something worth remembering about themselves (a habit, a feeling about work, a person), add it with save_profile in the same turn.
+Finish with one short, kind line about tomorrow.`;
+
+/** Open Nova for the evening check-in (from the notification, or the chip). */
+export function startCheckin() {
+  set({ open: true });
+  void ask('🌙 Evening check-in', CHECKIN);
 }
 
 /** Is the server set up for Nova? */

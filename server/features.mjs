@@ -18,7 +18,7 @@ import * as webpush from 'web-push';
 import { addDays, buildIcs, dayItems, daySummary, localNow, TZ, weekSummary } from './agenda.mjs';
 import { morningBriefing, novaWrites } from './brief.mjs';
 
-export const DEFAULT_PREFS = { items: true, lead: 10, morning: '07:30', weekly: true };
+export const DEFAULT_PREFS = { items: true, lead: 10, morning: '07:30', evening: '21:00', weekly: true };
 const EMAIL = {
   key: process.env.RESEND_API_KEY || '',
   to: process.env.EMAIL_TO || '',
@@ -131,6 +131,18 @@ export function jobsFor(s, prefs, now) {
     const d = daySummary(s, now.date);
     jobs.push({ key: `morning|${now.date}`, kind: 'morning', title: d.title, body: d.body, tag: `morning-${now.date}` });
   }
+  if (p.evening && due(now.mins, hhmm(p.evening))) {
+    // the evening check-in: only on days that had something planned; tapping opens Nova to tick things off together
+    const items = dayItems(s, now.date);
+    const open = items.filter((x) => x.status === 'pending');
+    if (items.length) jobs.push({
+      key: `evening|${now.date}`, kind: 'evening', tag: `evening-${now.date}`, url: './?nova=checkin',
+      title: open.length ? '🌙 How did today go?' : '👑 Everything done today',
+      body: open.length
+        ? `Still open: ${open.slice(0, 3).map((x) => x.t ? x.t.rest || x.text : x.text).join(', ')}${open.length > 3 ? ` +${open.length - 3}` : ''}. Tap to check in with Nova.`
+        : 'Tap to tell Nova how it went.',
+    });
+  }
   if (p.weekly && now.weekday === 6 && due(now.mins, 19 * 60)) {
     const w = weekSummary(s, now.date);
     jobs.push({ key: `weekly|${now.date}`, title: w.title, body: w.body, tag: `weekly-${now.date}` });
@@ -152,7 +164,7 @@ async function tick() {
         const b = await briefingFor(s, now.date);
         if (b) { await push(row, { title: b.title, body: teaser(b.text), tag: job.tag, url: './?nova=briefing' }); continue; }
       }
-      await push(row, { title: job.title, body: job.body, tag: job.tag, url: './' });
+      await push(row, { title: job.title, body: job.body, tag: job.tag, url: job.url || './' });
     }
   }
   if (emailOn() && due(now.mins, hhmm(EMAIL.at)) && (await claim(`email|${now.date}`))) await sendEmail(s, now).catch((e) => console.error('email:', e.message));

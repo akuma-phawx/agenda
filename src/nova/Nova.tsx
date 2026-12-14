@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Mic, RotateCcw, SendHorizontal, Volume2, VolumeX, X } from 'lucide-react';
 import { Ic } from '../icons';
 import { syncOn } from '../sync';
-import { ask, closeNova, decide, isVoiceOn, newChat, novaStatus, openNova, setPhase, setVoiceOn, showError, toggleItem, useNova, type Entry } from './brain';
+import { ask, startCheckin, closeNova, decide, isVoiceOn, newChat, novaStatus, openNova, setPhase, setVoiceOn, showError, toggleItem, useNova, type Entry } from './brain';
 import { canListen, listen, stopSpeaking, unlockAudio } from './voice';
 import { Galaxy } from './Galaxy';
 
@@ -109,6 +109,7 @@ export function NovaPanel({ onGetStarted }: { onGetStarted: () => void }) {
         </div>
 
         <div className="nova-chips">
+          {new Date().getHours() >= 17 && <button className="chip" disabled={busy} onClick={() => { unlockAudio(); startCheckin(); }}>🌙 check-in</button>}
           {CHIPS.map(([label, prompt]) => (
             <button key={label} className="chip" disabled={busy} onClick={() => send(prompt)}>{label}</button>
           ))}
