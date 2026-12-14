@@ -93,27 +93,35 @@ const Recognition = (window as unknown as { SpeechRecognition?: new () => Rec; w
 export const canListen = () => !!Recognition;
 
 /**
- * Start listening. `onText` gets the words so far; `onDone` the final text (empty if nothing was heard)
- * or an error message. Returns a function that stops listening (what was heard is still delivered).
+ * Listen to one thing you say, like a voice assistant: it stops by itself when you pause
+ * (`silenceMs` after your last word), or after `waitMs` if you say nothing at all.
+ * `onText` gets the words so far; `onDone` the final text (empty if nothing was heard) or an error message.
+ * Returns a function that stops listening early (what was heard is still delivered).
  */
-export function listen(onText: (t: string) => void, onDone: (t: string, error?: string) => void): () => void {
+export function listen(
+  onText: (t: string) => void,
+  onDone: (t: string, error?: string) => void,
+  { silenceMs = 1400, waitMs = 9000 } = {},
+): () => void {
   if (!Recognition) { onDone('', 'Voice input is not available in this browser. Use the keyboard microphone instead.'); return () => {}; }
   const rec = new Recognition();
   rec.lang = navigator.language?.startsWith('en') ? navigator.language : 'en-GB';
   rec.interimResults = true;
-  rec.continuous = true;
-  let finalText = '', interim = '', error = '';
+  rec.continuous = true; // we decide when you're done (a pause), not the browser
+  let heard = '', error = '', ended = false;
+  let timer = 0;
+  const stop = () => { clearTimeout(timer); try { rec.stop(); } catch { /* already stopped */ } };
+  const arm = (ms: number) => { clearTimeout(timer); timer = window.setTimeout(stop, ms); };
   rec.onresult = (e) => {
-    interim = '';
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const r = e.results[i];
-      if (r.isFinal) finalText += r[0].transcript + ' ';
-      else interim += r[0].transcript;
-    }
-    onText((finalText + interim).trim());
+    // rebuild from all results each time: some browsers repeat earlier ones
+    let t = '';
+    for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript + ' ';
+    heard = t.replace(/\s+/g, ' ').trim();
+    onText(heard);
+    arm(silenceMs); // you paused: answer
   };
-  rec.onerror = (e) => { if (e.error !== 'no-speech' && e.error !== 'aborted') error = e.error === 'not-allowed' ? 'Microphone access was not allowed.' : `Voice input error: ${e.error}`; };
-  rec.onend = () => onDone((finalText + interim).trim(), error || undefined);
-  try { rec.start(); } catch { onDone('', 'Could not start the microphone.'); }
-  return () => { try { rec.stop(); } catch { /* already stopped */ } };
+  rec.onerror = (e) => { if (e.error !== 'no-speech' && e.error !== 'aborted') error = e.error === 'not-allowed' ? 'Microphone access was not allowed. On iPhone: Settings → Safari → Microphone.' : `Voice input error: ${e.error}`; };
+  rec.onend = () => { if (ended) return; ended = true; clearTimeout(timer); onDone(heard, error || undefined); };
+  try { rec.start(); arm(waitMs); } catch { ended = true; onDone('', 'Could not start the microphone.'); }
+  return stop;
 }

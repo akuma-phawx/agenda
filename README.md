@@ -63,7 +63,7 @@ The server only passes requests on (`server/nova.mjs`): it fixes the model, caps
 
 ### Nova everywhere: what's new
 
-- **Live conversation:** tap the 〰 button in Nova and it keeps listening after each answer, like a phone call. Say "stop" (or stay quiet) to end it. On iPhone, Safari may still ask you to tap the mic now and then.
+- **Voice mode, like a call:** tap the mic once and talk. Nova answers out loud when you pause, then listens again. Changes waiting for approval can be answered with "yes" or "no". Tap the mic while Nova speaks to interrupt. Tap it again, say "stop", or stay quiet to end. On iPhone, Safari may want a tap now and then to keep listening.
 - **Answers as cards:** Nova can show a **week strip** (7 days as rings), a **money** card and a **goals** card right in the conversation.
 - **Nova noticed…** On Today, up to three hints worked out on the device: something you keep planning (make it a routine?), something that slipped twice this week, a birthday without a gift, a goal due soon but not started, an empty tomorrow in the evening. Tap one to talk it through, × to hide it for today.
 - **⌘K command bar** (or Ctrl+K, or `/`): type "gym tomorrow 18:00" to add it, ask Nova anything, or jump to a tab.
