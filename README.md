@@ -47,7 +47,7 @@ Nova needs server sync to be connected (see below), plus a Claude API key on the
 1. Create a key at [console.anthropic.com](https://console.anthropic.com) → API keys.
 2. DigitalOcean → your app → **Settings → api → Environment Variables**: add `ANTHROPIC_API_KEY` (tick **Encrypt**). Save, and the app redeploys.
 3. Optional, a premium voice: add `ELEVENLABS_API_KEY` (and `ELEVENLABS_VOICE_ID` to pick a voice; the default is a British male voice), **or** `OPENAI_API_KEY` (voice `OPENAI_TTS_VOICE`, default `fable`).
-4. Optional: `NOVA_MODEL` (default `claude-sonnet-5-5`).
+4. Optional: `NOVA_MODEL` (default `claude-opus-5-5`); `NOVA_WEB_SEARCH=off` turns web search off; `NOVA_CITY`, `NOVA_COUNTRY`, `NOVA_TZ` set where local searches are for (default Amsterdam, NL).
 
 **Prompt caching:** Nova's instructions come in three blocks (rules, your profile, then the clock and agenda data), and the conversation so far is marked for caching too. Follow-up questions re-use everything that didn't change, at about a tenth of the price and a bit faster. The server log shows `nova: … fresh · … from cache` for each request.
 

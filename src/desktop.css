@@ -75,7 +75,12 @@
   .cal-nav { width: 420px; }
   .cal-range { font-size: 15px; color: var(--text); }
   .week.week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
-  .week-grid .day { grid-template-columns: 1fr; gap: 10px; padding: 12px 10px; align-content: start; }
+  .week-grid .day { gap: 10px; padding: 12px 10px; }
+  .week-grid .item-text { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 4px; }
+  .week-grid .item-text .when { grid-column: 1 / -1; font-size: 12px; }
+  .week-grid .item-text .t { font-size: 13px; }
+  .week-grid .item-text .when.any { display: none; }
+  .week-grid .day-head .n { font-size: 22px; }
   .week-grid .day-head { flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: 6px; }
   .week-grid .day-head .n { font-size: 22px; order: -1; }
   .week-grid .flag-slot { margin: 0 0 0 auto; }

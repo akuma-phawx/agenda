@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react';
 import { api, syncOn } from '../sync';
 import { getState, mutate, uid } from '../store';
 import { isWrite, planWrite, runRead, systemPrompt, TOOL_DEFS, type Proposal, type SystemBlock } from './tools';
-import { speak, stopSpeaking } from './voice';
+import { queueSpeech, speak, speechDone, stopSpeaking } from './voice';
 import { CARD_KINDS, type CardSpec } from './Cards';
 
 // ---------------------------------------------------------------- UI state
@@ -68,7 +68,10 @@ const askApproval = (ps: Proposal[]) => new Promise<Proposal[]>((resolve) => {
 type Block =
   | { type: 'text'; text: string }
   | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
-  | { type: 'tool_result'; tool_use_id: string; content: string; is_error?: boolean };
+  | { type: 'tool_result'; tool_use_id: string; content: string; is_error?: boolean }
+  // web search runs on Anthropic's side: its blocks are kept as they came and sent back unchanged
+  | { type: 'server_tool_use'; id: string; name: string; input: Record<string, unknown> }
+  | { type: 'web_search_tool_result'; tool_use_id: string; content: unknown };
 type Msg = { role: 'user' | 'assistant'; content: string | Block[] };
 
 let history: Msg[] = [];
@@ -95,7 +98,7 @@ function withCacheMark(msgs: Msg[]): unknown[] {
 }
 
 /** One request to Claude (through the sync server), streamed. Calls onText with the text so far. */
-async function stream(system: SystemBlock[], onText: (t: string) => void): Promise<{ blocks: Block[]; stop: string }> {
+async function stream(system: SystemBlock[], onText: (t: string) => void, onSearch?: () => void): Promise<{ blocks: Block[]; stop: string }> {
   const r = await api('/nova/messages', { method: 'POST', body: JSON.stringify({ system, messages: withCacheMark(trimmed()), tools: TOOL_DEFS }) });
   if (!r.body) throw new Error('no answer from the server');
   const reader = r.body.getReader();
@@ -117,14 +120,18 @@ async function stream(system: SystemBlock[], onText: (t: string) => void): Promi
       try { ev = JSON.parse(data); } catch { continue; }
       if (ev.type === 'content_block_start') {
         const cb = ev.content_block;
-        blocks[ev.index] = cb.type === 'tool_use' ? { type: 'tool_use', id: cb.id, name: cb.name, input: {}, json: '' } : { type: 'text', text: cb.text ?? '' };
+        blocks[ev.index] =
+          cb.type === 'tool_use' || cb.type === 'server_tool_use' ? { type: cb.type, id: cb.id, name: cb.name, input: {}, json: '' }
+          : cb.type === 'text' ? { type: 'text', text: cb.text ?? '' }
+          : cb; // web_search_tool_result arrives whole
+        if (cb.type === 'server_tool_use') onSearch?.();
       } else if (ev.type === 'content_block_delta') {
         const b = blocks[ev.index];
         if (ev.delta.type === 'text_delta' && b?.type === 'text') { b.text += ev.delta.text; onText(textSoFar()); }
-        if (ev.delta.type === 'input_json_delta' && b?.type === 'tool_use') b.json += ev.delta.partial_json;
+        if (ev.delta.type === 'input_json_delta' && (b?.type === 'tool_use' || b?.type === 'server_tool_use')) b.json += ev.delta.partial_json;
       } else if (ev.type === 'content_block_stop') {
         const b = blocks[ev.index];
-        if (b?.type === 'tool_use') { try { b.input = b.json ? JSON.parse(b.json) : {}; } catch { b.input = {}; } delete b.json; }
+        if (b?.type === 'tool_use' || b?.type === 'server_tool_use') { try { b.input = b.json ? JSON.parse(b.json) : {}; } catch { b.input = {}; } delete b.json; }
       } else if (ev.type === 'message_delta') {
         if (ev.delta?.stop_reason) stop = ev.delta.stop_reason;
       } else if (ev.type === 'error') {
@@ -196,17 +203,37 @@ export async function ask(question: string, focus?: string) {
   const mark = history.length;
   history.push({ role: 'user', content: q });
   set({ busy: true, phase: 'thinking' });
-  let answer = '';
+  let spoke = false;
   try {
     for (let turn = 0; turn < 16; turn++) {
       const id = say('nova', '');
-      const { blocks, stop } = await stream(systemPrompt(getState(), mode), (t) => patch(id, (e) => ({ ...e, text: t } as Entry)));
-      const txt = blocks.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join('').trim();
-      if (txt) { patch(id, (e) => ({ ...e, text: txt } as Entry)); answer = txt; }
+      // speak each sentence as soon as it's complete, instead of waiting for the whole answer
+      let said = 0;
+      const sayDone = (t: string, all = false) => {
+        if (!voiceOn) return;
+        const rest = t.slice(said);
+        let end = all ? rest.length : -1;
+        if (!all) { const re = /[.!?…:](?=["”’)]?\s)|\n/g; let m; while ((m = re.exec(rest))) end = m.index + m[0].length; }
+        if (end <= 0 || !rest.slice(0, end).trim()) return;
+        queueSpeech(rest.slice(0, end));
+        said += end;
+        spoke = true;
+        if (view.phase === 'thinking') set({ phase: 'speaking' });
+      };
+      const { blocks, stop } = await stream(
+        systemPrompt(getState(), mode),
+        (t) => { patch(id, (e) => ({ ...e, text: t } as Entry)); sayDone(t); },
+        () => say('trace', 'searching the web'),
+      );
+      const txt = blocks.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join('');
+      sayDone(txt, true);
+      if (txt.trim()) patch(id, (e) => ({ ...e, text: txt.trim() } as Entry));
       else set({ entries: view.entries.filter((e) => e.id !== id) });
       history.push({ role: 'assistant', content: blocks.length ? blocks : [{ type: 'text', text: '…' }] });
+      if (stop === 'pause_turn') continue; // a long web search: let it carry on
       const uses = blocks.filter((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
       if (stop !== 'tool_use' || !uses.length) break;
+      if (spoke) await speechDone(); // finish the sentence before an approval card asks something
       history.push({ role: 'user', content: await runTools(uses) });
     }
   } catch (e) {
@@ -214,11 +241,11 @@ export async function ask(question: string, focus?: string) {
     say('error', /not switched on/.test(msg) ? 'Nova is not switched on yet: add ANTHROPIC_API_KEY to the server (see README → Nova).' : msg);
     history = history.slice(0, mark); // drop the unfinished exchange so the next question starts clean
   } finally {
-    set({ busy: false, phase: 'idle' });
+    set({ busy: false, phase: spoke && voiceOn ? 'speaking' : 'idle' });
   }
-  if (answer && voiceOn) {
+  if (spoke && voiceOn) {
     set({ phase: 'speaking' });
-    await speak(answer).catch(() => {});
+    await speechDone().catch(() => {});
     if (view.phase === 'speaking') set({ phase: 'idle' });
   }
 }

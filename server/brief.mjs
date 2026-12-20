@@ -4,7 +4,7 @@
 import { addDays, birthdaysOn, dayItems, hasMark, localNow } from './agenda.mjs';
 
 const KEY = process.env.ANTHROPIC_API_KEY || '';
-const MODEL = process.env.NOVA_MODEL || 'claude-sonnet-5-5';
+const MODEL = process.env.NOVA_MODEL || 'claude-opus-5-5';
 export const novaWrites = () => !!KEY;
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
