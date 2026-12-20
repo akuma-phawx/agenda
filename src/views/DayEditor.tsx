@@ -1,6 +1,6 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { addDays, fmtLong, fmtShort, START } from '../dates';
-import { getDay, hasMark, isFilled, moveSlot, moveUnfinished, mutate, setKg, setKgSkip, unfinished, slotName, STATUS, toggleMark, updateDay, useApp } from '../store';
+import { getDay, hasMark, holdSort, isFilled, resortDay, timeOf, moveSlot, moveUnfinished, mutate, setKg, setKgSkip, unfinished, slotName, STATUS, toggleMark, updateDay, useApp } from '../store';
 import { SLOTS, type Status as SlotStatus } from '../types';
 import type { Day, Recurring, Slot, Status } from '../types';
 import { NumInput, Sheet, useToast } from '../ui';
@@ -20,6 +20,8 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
   const [toast, show] = useToast();
   const [picking, setPicking] = useState(false);
   const [rule, setRule] = useState<Recurring | null>(null);
+  // put the day in time order when you leave it (another day, or closing the editor)
+  useEffect(() => () => resortDay(date), [date]);
   const move = (ref: number, to: string) => {
     const t = day.slots[ref].text;
     const err = moveSlot(date, ref, to, `${t.length > 22 ? t.slice(0, 21) + '…' : t || slotName(ref)} moved to ${to === addDays(date, 1) ? 'tomorrow' : fmtShort(to)}`);
@@ -112,7 +114,7 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
         )}
 
         {day.slots.map((p, i) => (
-          <SlotEditor key={i} label={`${i + 1}`} slot={p} placeholder={i === 0 ? 'e.g. 19:30 haircut' : 'something to do'}
+          <SlotEditor key={i} label={`${i + 1}`} slot={p} placeholder={i === 0 ? 'e.g. haircut' : 'something to do'}
             date={date} onMove={(to) => move(i, to)}
             rule={p.rid ? s.recurring.find((r) => r.id === p.rid) : undefined}
             onRepeat={(rule) => setRule(rule ?? newRule(p.text, date))}
@@ -123,7 +125,7 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
               { label: '💪 workout', slot: { text: '💪 workout', status: 'pending' } },
             ]} />
         ))}
-        <p className="faint mono" style={{ fontSize: 11, margin: 0 }}>max {SLOTS} things a day. changes save automatically.</p>
+        <p className="faint mono" style={{ fontSize: 11, margin: 0 }}>max {SLOTS} things a day, sorted by time. changes save automatically.</p>
       </div>
       {toast}
       {rule && <RepeatEditor rule={rule} onClose={() => setRule(null)} />}
@@ -170,17 +172,37 @@ function SlotEditor({ label, slot, placeholder, onChange, presets, date, onMove,
   const [moving, setMoving] = useState(false);
   const [to, setTo] = useState(addDays(date, 1));
   const filled = isFilled(slot);
+  const t = timeOf(slot.text);
+  const rest = t ? t.rest : slot.text;
+  /** Item text is stored as "19:30 haircut" (what reminders, cards and Nova read). */
+  const write = (time: string, what: string) => {
+    const w = what.replace(/^\s+/, '');
+    if (!w.trim() && !time) return onChange({ text: '', status: 'free' });
+    const text = time ? `${time} ${w}` : w;
+    onChange({ text, status: slot.status === 'free' ? 'pending' : slot.status });
+  };
   return (
-    <div className={`slot-ed s-${filled ? slot.status : 'free'}`}>
+    <div className={`slot-ed s-${filled ? slot.status : 'free'}`}
+      onFocus={() => holdSort(date)}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) resortDay(date); }}>
       <div className="slot-ed-row">
         <span className="slot-no">{label}</span>
         <input
+          className="input slot-time"
+          type="time"
+          value={t?.label ?? ''}
+          aria-label="time"
+          onChange={(e) => write(e.target.value, rest)}
+        />
+        <input
           className="input"
-          value={slot.text}
+          value={rest}
           placeholder={placeholder}
           onChange={(e) => {
-            const text = e.target.value;
-            onChange({ text, status: !text ? 'free' : slot.status === 'free' ? 'pending' : slot.status });
+            // typed a time into the text? move it to the time box
+            const typed = timeOf(e.target.value);
+            if (typed && !t) write(typed.label, typed.rest);
+            else write(t?.label ?? '', e.target.value);
           }}
         />
       </div>

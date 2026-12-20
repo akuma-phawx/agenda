@@ -22,7 +22,7 @@ export function applyTheme() {
   const black = isBlack(), p = palette();
   document.documentElement.dataset.theme = black ? 'black' : '';
   document.documentElement.dataset.palette = p;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', black ? '#000000' : p === 'mono' ? '#050505' : '#07041a');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', black ? '#000000' : p === 'mono' ? '#050505' : '#020107');
   listeners.forEach((l) => l());
 }
 

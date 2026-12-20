@@ -47,14 +47,13 @@ export function hints(s: State, now = new Date()): Hint[] {
     prompt: `I missed "${miss.label}" ${miss.n} times this week. Look at my week and suggest a better time for it, then move or add it if I agree.`,
   });
 
-  // a birthday soon without a gift
+  // a birthday soon
   for (const b of s.birthdays) {
     let d = `${t.slice(0, 4)}-${String(b.month).padStart(2, '0')}-${String(b.day).padStart(2, '0')}`;
     if (d < t) d = `${Number(t.slice(0, 4)) + 1}${d.slice(4)}`;
     const days = Math.round((Date.parse(d) - Date.parse(t)) / 864e5);
-    const hasGift = s.gifts.some((g) => g.who.toLowerCase().includes(b.name.toLowerCase().split(' ')[0]));
-    if (days > 0 && days <= 10 && !hasGift) {
-      out.push({ id: `bday-${b.id}`, text: `${b.name}’s birthday in ${days} ${days === 1 ? 'day' : 'days'}, no gift yet.`, prompt: `${b.name}'s birthday is in ${days} days and I have no gift planned. Suggest a few gift ideas based on what you know, and add the one I pick to my gifts list.` });
+    if (days > 0 && days <= 10) {
+      out.push({ id: `bday-${b.id}`, text: `${b.name}’s birthday in ${days} ${days === 1 ? 'day' : 'days'}.`, prompt: `${b.name}'s birthday is in ${days} days. Suggest a few gift ideas based on what you know, and add a reminder to my agenda if I want one.` });
       break;
     }
   }

@@ -67,8 +67,6 @@ export function agendaContext(s: State) {
   if (trips.length) out.push('\nUPCOMING TRIPS: ' + trips.map((x) => `[${x.id}] ${x.cities || x.country} (${x.country}) ${x.from} → ${x.to}`).join('; '));
   out.push(`(${s.travel.trips.length} trips logged)`);
 
-  const gifts = s.gifts.filter((g) => !g.bought);
-  if (gifts.length) out.push('GIFTS STILL TO BUY: ' + gifts.map((g) => `[${g.id}] ${g.occasion}: ${g.who} – ${g.note || g.kind}`).join('; '));
   if (s.recurring.length) out.push('REPEATING ITEMS: ' + s.recurring.map((r) => `[${r.id}] "${r.text}" on ${r.days.map((d) => DOW[d]).join('/')}${r.paused ? ' (paused)' : ''}`).join('; '));
   if (s.settings.kgGoal) out.push(`Weight goal: ${s.settings.kgGoal} kg.`);
   return out.join('\n');
@@ -166,7 +164,7 @@ const fmt = (v: unknown) => (v == null || v === '' ? '—' : Array.isArray(v) ? 
 
 // ---------------------------------------------------------------- read tools
 
-const SECTIONS = ['goals', 'birthdays', 'gifts', 'budget', 'transactions', 'owed', 'house', 'travel', 'recurring', 'marks', 'settings', 'profile'] as const;
+const SECTIONS = ['goals', 'birthdays', 'budget', 'transactions', 'owed', 'house', 'travel', 'recurring', 'marks', 'settings', 'profile'] as const;
 
 const READ: ReadTool[] = [
   {
@@ -337,12 +335,6 @@ const COLLS: Record<string, Coll> = {
     defaults: { year: null, note: '' },
     list: (s) => s.birthdays as unknown as Json[], name: (x) => String(x.name),
   },
-  gifts: {
-    label: 'gift', required: ['occasion', 'who'],
-    fields: { occasion: 's', who: 's', kind: ['main', 'fun', 'shared', 'gift'], note: 's', bought: 'b' },
-    defaults: { kind: 'gift', note: '', bought: false },
-    list: (s) => s.gifts as unknown as Json[], name: (x) => `${x.who} (${x.occasion})`,
-  },
   owed: {
     label: 'money owed to you', required: ['who', 'amount'],
     fields: { who: 's', amount: 'n', note: 's', since: 'd', paid: 'dn' },
@@ -380,7 +372,6 @@ const listRef = (x: State, c: string): Json[] => {
   switch (c) {
     case 'goals': return x.goals as unknown as Json[];
     case 'birthdays': return x.birthdays as unknown as Json[];
-    case 'gifts': return x.gifts as unknown as Json[];
     case 'owed': return x.owed as unknown as Json[];
     case 'transactions': return x.transactions as unknown as Json[];
     case 'trips': return x.travel.trips as unknown as Json[];

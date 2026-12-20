@@ -95,6 +95,7 @@ export const mutate = (fn: (draft: State) => void, label?: string) => {
   const prev = state;
   const draft = structuredClone(state);
   fn(draft);
+  sortDays(draft);
   state = draft;
   emit();
   scheduleSave();
@@ -329,6 +330,30 @@ export const timeOf = (text: string): Timed | null => {
   const start = m.index + m[1].length;
   const rest = (text.slice(0, start) + text.slice(start + m[2].length + 3)).replace(/\s{2,}/g, ' ').trim();
   return { mins: h * 60 + mi, label: `${String(h).padStart(2, '0')}:${m[3]}`, rest };
+};
+
+/** Sort key: things without a time first (wfh, gym…), then by time. */
+const slotKey = (sl: Slot) => (isFilled(sl) ? timeOf(sl.text)?.mins ?? -1 : Infinity);
+/** Put a day's items in time order, empty slots last. Returns true if anything moved. */
+export const sortSlots = (d: Day) => {
+  const next = d.slots.map((sl, i) => ({ sl, i })).sort((a, b) => slotKey(a.sl) - slotKey(b.sl) || a.i - b.i);
+  if (next.every((x, k) => x.i === k)) return false;
+  d.slots = next.map((x) => x.sl);
+  return true;
+};
+/** A day being typed into is left alone until its editor lets go (so rows don't jump mid-edit). */
+let held: string | null = null;
+export const holdSort = (date: string | null) => { held = date; };
+const sortDays = (s: State) => {
+  for (const [date, d] of Object.entries(s.days)) if (date !== held) sortSlots(d);
+};
+/** Sort one day now (after its editor lets go). */
+export const resortDay = (date: string) => {
+  if (held === date) held = null;
+  const d = state.days[date];
+  if (!d) return;
+  const copy = structuredClone(d);
+  if (sortSlots(copy)) mutate((s) => { s.days[date] = copy; });
 };
 export const nowMins = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 
