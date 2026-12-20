@@ -95,6 +95,21 @@ export function Today({ openData, openGetStarted }: { openData: () => void; open
         <div className="today-main">
               <DayHero s={s} date={t} extra={driveEnabled() && lastDriveBackupDay() && <> · <Ic i={Cloud} /> {lastDriveBackupDay() === t ? 'backed up today' : `last Drive backup ${fmtShort(lastDriveBackupDay()!)}`}</>} />
 
+              <NextUp s={s} onOpen={setEditing} />
+              <CarryOver s={s} />
+
+              <ol className="week">
+                <DayCard date={t} s={s} isToday isPast={false} onOpen={setEditing} />
+              </ol>
+              {unfinished(s, t).length > 0 && (
+                <div className="carry-today">
+                  <button
+                    className={`btn sm${new Date().getHours() >= 18 ? ' accent' : ''}`}
+                    onClick={() => { const r = moveUnfinished([t], tomorrow, (n) => `${n} unfinished moved to tomorrow`); if (!r.moved) show('Tomorrow is full · nothing moved'); }}
+                  ><Ic i={ArrowRight} />move {unfinished(s, t).length} unfinished to tomorrow</button>
+                </div>
+              )}
+
               <BackupBanner onSetup={openData} />
               <NovaCard s={s} openGetStarted={openGetStarted} />
               <NovaHints s={s} />
@@ -118,21 +133,6 @@ export function Today({ openData, openGetStarted }: { openData: () => void; open
                   ))}
                 </div>
               )}
-              <NextUp s={s} onOpen={setEditing} />
-              <CarryOver s={s} />
-
-              <ol className="week">
-                <DayCard date={t} s={s} isToday isPast={false} onOpen={setEditing} />
-              </ol>
-              {unfinished(s, t).length > 0 && (
-                <div className="carry-today">
-                  <button
-                    className={`btn sm${new Date().getHours() >= 18 ? ' accent' : ''}`}
-                    onClick={() => { const r = moveUnfinished([t], tomorrow, (n) => `${n} unfinished moved to tomorrow`); if (!r.moved) show('Tomorrow is full · nothing moved'); }}
-                  ><Ic i={ArrowRight} />move {unfinished(s, t).length} unfinished to tomorrow</button>
-                </div>
-              )}
-
             {wide && tomorrowBlock}
         </div>
         <div className="today-side">

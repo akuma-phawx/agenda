@@ -7,13 +7,19 @@
 //
 // Environment:
 //   ANTHROPIC_API_KEY    turns Nova on (console.anthropic.com → API keys)
-//   NOVA_MODEL           default claude-sonnet-5-5
+//   NOVA_MODEL           default claude-opus-5-5
+//   NOVA_WEB_SEARCH      'off' to switch Nova's web search off (on by default; uses Anthropic's web search tool)
+//   NOVA_CITY / NOVA_COUNTRY / NOVA_TZ   where you are, for local search results (default Amsterdam, NL)
 //   ELEVENLABS_API_KEY   optional premium voice; ELEVENLABS_VOICE_ID picks the voice (default: George, British)
 //   OPENAI_API_KEY       optional voice instead of ElevenLabs; OPENAI_TTS_VOICE (default: fable)
 // Without a voice key the app speaks with the device's own voice.
 
 const AI_KEY = process.env.ANTHROPIC_API_KEY || '';
-const MODEL = process.env.NOVA_MODEL || 'claude-sonnet-5-5';
+const MODEL = process.env.NOVA_MODEL || 'claude-opus-5-5';
+const WEB_SEARCH = process.env.NOVA_WEB_SEARCH === 'off' ? null : {
+  type: 'web_search_20250305', name: 'web_search', max_uses: 3,
+  user_location: { type: 'approximate', city: process.env.NOVA_CITY || 'Amsterdam', country: process.env.NOVA_COUNTRY || 'NL', timezone: process.env.NOVA_TZ || 'Europe/Amsterdam' },
+};
 const EL_KEY = process.env.ELEVENLABS_API_KEY || '';
 const EL_VOICE = process.env.ELEVENLABS_VOICE_ID || 'JBFqnCBsd6RMkjVDRZzb';
 const OA_KEY = process.env.OPENAI_API_KEY || '';
@@ -23,12 +29,13 @@ const MAX_TTS_CHARS = 2500;
 
 const ttsProvider = () => (EL_KEY ? 'elevenlabs' : OA_KEY ? 'openai' : null);
 
-// A small brake so a leaked sync key can't run up a big bill: at most 120 requests per 10 minutes.
+// A small brake so a leaked sync key can't run up a big bill: at most 300 requests per 10 minutes
+// (spoken answers send one voice request per sentence).
 const recent = [];
 export function allowed() {
   const now = Date.now();
   while (recent.length && now - recent[0] > 10 * 60_000) recent.shift();
-  if (recent.length >= 120) return false;
+  if (recent.length >= 300) return false;
   recent.push(now);
   return true;
 }
@@ -68,7 +75,8 @@ async function messages(req, res, send, readJson) {
       max_tokens: MAX_TOKENS,
       system: typeof body.system === 'string' ? body.system.slice(0, 120_000) : body.system, // blocks may carry cache marks
       messages: body.messages,
-      tools: (body.tools || []).slice(0, 64),
+      // the app's own tools, plus web search (added here so the app can't switch on other server tools)
+      tools: [...(body.tools || []).filter((t) => !t?.type).slice(0, 64), ...(WEB_SEARCH ? [WEB_SEARCH] : [])],
       stream: true,
     }),
   });
@@ -119,7 +127,7 @@ async function tts(req, res, send, readJson) {
 /** Returns true when the request was a Nova one (and has been answered). */
 export async function handleNova(req, res, path, send, readJson) {
   if (path === '/api/nova/status' && req.method === 'GET') {
-    return send(res, 200, { ai: !!AI_KEY, model: AI_KEY ? MODEL : null, tts: ttsProvider() }), true;
+    return send(res, 200, { ai: !!AI_KEY, model: AI_KEY ? MODEL : null, web: !!(AI_KEY && WEB_SEARCH), tts: ttsProvider() }), true;
   }
   if (path === '/api/nova/messages' && req.method === 'POST') return await messages(req, res, send, readJson), true;
   if (path === '/api/nova/tts' && req.method === 'POST') return await tts(req, res, send, readJson), true;

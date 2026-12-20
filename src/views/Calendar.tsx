@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, addMonths, clampStart, dayNum, daysInMonth, dow, fmtMonth, fmtShort, monthGrid, monthKey, parse, START, today, weekRange, weekStart } from '../dates';
 import { getDay, hasMark, isDone, isFilled, kgSeries, moveItemTo, nextStatus, nowMins, STATUS, timeOf, toggleMark, updateDay, useApp, planned, perfectStreak } from '../store';
 import { CrownIcon, noteItemSwipe, useSwipe } from '../ui';
@@ -103,15 +103,17 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
   const free = day.slots.length - rows.length;
   const done = rows.filter((i) => isDone(day.slots[i])).length;
   const missed = rows.some((i) => day.slots[i].status === 'missed');
+  // where "now" falls among today's timed items (before the first one that's still ahead)
+  const nowAt = (() => { const n = nowMins(); const k = rows.findIndex((i) => (timeOf(day.slots[i].text)?.mins ?? -1) > n); return k < 0 ? rows.length : k; })();
 
   return (
     <li ref={ref} data-date={date} data-full={free === 0 ? 'true' : 'false'} className={`day${isToday ? ' today' : ''}${isPast && !isToday ? ' past' : ''}${marks.map((m) => ' m-' + m.kind).join('')}`}>
+      <div className="day-top">
       <button className="day-head" onClick={() => onOpen(date)} aria-label={`Edit ${date}`}>
-        <span className="dw">{label ?? (isToday ? 'today' : dow(date))}</span>
         <span className="n">{dayNum(date)}</span>
+        <span className="dw">{label ?? (isToday ? 'today' : dow(date))}</span>
         <span className="flag-slot"><Flag loc={day.loc} size="lg" /></span>
       </button>
-      <div style={{ minWidth: 0 }}>
         <div className="day-meta">
           {marks.map((m) => (
             <span key={m.kind} className={`tag ${m.kind}`}>
@@ -128,8 +130,9 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
             <span className={`day-score${done === rows.length ? ' all' : missed ? ' bad' : ''}`}>{done === rows.length && <CrownIcon size={11} className="score-crown" />}{done}/{rows.length}</span>
           )}
         </div>
+      </div>
         <ul className="items">
-          {rows.map((i) => {
+          {rows.map((i, k) => {
             const sl = day.slots[i];
             const setStatus = (ns: Status, el: HTMLElement | null) => {
               const completes = ns === 'done' && rows.every((j) => j === i || isDone(day.slots[j]));
@@ -137,7 +140,9 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
               if (ns === 'done' && el) celebrate(el, completes);
             };
             return (
-              <SwipeItem key={i} className={`item slot s-${sl.status}`}
+              <Fragment key={i}>
+              {isToday && k === nowAt && <li className="now-line" aria-label="now"><span>now · {nowLabel()}</span></li>}
+              <SwipeItem className={`item slot s-${sl.status}`}
                 onRight={(li) => setStatus(sl.status === 'done' ? 'pending' : 'done', li.querySelector('.st'))}
                 onLeft={() => setStatus(sl.status === 'missed' ? 'pending' : 'missed', null)}
                 onFarLeft={() => { if (!moveItemTo(date, i, addDays(date, 1), null)) navigator.vibrate?.([30, 40, 30]); }}
@@ -159,8 +164,10 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
                   <StatusIcon status={sl.status} />
                 </button>
               </SwipeItem>
+              </Fragment>
             );
           })}
+          {isToday && nowAt === rows.length && rows.some((i) => timeOf(day.slots[i].text)) && <li className="now-line" aria-label="now"><span>now · {nowLabel()}</span></li>}
           {free > 0 && (
             <li className="item slot free-slot">
               <button className="item-text" onClick={() => onOpen(date)}>
@@ -170,10 +177,11 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
             </li>
           )}
         </ul>
-      </div>
     </li>
   );
 }
+
+const nowLabel = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
 const short = (t: string) => (t.length > 24 ? t.slice(0, 23) + '…' : t);
 
@@ -347,11 +355,11 @@ function celebrate(btn: HTMLElement, wholeDay: boolean) {
 /** Item text with its time pulled out into a small tag ("19:30"); amber if it's already past on today's card. */
 function ItemText({ slot, late }: { slot: Slot; late: boolean }) {
   const t = timeOf(slot.text);
-  if (!t) return <span className="t">{slot.text || STATUS[slot.status].label}</span>;
   return (
-    <span className="t">
-      <span className={`time${late && t.mins < nowMins() ? ' late' : ''}`}>{t.label}</span>{t.rest}
-    </span>
+    <>
+      <span className={`when${t ? '' : ' any'}${t && late && t.mins < nowMins() ? ' late' : ''}`}>{t ? t.label : 'anytime'}</span>
+      <span className="t">{t ? t.rest : slot.text || STATUS[slot.status].label}</span>
+    </>
   );
 }
 
@@ -474,6 +482,8 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
       </div>
       <StatusLegend />
 
+      <MonthList mkey={mkey} s={s} onOpen={onOpen} />
+
       <div className="stats">
         <div className="stat"><div className="v">{stats.done}<span className="faint">/{stats.total}</span></div><div className="k">things done</div></div>
         <div className="stat"><div className="v">{stats.perfect}</div><div className="k">perfect days</div></div>
@@ -492,6 +502,43 @@ function Month({ mkey, setAnchor, onOpen, onWeek, onReview }: {
         <button className="btn" onClick={() => onWeek(inMonth.includes(t) ? t : mkey + '-01')}><Ic i={CalendarDaysIcon} />open as weeks</button>
         {stats.away.length > 0 && <span className="row faint mono" style={{ fontSize: 12, gap: 6 }}><Ic i={MapPin} />{stats.away.map((l) => <Flag key={l} loc={l} />)}</span>}
       </div>
+    </>
+  );
+}
+
+/** The month as a readable list: every day with plans, from today on (or the whole month when it's in the past). */
+function MonthList({ mkey, s, onOpen }: { mkey: string; s: State; onOpen: (d: string) => void }) {
+  const t = today();
+  const days = monthGrid(mkey).filter((d) => d.startsWith(mkey) && d >= START);
+  const from = mkey === monthKey(t) ? t : days[0];
+  const shown = days.filter((d) => d >= from).filter((d) => planned(getDay(s, d)).length > 0 || birthdaysOn(s, d).length > 0 || MARKS.some((m) => hasMark(s, m.kind, d)));
+  return (
+    <>
+      <div className="section-title">{mkey === monthKey(t) ? 'rest of the month' : 'this month'}</div>
+      {shown.length === 0 ? <p className="faint mono" style={{ fontSize: 13 }}>nothing planned yet · tap a day to add</p> : (
+        <ul className="mlist">
+          {shown.map((d) => {
+            const day = getDay(s, d);
+            const items = day.slots.filter(isFilled);
+            const marks = MARKS.filter((m) => hasMark(s, m.kind, d));
+            return (
+              <li key={d}>
+                <button className={`mlist-day${d === t ? ' today' : ''}`} onClick={() => onOpen(d)}>
+                  <span className="mlist-date"><span className="n">{dayNum(d)}</span><span className="dw">{d === t ? 'today' : dow(d)}</span><Flag loc={day.loc} size="sm" /></span>
+                  <span className="mlist-items">
+                    {marks.map((m) => <span key={m.kind} className={`tag ${m.kind}`}>{m.label}</span>)}
+                    {birthdaysOn(s, d).map((b) => <span key={b.id} className="tag bday"><Ic i={Cake} />{b.name}</span>)}
+                    {items.map((sl, i) => {
+                      const tm = timeOf(sl.text);
+                      return <span key={i} className={`mlist-item s-${sl.status}`}><span className="when">{tm?.label ?? ''}</span><span className="t">{tm ? tm.rest : sl.text}</span></span>;
+                    })}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </>
   );
 }

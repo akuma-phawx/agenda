@@ -8,7 +8,7 @@ import { codeToEmoji, COUNTRIES, countryName, emojiToCode, Flag } from '../flags
 import { birthdaysOn, turns } from '../birthdays';
 import { Repeat } from 'lucide-react';
 import { daysTxt, newRule, RepeatEditor } from './Routines';
-import { ArrowRight, Cake, Check, ChevronLeft, ChevronRight, CircleSlash, Globe, Ic, MapPin, MARK_ICON, Scale, StatusIcon, X } from '../icons';
+import { ArrowRight, CalendarDays, Trash2, Cake, Check, ChevronLeft, ChevronRight, CircleSlash, Globe, Ic, MapPin, MARK_ICON, Scale, StatusIcon, X } from '../icons';
 
 const DEFAULT_FLAGS = ['🇳🇱', '🇬🇷', '🇧🇬', '🇦🇪', '🇮🇹', '🇩🇪', '🇧🇪'];
 
@@ -221,9 +221,9 @@ function SlotEditor({ label, slot, placeholder, onChange, presets, date, onMove,
             ))}
           </div>
           <span style={{ flex: 1 }} />
-          <button className={`btn sm${rule ? ' accent' : ''}`} onClick={() => onRepeat(rule)} title={rule ? `repeats ${daysTxt(rule.days)}` : 'repeat this on certain weekdays'}><Ic i={Repeat} />{rule ? daysTxt(rule.days) : 'repeat'}</button>
-          <button className={`btn sm${moving ? ' accent' : ''}`} onClick={() => { setMoving(!moving); setTo(addDays(date, 1)); }}>move</button>
-          <button className="btn sm" onClick={() => onChange({ text: '', status: 'free' }, `${slot.text.slice(0, 20)} cleared`)}>clear</button>
+          <button className={`btn sm${rule ? ' accent' : ' icon'}`} onClick={() => onRepeat(rule)} aria-label={rule ? `repeats ${daysTxt(rule.days)}` : 'repeat on certain weekdays'} title={rule ? `repeats ${daysTxt(rule.days)}` : 'repeat on certain weekdays'}><Ic i={Repeat} />{rule && daysTxt(rule.days)}</button>
+          <button className={`btn sm icon${moving ? ' accent' : ''}`} onClick={() => { setMoving(!moving); setTo(addDays(date, 1)); }} aria-label="move to another day" title="move to another day"><Ic i={CalendarDays} /></button>
+          <button className="btn sm icon" onClick={() => onChange({ text: '', status: 'free' }, `${slot.text.slice(0, 20)} cleared`)} aria-label="clear" title="clear"><Ic i={Trash2} /></button>
         </div>
       )}
       {moving && filled && (
