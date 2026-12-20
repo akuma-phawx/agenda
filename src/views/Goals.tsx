@@ -2,11 +2,10 @@ import { useMemo, useState } from 'react';
 import { daysUntilMonthEnd, fmtMonthShort, fmtShort, today } from '../dates';
 import { goalProgress, isDone, mutate, uid, useApp } from '../store';
 import type { Goal, GoalStatus, Priority } from '../types';
-import { Gifts } from './Gifts';
 import { Birthdays } from './Birthdays';
 import { NumInput, Sheet } from '../ui';
 import { Repeat } from 'lucide-react';
-import { Cake, Check, ClipboardList, Gift as GiftI, Hourglass, Ic, Target, Flag as FlagI } from '../icons';
+import { Cake, Check, ClipboardList, Hourglass, Ic, Target, Flag as FlagI } from '../icons';
 
 const STATUS_LABEL: Record<GoalStatus, string> = { preparing: 'preparing', progress: 'in progress', done: 'completed' };
 const STATUS_ICON = { preparing: ClipboardList, progress: Hourglass, done: Check } as const;
@@ -14,20 +13,19 @@ const NEXT: Record<GoalStatus, GoalStatus> = { preparing: 'progress', progress: 
 const PRIO_ORDER: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
 
 export function Goals() {
-  type V = 'goals' | 'gifts' | 'bdays';
-  const [view, setView] = useState<V>(() => (localStorage.getItem('goalsView') as V) || 'goals');
+  type V = 'goals' | 'bdays';
+  const [view, setView] = useState<V>(() => (localStorage.getItem('goalsView') === 'bdays' ? 'bdays' : 'goals'));
   const set = (v: V) => { setView(v); localStorage.setItem('goalsView', v); };
   return (
     <>
       <header className="top">
-        <h1><span className="num">02</span>{view === 'goals' ? 'goals' : view === 'gifts' ? 'gifts' : 'birthdays'}</h1>
+        <h1><span className="num">02</span>{view === 'goals' ? 'goals' : 'birthdays'}</h1>
         <div className="seg">
           <button className={view === 'goals' ? 'on' : ''} onClick={() => set('goals')}>goals</button>
-          <button className={view === 'gifts' ? 'on' : ''} onClick={() => set('gifts')} aria-label="Christmas gifts"><Ic i={GiftI} /></button>
           <button className={view === 'bdays' ? 'on' : ''} onClick={() => set('bdays')} aria-label="Birthdays"><Ic i={Cake} /></button>
         </div>
       </header>
-      {view === 'goals' ? <GoalList /> : view === 'gifts' ? <Gifts /> : <Birthdays />}
+      {view === 'goals' ? <GoalList /> : <Birthdays />}
     </>
   );
 }

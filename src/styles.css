@@ -1,10 +1,10 @@
 :root {
-  /* cosmic: deep space, violet + orange */
-  --bg: #07041a;
-  --surface: rgba(24, 15, 54, 0.78);
-  --surface-2: rgba(14, 8, 36, 0.82);
-  --line: rgba(150, 110, 255, 0.16);
-  --line-2: rgba(170, 130, 255, 0.28);
+  /* cosmic: black deep space, violet + orange light */
+  --bg: #020107;
+  --surface: rgba(10, 8, 22, 0.72);
+  --surface-2: rgba(5, 4, 14, 0.8);
+  --line: rgba(150, 120, 255, 0.12);
+  --line-2: rgba(170, 140, 255, 0.22);
   --text: #efe9ff;
   --muted: #b3a7d6;
   --faint: #8e83b3;
@@ -465,7 +465,11 @@ button.line.bday.today .nm { color: #ff9ad5; font-weight: 600; }
 .slot-ed { --s: var(--line-2); border-left: 3px solid var(--s); padding: 8px 0 8px 10px; display: flex; flex-direction: column; gap: 8px; border-radius: 2px; }
 .slot-ed.s-pending { --s: var(--s-pending); } .slot-ed.s-done { --s: var(--s-done); } .slot-ed.s-missed { --s: var(--s-missed); }
 .slot-ed .status-row button.on { border-color: var(--s); background: color-mix(in srgb, var(--s) 16%, transparent); }
-.slot-ed-row { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; align-items: center; }
+.slot-ed-row { display: grid; grid-template-columns: 22px 92px minmax(0, 1fr); gap: 8px; align-items: center; }
+.slot-time { font-family: var(--mono); font-size: 14px; padding-left: 8px; padding-right: 6px; min-width: 0; text-align: center; color: var(--accent); }
+.slot-time:invalid, .slot-time[value=""] { color: var(--faint); }
+.slot-time::-webkit-calendar-picker-indicator { filter: invert(0.7); opacity: 0.6; }
+.slot-time::-webkit-date-and-time-value { text-align: center; }
 .slot-no { font: 600 13px var(--mono); color: var(--faint); text-align: center; }
 .slot-ed.s-done .slot-no { color: var(--s-done); } .slot-ed.s-missed .slot-no { color: var(--s-missed); }
 .slot-presets, .slot-actions { padding-left: 30px; }
@@ -745,8 +749,8 @@ body.is-dragging, body.is-dragging * { user-select: none; -webkit-user-select: n
 /* ---------- pure black (OLED) ---------- */
 :root[data-theme='black'] {
   --bg: #000000;
-  --surface: rgba(10, 6, 24, 0.86);
-  --surface-2: rgba(5, 3, 14, 0.9);
+  --surface: rgba(6, 5, 14, 0.82);
+  --surface-2: rgba(3, 2, 8, 0.88);
 }
 :root[data-theme='black'] .wrapped { background-color: #000; }
 

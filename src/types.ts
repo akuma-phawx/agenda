@@ -126,6 +126,7 @@ export interface State {
   transactions: Tx[];
   house: House;
   settings: Settings;
+  /** @deprecated Christmas gifts were removed. Kept so older backups and synced data still load. */
   gifts: Gift[];
   birthdays: Birthday[];
   travel: Travel;

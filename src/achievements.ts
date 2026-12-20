@@ -1,6 +1,6 @@
 /** Badges earned from what's already in the app; nothing extra is stored. */
 import type { LucideIcon } from 'lucide-react';
-import { CalendarCheck, Crown, Flame, Gift, Globe, ListChecks, Medal, Plane, Scale, Target, Trophy, Zap } from 'lucide-react';
+import { CalendarCheck, Crown, Flame, Globe, ListChecks, Medal, Plane, Scale, Target, Trophy, Zap } from 'lucide-react';
 import { addDays, START, today } from './dates';
 import { getDay, isDone, planned } from './store';
 import { countryStats } from './travel';
@@ -26,8 +26,6 @@ export function achievements(s: State, t = today()): Badge[] {
   const countries = countryStats(s, t).filter((c) => c.visited).length;
   const trips = s.travel.trips.filter((x) => x.from <= t).length;
   const goalsDone = s.goals.filter((g) => g.status === 'done').length;
-  const gifts = s.gifts;
-  const giftsDone = gifts.length > 0 && gifts.every((g) => g.bought);
 
   const b = (id: string, label: string, how: string, icon: LucideIcon, n: number, goal: number): Badge =>
     ({ id, label, how, icon, n: Math.min(n, goal), goal, got: n >= goal });
@@ -44,6 +42,5 @@ export function achievements(s: State, t = today()): Badge[] {
     b('trips5', 'jet set', '5 trips', Plane, trips, 5),
     b('countries10', 'globetrotter', '10 countries', Globe, countries, 10),
     b('countries25', 'explorer', '25 countries', Globe, countries, 25),
-    b('gifts', 'santa’s helper', 'buy every Christmas gift on the list', Gift, giftsDone ? 1 : 0, 1),
   ];
 }

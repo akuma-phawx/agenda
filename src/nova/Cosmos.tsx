@@ -19,10 +19,10 @@ export function Cosmos() {
       w = innerWidth; h = innerHeight;
       cv.width = w * dpr; cv.height = h * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      stars = Array.from({ length: Math.min(420, Math.round((w * h) / 3200)) }, () => ({
-        x: Math.random() * w, y: Math.random() * h, r: Math.random() * 1.2 + 0.2,
+      stars = Array.from({ length: Math.min(560, Math.round((w * h) / 2300)) }, () => ({
+        x: Math.random() * w, y: Math.random() * h, r: Math.random() < 0.92 ? Math.random() * 0.8 + 0.2 : Math.random() * 1.1 + 0.9,
         p: Math.random() * 6.3, s: Math.random() * 0.03 + 0.005,
-        c: pal === 'mono' ? (Math.random() < 0.3 ? '190,190,196' : '255,255,255') : Math.random() < 0.15 ? '255,190,140' : Math.random() < 0.3 ? '205,180,255' : '255,255,255',
+        c: pal === 'mono' ? (Math.random() < 0.3 ? '190,190,196' : '255,255,255') : Math.random() < 0.06 ? '255,200,160' : Math.random() < 0.14 ? '200,190,255' : '255,255,255',
       }));
       draw(performance.now());
     };
