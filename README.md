@@ -21,6 +21,7 @@ It's built mobile-first and also works as a **desktop web app**: from 900 px wid
 - [Install on iPhone](#install-on-iphone)
 - [Google Drive backup](#google-drive-backup)
 - [DigitalOcean app + database (sync)](#digitalocean-app--database-sync)
+- [Claude connector](#claude-connector)
 - [Deploying](#deploying)
 - [Development](#development)
 - [Importing from the Google Sheet](#importing-from-the-google-sheet)
@@ -442,6 +443,46 @@ Every push to `main` redeploys both the app and the sync server (`deploy_on_push
 ### Google Drive backup on the new address
 
 Add `https://agenda-xxxxx.ondigitalocean.app` as a JavaScript origin, and `https://agenda-xxxxx.ondigitalocean.app/` as a redirect URI, to your OAuth client. With sync on, Drive backup is optional: the server and its history already keep a copy.
+
+## Claude connector
+
+Talk to Claude (claude.ai or the Claude app) and it reads and changes the agenda directly: "add a 5k run tomorrow at 7", "mark today's dentist done", "what's my house total if the price is €480k?", "add Maria's birthday on 3 January". Changes land in the same server copy the app syncs with, so the app shows them on its next sync (open it, or wait ~30 seconds) and merges them with anything you changed on the phone.
+
+It's an MCP server built into the sync server (`server/mcp.mjs`), at `https://<your-app>.ondigitalocean.app/api/mcp`, protected by an OAuth sign-in where you type your **sync key**. Nothing extra to pay for.
+
+**What Claude can do:** see today and the coming week, read any range of days, add / change / tick off / move / remove items, set location and kg, mark days off / on call / holiday, read and change goals, birthdays, transactions, repeating items, trips, monthly transfers and the house calculator (with every cost worked out, the same way the app does), replace a whole section for bigger reorganisations, and **undo** its last change (the last 50 are kept).
+
+### Setup (once, about 5 minutes)
+
+1. **Merge** this into `main`. DigitalOcean redeploys the server by itself.
+2. **Update the app spec** (DigitalOcean only reads `.do/app.yaml` when the app is created). DigitalOcean → your app → **Settings → App Spec → Edit**, and:
+   - under `ingress: rules:` add this rule **above** the others:
+     ```yaml
+     - component:
+         name: api
+         preserve_path_prefix: true
+       match:
+         path:
+           prefix: /.well-known/oauth
+     ```
+   - under the `api` service's `envs:` add:
+     ```yaml
+     - key: APP_URL
+       value: ${APP_URL}
+       scope: RUN_TIME
+     ```
+   Save. The app redeploys. Check: `https://<your-app>.ondigitalocean.app/.well-known/oauth-authorization-server` should show JSON, not the app.
+3. **Add the connector in Claude:** claude.ai → **Settings → Connectors → Add custom connector**. Name: `Agenda`, URL: `https://<your-app>.ondigitalocean.app/api/mcp`. Leave the OAuth fields empty.
+4. Click **Connect**. A dark page asks for your sync key: type it and tap **Allow**.
+5. In a chat, make sure the Agenda connector is switched on (the tools menu), then just ask.
+
+### Safety
+
+- Only addresses on `claude.ai` / `claude.com` can receive sign-in codes (add others with `MCP_REDIRECT_HOSTS`).
+- Wrong sync keys on the sign-in page count towards the same 15-minute block as the app's sync.
+- Tokens are stored hashed, last 7 days (refreshed automatically for up to 180 days), and stop working if you change `SYNC_TOKEN`: that's the way to disconnect every Claude at once.
+- `MCP=off` in the api's environment variables switches the connector off.
+- Every change also goes into the hourly snapshots like the app's own syncs.
 
 ## Notifications, calendar & daily email
 
