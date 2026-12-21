@@ -8,6 +8,7 @@
 //   GET  /api/snapshots/:id       → { version, savedAt, state }
 //   + notifications, calendar feed, daily email: see features.mjs
 //   + Nova, the assistant (Claude + optional voice): see nova.mjs
+//   + the Claude connector (MCP + its OAuth sign-in, /api/mcp): see mcp.mjs
 //
 // Every /api call except /health needs `Authorization: Bearer <SYNC_TOKEN>`.
 //
@@ -28,6 +29,7 @@ import crypto from 'node:crypto';
 import pg from 'pg';
 import { handleCalendar, handleFeatures, setupFeatures } from './features.mjs';
 import { handleNova } from './nova.mjs';
+import { handleMcp, setupMcp } from './mcp.mjs';
 
 const PORT = Number(process.env.PORT || 8080);
 const TOKEN = process.env.SYNC_TOKEN || '';
@@ -92,18 +94,23 @@ const fails = new Map(); // ip → { n, first }
 const clientIp = (req) =>
   String(req.headers['do-connecting-ip'] || req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
 
-function authorized(req) {
+/** Is `key` the sync key? Ten wrong tries from one address block it for 15 minutes. */
+function checkKey(req, key) {
   const ip = clientIp(req);
   const f = fails.get(ip);
   if (f && Date.now() - f.first > 15 * 60_000) fails.delete(ip);
   if ((fails.get(ip)?.n ?? 0) >= 10) return 'blocked';
-  const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
-  const given = crypto.createHash('sha256').update(m ? m[1].trim() : '').digest();
-  if (m && crypto.timingSafeEqual(given, tokenHash)) return 'ok';
+  const given = crypto.createHash('sha256').update(key ?? '').digest();
+  if (key && crypto.timingSafeEqual(given, tokenHash)) return 'ok';
   const cur = fails.get(ip) ?? { n: 0, first: Date.now() };
   cur.n++;
   fails.set(ip, cur);
   return 'no';
+}
+
+function authorized(req) {
+  const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
+  return checkKey(req, m ? m[1].trim() : '');
 }
 
 // ---------- http ----------
@@ -199,6 +206,7 @@ async function handle(req, res) {
     catch { return send(res, 503, { ok: false, db: false }); }
   }
 
+  if (await handleMcp(req, res, path, url)) return; // the Claude connector: its own sign-in (OAuth)
   if (!path.startsWith('/api/')) return send(res, 404, { error: 'not found' });
   if (await handleCalendar(req, res, path, send)) return; // has its own token in the address
 
@@ -239,6 +247,7 @@ const server = http.createServer((req, res) => {
 
 await migrate();
 await setupFeatures(pool);
+await setupMcp({ pool, writeState, checkKey, send, readJson, tokenFp: crypto.createHash('sha256').update('mcp:' + TOKEN).digest('hex').slice(0, 32) });
 server.listen(PORT, () => console.log(`agenda sync server on :${PORT}`));
 
 const stop = () => server.close(() => pool.end().then(() => process.exit(0)));

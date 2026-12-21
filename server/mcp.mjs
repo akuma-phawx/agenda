@@ -1,0 +1,840 @@
+// The Claude connector: lets Claude (claude.ai, the Claude app) read and change your agenda directly,
+// over MCP (Model Context Protocol), with an OAuth sign-in so only you can connect it.
+//
+//   GET  /.well-known/oauth-protected-resource[/api/mcp]   which sign-in protects /api/mcp
+//   GET  /.well-known/oauth-authorization-server           where to sign in (needs the /.well-known ingress rule in .do/app.yaml)
+//   POST /api/oauth/register    Claude registers itself (dynamic client registration)
+//   GET  /api/oauth/authorize   the sign-in page: type your sync key to allow Claude
+//   POST /api/oauth/token       codes → access tokens, and refreshing them
+//   POST /api/mcp               the connector itself (MCP Streamable HTTP, JSON responses, no sessions)
+//
+// Changes go into the same row the app syncs with, so the app picks them up on its next sync
+// (and merges them with anything you changed on the phone in the meantime).
+// Every change also keeps the previous copy, so "undo_last_change" can put it back.
+//
+// Environment:
+//   APP_URL              the app's public address (App Platform: ${APP_URL}); without it, it's read from the request
+//   MCP                  'off' switches the connector off
+//   MCP_REDIRECT_HOSTS   extra hosts allowed to receive sign-in codes, comma-separated (default: claude.ai, claude.com)
+//
+// Signing in uses the sync key. Changing SYNC_TOKEN disconnects Claude (every token is tied to the key).
+
+import crypto from 'node:crypto';
+import { TZ, localNow, addDays, timeOf } from './agenda.mjs';
+
+const ON = process.env.MCP !== 'off';
+const REDIRECT_HOSTS = ['claude.ai', 'claude.com', ...(process.env.MCP_REDIRECT_HOSTS || '').split(',').map((s) => s.trim()).filter(Boolean)];
+const ACCESS_TTL = 7 * 24 * 3600; // seconds
+const REFRESH_TTL = 180 * 24 * 3600;
+const CODE_TTL = 5 * 60_000;
+const MAX_CLIENTS = 50;
+const KEEP_UNDO = 50;
+const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+const SLOTS = 5;
+const START = '2026-12-01'; // the agenda starts here (same as the app)
+
+let deps; // { pool, writeState, checkKey, send, readJson, tokenFp }
+const codes = new Map(); // code → { clientId, redirectUri, challenge, exp }
+
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const rand = () => crypto.randomBytes(32).toString('base64url');
+const uid = () => crypto.randomBytes(5).toString('hex'); // same shape as the app's ids
+
+export async function setupMcp(d) {
+  deps = d;
+  await d.pool.query(`
+    create table if not exists mcp_clients (
+      id            text primary key,
+      name          text,
+      redirect_uris jsonb not null,
+      created_at    timestamptz not null default now()
+    );
+    create table if not exists mcp_tokens (
+      hash       text primary key,
+      kind       text not null,
+      client_id  text not null,
+      key_fp     text not null,
+      expires_at timestamptz not null
+    );
+    create table if not exists mcp_undo (
+      id       bigserial primary key,
+      saved_at timestamptz not null default now(),
+      label    text not null,
+      data     jsonb
+    );
+  `);
+  await d.pool.query('delete from mcp_tokens where expires_at < now()');
+}
+
+// ---------- addresses ----------
+
+function baseUrl(req) {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, '');
+  const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost').split(',')[0].trim();
+  return `${proto}://${host}`;
+}
+const resourceMeta = (req) => `${baseUrl(req)}/.well-known/oauth-protected-resource/api/mcp`;
+
+function redirectOk(uri) {
+  try {
+    const u = new URL(uri);
+    if (u.hash) return false;
+    if (u.protocol === 'https:' && REDIRECT_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith('.' + h))) return true;
+    return false;
+  } catch { return false; }
+}
+
+// ---------- small http helpers ----------
+
+function readBody(req, max = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > max) { reject(Object.assign(new Error('too large'), { status: 413 })); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+/** Form or JSON body → plain object. */
+async function readParams(req) {
+  const raw = await readBody(req);
+  if (/json/.test(req.headers['content-type'] || '')) {
+    try { return JSON.parse(raw) || {}; } catch { throw Object.assign(new Error('invalid JSON'), { status: 400 }); }
+  }
+  return Object.fromEntries(new URLSearchParams(raw));
+}
+
+const oauthError = (res, status, error, description) => deps.send(res, status, { error, error_description: description });
+
+const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+// ---------- OAuth ----------
+
+function metadata(req) {
+  const b = baseUrl(req);
+  return {
+    issuer: b,
+    authorization_endpoint: `${b}/api/oauth/authorize`,
+    token_endpoint: `${b}/api/oauth/token`,
+    registration_endpoint: `${b}/api/oauth/register`,
+    response_types_supported: ['code'],
+    grant_types_supported: ['authorization_code', 'refresh_token'],
+    code_challenge_methods_supported: ['S256'],
+    token_endpoint_auth_methods_supported: ['none'],
+    scopes_supported: ['agenda'],
+  };
+}
+
+async function register(req, res) {
+  const body = await readParams(req);
+  const uris = body.redirect_uris;
+  if (!Array.isArray(uris) || !uris.length || uris.length > 10 || !uris.every((u) => typeof u === 'string' && redirectOk(u))) {
+    return oauthError(res, 400, 'invalid_redirect_uri', `redirect_uris must be https addresses on ${REDIRECT_HOSTS.join(', ')}`);
+  }
+  const id = 'c_' + rand();
+  const name = String(body.client_name || 'Claude').slice(0, 100);
+  await deps.pool.query('insert into mcp_clients (id, name, redirect_uris) values ($1, $2, $3::jsonb)', [id, name, JSON.stringify(uris)]);
+  // keep the table small: only the newest clients (Claude re-registers if its client is gone)
+  await deps.pool.query('delete from mcp_clients where id not in (select id from mcp_clients order by created_at desc limit $1)', [MAX_CLIENTS]);
+  deps.send(res, 201, {
+    client_id: id,
+    client_name: name,
+    client_id_issued_at: Math.floor(Date.now() / 1000),
+    redirect_uris: uris,
+    grant_types: ['authorization_code', 'refresh_token'],
+    response_types: ['code'],
+    token_endpoint_auth_method: 'none',
+  });
+}
+
+const getClient = async (id) =>
+  id ? (await deps.pool.query('select id, name, redirect_uris from mcp_clients where id = $1', [String(id)])).rows[0] : null;
+
+function page(res, status, html, redirectOrigin) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Content-Security-Policy', `default-src 'none'; style-src 'unsafe-inline'; form-action 'self'${redirectOrigin ? ' ' + redirectOrigin : ''}; frame-ancestors 'none'; base-uri 'none'`);
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Connect Claude · agenda</title>
+<style>
+  :root{color-scheme:dark}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#000;color:#e8ecef;font:16px/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif}
+  main{width:min(420px,calc(100% - 40px));padding:28px;border:1px solid #1c2a28;border-radius:18px;background:#05090a}
+  h1{font-size:20px;margin:0 0 6px}
+  p{color:#9aa7ad;margin:0 0 18px;font-size:14px}
+  label{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#6ee7c8;margin-bottom:6px;font-family:ui-monospace,monospace}
+  input[type=password]{box-sizing:border-box;width:100%;padding:12px 14px;border-radius:12px;border:1px solid #233431;background:#000;color:#e8ecef;font:inherit}
+  .row{display:flex;gap:10px;margin-top:18px}
+  button{flex:1;padding:12px;border-radius:12px;border:1px solid #233431;background:transparent;color:#e8ecef;font:inherit;cursor:pointer}
+  button.go{background:#6ee7c8;color:#00110c;border-color:#6ee7c8;font-weight:600}
+  .err{color:#ff8a8a;font-size:14px;margin:0 0 14px}
+  ul{margin:0 0 18px;padding-left:18px;color:#9aa7ad;font-size:14px}
+</style></head><body><main>${html}</main></body></html>`);
+}
+
+function authorizeForm(q, client, error) {
+  const hidden = ['client_id', 'redirect_uri', 'state', 'code_challenge', 'code_challenge_method', 'scope', 'resource', 'response_type']
+    .map((k) => (q[k] != null ? `<input type="hidden" name="${k}" value="${escHtml(q[k])}">` : '')).join('');
+  return `<h1>Connect ${escHtml(client.name || 'Claude')}</h1>
+<p>${escHtml(client.name || 'Claude')} wants to read and change your agenda: days, goals, money, house, birthdays and travel.</p>
+<ul><li>changes sync to the app like any other device</li><li>every change can be undone</li><li>changing your sync key disconnects it</li></ul>
+${error ? `<p class="err">${escHtml(error)}</p>` : ''}
+<form method="post" action="/api/oauth/authorize">${hidden}
+<label for="k">sync key</label><input id="k" type="password" name="key" autocomplete="current-password" autofocus>
+<div class="row"><button type="submit" name="decision" value="deny">Cancel</button><button class="go" type="submit" name="decision" value="allow">Allow</button></div>
+</form>`;
+}
+
+async function checkAuthorizeParams(q) {
+  const client = await getClient(q.client_id);
+  if (!client) return { fatal: 'Unknown client. Remove the connector in Claude and add it again.' };
+  if (!q.redirect_uri || !client.redirect_uris.includes(q.redirect_uri)) return { fatal: 'This sign-in link has a redirect address that was not registered.' };
+  const redirect = (params) => {
+    const u = new URL(q.redirect_uri);
+    for (const [k, v] of Object.entries(params)) if (v != null) u.searchParams.set(k, v);
+    return u.toString();
+  };
+  if (q.response_type !== 'code') return { client, redirect, error: 'unsupported_response_type' };
+  if (!q.code_challenge || q.code_challenge_method !== 'S256') return { client, redirect, error: 'invalid_request', desc: 'PKCE with S256 is required' };
+  return { client, redirect };
+}
+
+async function authorize(req, res, url) {
+  const q = req.method === 'GET' ? Object.fromEntries(url.searchParams) : await readParams(req);
+  const chk = await checkAuthorizeParams(q);
+  if (chk.fatal) return page(res, 400, `<h1>Can't connect</h1><p>${escHtml(chk.fatal)}</p>`);
+  const origin = new URL(q.redirect_uri).origin;
+  const go = (params) => { res.statusCode = 302; res.setHeader('Location', chk.redirect({ ...params, state: q.state, iss: baseUrl(req) })); res.end(); };
+  if (chk.error) return go({ error: chk.error, error_description: chk.desc });
+
+  if (req.method === 'GET') return page(res, 200, authorizeForm(q, chk.client), origin);
+
+  if (q.decision !== 'allow') return go({ error: 'access_denied', error_description: 'you said no' });
+  const ok = deps.checkKey(req, String(q.key || ''));
+  if (ok === 'blocked') return page(res, 429, authorizeForm(q, chk.client, 'Too many wrong keys. Try again in 15 minutes.'), origin);
+  if (ok !== 'ok') return page(res, 401, authorizeForm(q, chk.client, "That's not your sync key."), origin);
+
+  for (const [k, v] of codes) if (v.exp < Date.now()) codes.delete(k);
+  const code = rand();
+  codes.set(code, { clientId: chk.client.id, redirectUri: q.redirect_uri, challenge: q.code_challenge, exp: Date.now() + CODE_TTL });
+  go({ code });
+}
+
+async function issue(clientId) {
+  const access = rand(), refresh = rand();
+  await deps.pool.query(
+    `insert into mcp_tokens (hash, kind, client_id, key_fp, expires_at) values
+       ($1, 'access', $3, $4, now() + make_interval(secs => $5)),
+       ($2, 'refresh', $3, $4, now() + make_interval(secs => $6))`,
+    [sha(access), sha(refresh), clientId, deps.tokenFp, ACCESS_TTL, REFRESH_TTL],
+  );
+  return { access_token: access, token_type: 'Bearer', expires_in: ACCESS_TTL, refresh_token: refresh, scope: 'agenda' };
+}
+
+async function token(req, res) {
+  res.setHeader('Pragma', 'no-cache');
+  const p = await readParams(req);
+  if (p.grant_type === 'authorization_code') {
+    const c = codes.get(String(p.code || ''));
+    codes.delete(String(p.code || '')); // one use only
+    if (!c || c.exp < Date.now()) return oauthError(res, 400, 'invalid_grant', 'code expired or already used');
+    if (p.client_id && p.client_id !== c.clientId) return oauthError(res, 400, 'invalid_grant', 'code was issued to another client');
+    if (p.redirect_uri && p.redirect_uri !== c.redirectUri) return oauthError(res, 400, 'invalid_grant', 'redirect_uri does not match');
+    const verifier = String(p.code_verifier || '');
+    const expect = crypto.createHash('sha256').update(verifier).digest('base64url');
+    if (!verifier || expect !== c.challenge) return oauthError(res, 400, 'invalid_grant', 'PKCE check failed');
+    return deps.send(res, 200, await issue(c.clientId));
+  }
+  if (p.grant_type === 'refresh_token') {
+    const row = (await deps.pool.query(
+      "delete from mcp_tokens where hash = $1 and kind = 'refresh' returning client_id, key_fp, expires_at",
+      [sha(String(p.refresh_token || ''))],
+    )).rows[0]; // rotated: the old refresh token stops working
+    if (!row || row.key_fp !== deps.tokenFp || new Date(row.expires_at) < new Date()) return oauthError(res, 400, 'invalid_grant', 'refresh token is not valid');
+    if (p.client_id && p.client_id !== row.client_id) return oauthError(res, 400, 'invalid_grant', 'refresh token was issued to another client');
+    return deps.send(res, 200, await issue(row.client_id));
+  }
+  return oauthError(res, 400, 'unsupported_grant_type', 'use authorization_code or refresh_token');
+}
+
+async function bearerOk(req) {
+  const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
+  if (!m) return false;
+  const row = (await deps.pool.query(
+    "select key_fp from mcp_tokens where hash = $1 and kind = 'access' and expires_at > now()",
+    [sha(m[1].trim())],
+  )).rows[0];
+  return !!row && row.key_fp === deps.tokenFp;
+}
+
+// ---------- reading and changing the data ----------
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const fail = (msg) => { throw Object.assign(new Error(msg), { tool: true }); };
+const isDate = (d) => typeof d === 'string' && DATE_RE.test(d) && !Number.isNaN(Date.parse(d + 'T12:00:00Z'));
+const needDate = (d, name = 'date') => { if (!isDate(d)) fail(`${name} must be a date like 2026-12-24`); return d; };
+const today = () => localNow().date;
+
+const emptySlot = () => ({ text: '', status: 'free' });
+const emptyDay = () => ({ loc: '', kg: null, slots: Array.from({ length: SLOTS }, emptySlot) });
+const filled = (sl) => !!sl?.text?.trim();
+const slotKey = (sl) => (filled(sl) ? timeOf(sl.text)?.mins ?? -1 : Infinity);
+const sortSlots = (d) => {
+  d.slots = d.slots.map((sl, i) => ({ sl, i })).sort((a, b) => slotKey(a.sl) - slotKey(b.sl) || a.i - b.i).map((x) => x.sl);
+};
+function dayOf(s, date) {
+  const d = { ...emptyDay(), ...(s.days[date] || {}) };
+  d.slots = Array.from({ length: SLOTS }, (_, i) => (d.slots?.[i] ? { ...d.slots[i] } : emptySlot()));
+  return d;
+}
+
+const MARKS = ['off', 'oncall', 'holiday'];
+const STATUSES = ['pending', 'done', 'missed'];
+
+function dayView(s, date) {
+  const d = s.days?.[date];
+  const marks = MARKS.filter((k) => (s.marks?.[k] || []).includes(date));
+  const items = (d?.slots || []).map((sl, i) => ({ slot: i + 1, text: sl.text, status: sl.status, ...(sl.rid ? { repeats: true } : {}) })).filter((x) => filled(x));
+  const birthdays = (s.birthdays || []).filter((b) => date.slice(5) === `${String(b.month).padStart(2, '0')}-${String(b.day).padStart(2, '0')}`).map((b) => b.name);
+  return { date, weekday: new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }), items, ...(d?.loc ? { location: d.loc } : {}), ...(d?.kg != null ? { kg: d.kg } : {}), ...(marks.length ? { marks } : {}), ...(birthdays.length ? { birthdays } : {}) };
+}
+
+/** The house calculator's numbers, the same way the app works them out. */
+const threshold = (year) => (year <= 2026 ? 555000 : 615000);
+function calcAmount(h, c) {
+  switch (c) {
+    case 'down': return h.price - h.mortgage;
+    case 'deposit': return h.price * 0.1 * 0.01;
+    case 'tax': return !h.ownerOccupied ? h.price * 0.08 : h.starter && h.price <= threshold(h.deedYear) ? 0 : h.price * 0.02;
+    case 'buffer': return h.price * 0.05;
+    default: return 0;
+  }
+}
+function houseView(h) {
+  let running = 0;
+  const items = (h.items || []).map((it, i) => {
+    const amount = Math.round((it.calc ? calcAmount(h, it.calc) : it.amount ?? 0) * 100) / 100;
+    running += amount;
+    return { position: i + 1, id: it.id, name: it.name, amount, ...(it.calc ? { auto: it.calc } : {}), ...(it.note ? { note: it.note } : {}) };
+  });
+  const total = Math.round(running * 100) / 100;
+  return {
+    price: h.price, mortgage: h.mortgage, deedYear: h.deedYear, starter: h.starter, ownerOccupied: h.ownerOccupied, myMoney: h.myMoney,
+    items, total, gap: Math.round((total - (h.myMoney || 0)) * 100) / 100,
+    loanToValue: h.price ? `${Math.round((h.mortgage / h.price) * 1000) / 10}%` : null,
+    autoRules: { down: 'price − mortgage', deposit: '1% of the 10% deposit', tax: '0% starter under threshold · 2% own home · 8% not main home', buffer: '5% of price' },
+  };
+}
+
+function budgetView(b) {
+  const groups = (b.groups || []).map((g) => {
+    const sum = (g.items || []).reduce((a, it) => a + (Number(it.amount) || 0), 0);
+    return { ...g, total: Math.round(sum * 100) / 100, ...(g.roundUp ? { transfer: Math.ceil(sum / 100) * 100 } : {}) };
+  });
+  const out = groups.filter((g) => !g.remainder).reduce((a, g) => a + (g.transfer ?? g.total), 0);
+  return { salary: b.salary, payday: b.payday, groups, leftAfterGroups: Math.round((b.salary - out) * 100) / 100 };
+}
+
+/** Lists of things with an id that save_item / delete_item work on. */
+const LISTS = {
+  goals: {
+    get: (s) => (s.goals ||= []),
+    make: (x) => ({ id: uid(), category: '', title: '', target: '', priority: 'medium', status: 'preparing', notes: '', ...x }),
+    check: (x) => {
+      if (!x.title?.trim()) fail('a goal needs a title');
+      if (x.target && !/^\d{4}-\d{2}$/.test(x.target)) fail('target is a month like 2027-06');
+      if (!['high', 'medium', 'low'].includes(x.priority)) fail('priority is high, medium or low');
+      if (!['preparing', 'progress', 'done'].includes(x.status)) fail('status is preparing, progress or done');
+    },
+  },
+  birthdays: {
+    get: (s) => (s.birthdays ||= []),
+    make: (x) => ({ id: uid(), name: '', month: 1, day: 1, year: null, note: '', ...x }),
+    check: (x) => {
+      if (!x.name?.trim()) fail('a birthday needs a name');
+      if (!(x.month >= 1 && x.month <= 12 && x.day >= 1 && x.day <= 31)) fail('month 1–12 and day 1–31');
+      if (x.group != null && !['family', 'friend', 'colleague'].includes(x.group)) fail('group is family, friend or colleague');
+    },
+  },
+  transactions: {
+    get: (s) => (s.transactions ||= []),
+    make: (x) => ({ id: uid(), date: today(), kind: 'out', amount: 0, category: '', note: '', ...x }),
+    check: (x) => { needDate(x.date); if (!['in', 'out'].includes(x.kind)) fail('kind is in or out'); if (typeof x.amount !== 'number') fail('amount is a number'); },
+  },
+  recurring: {
+    get: (s) => (s.recurring ||= []),
+    make: (x) => {
+      const from = x.from || today();
+      return { id: uid(), text: '', days: [], from, until: null, paused: false, filledUntil: addDays(from, -1), ...x };
+    },
+    check: (x) => {
+      if (!x.text?.trim()) fail('a repeating item needs text');
+      if (!Array.isArray(x.days) || !x.days.length || !x.days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)) fail('days: weekdays 0 = Monday … 6 = Sunday');
+      needDate(x.from, 'from'); if (x.until != null) needDate(x.until, 'until');
+    },
+  },
+  trips: {
+    get: (s) => ((s.travel ||= { trips: [], countries: {} }).trips ||= []),
+    make: (x) => ({ id: uid(), from: '', to: '', country: '', cities: '', note: '', ...x }),
+    check: (x) => {
+      needDate(x.from, 'from'); needDate(x.to, 'to');
+      if (x.to < x.from) fail('to is before from');
+      if (!/^[a-z]{2}(-[a-z]{2,3})?$/.test(x.country || '')) fail("country is a lowercase code like 'jp', 'gr' or 'gb-eng'");
+    },
+  },
+  house_items: {
+    get: (s) => ((s.house ||= {}).items ||= []),
+    make: (x) => ({ id: uid(), name: '', note: '', ...x }),
+    check: (x) => {
+      if (!x.name?.trim()) fail('a house cost needs a name');
+      if (x.calc != null && !['down', 'deposit', 'tax', 'buffer'].includes(x.calc)) fail('calc is down, deposit, tax or buffer');
+      if (x.calc == null && x.amount != null && typeof x.amount !== 'number') fail('amount is a number');
+      if (x.calc == null) delete x.calc;
+    },
+  },
+  budget_items: {
+    get: (s, a) => {
+      const g = (s.budget?.groups || []).find((x) => x.id === a.group_id || x.name?.toLowerCase() === String(a.group_id || '').toLowerCase());
+      if (!g) fail(`no budget group "${a.group_id}". Groups: ${(s.budget?.groups || []).map((x) => `${x.name} (${x.id})`).join(', ')}`);
+      return (g.items ||= []);
+    },
+    make: (x) => ({ id: uid(), name: '', amount: 0, note: '', ...x }),
+    check: (x) => { if (!x.name?.trim()) fail('a budget item needs a name'); if (typeof x.amount !== 'number') fail('amount is a number'); },
+  },
+};
+
+const FIELDS = {
+  house: { price: 'number', mortgage: 'number', deedYear: 'number', starter: 'boolean', ownerOccupied: 'boolean', myMoney: 'number' },
+  budget: { salary: 'number', payday: 'number' },
+  settings: { kgGoal: 'number|null' },
+};
+
+const SECTIONS = ['goals', 'birthdays', 'budget', 'house', 'transactions', 'travel', 'recurring', 'settings', 'profile', 'marks', 'owed'];
+
+function sectionView(s, name) {
+  if (name === 'house') return houseView(s.house || {});
+  if (name === 'budget') return budgetView(s.budget || {});
+  if (name === 'marks') {
+    const t = today();
+    return Object.fromEntries(MARKS.map((k) => [k, (s.marks?.[k] || []).filter((d) => d >= addDays(t, -31)).sort()]));
+  }
+  return s[name] ?? null;
+}
+
+// ---------- tools ----------
+
+const str = (description, extra = {}) => ({ type: 'string', description, ...extra });
+const num = (description) => ({ type: 'number', description });
+const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
+
+const TOOLS = [
+  {
+    name: 'agenda_overview',
+    description: "Start here. Today's date in the agenda's time zone, today and the next 7 days, upcoming birthdays and trips, open goals, house totals and money flow.",
+    inputSchema: obj({}),
+    annotations: { readOnlyHint: true },
+    run: (s) => {
+      const t = today();
+      const days = Array.from({ length: 8 }, (_, i) => dayView(s, addDays(t, i))).filter((d, i) => i === 0 || d.items.length || d.marks || d.birthdays);
+      const soon = (b) => { for (const y of [Number(t.slice(0, 4)), Number(t.slice(0, 4)) + 1]) { const d = `${y}-${String(b.month).padStart(2, '0')}-${String(b.day).padStart(2, '0')}`; if (d >= t) return d; } return null; };
+      const birthdays = (s.birthdays || []).map((b) => ({ name: b.name, date: soon(b) })).filter((b) => b.date && b.date <= addDays(t, 30)).sort((a, b) => a.date.localeCompare(b.date));
+      const trips = (s.travel?.trips || []).filter((x) => x.to >= t).sort((a, b) => a.from.localeCompare(b.from)).slice(0, 5);
+      const h = houseView(s.house || {});
+      return {
+        today: t, timeZone: TZ, days, birthdaysNext30Days: birthdays, upcomingTrips: trips,
+        openGoals: (s.goals || []).filter((g) => g.status !== 'done').map((g) => ({ id: g.id, title: g.title, target: g.target, status: g.status, priority: g.priority })),
+        house: { price: h.price, mortgage: h.mortgage, total: h.total, myMoney: h.myMoney, gap: h.gap },
+        money: (({ salary, leftAfterGroups }) => ({ salary, leftAfterGroups }))(budgetView(s.budget || {})),
+        sections: SECTIONS,
+        notes: 'Days have 5 slots; items with a time ("19:30 …") are kept in time order. Statuses: pending, done, missed. Use get_section for full lists and ids.',
+      };
+    },
+  },
+  {
+    name: 'get_days',
+    description: 'What is planned on a range of days (max 62): items with slot numbers and status, location, kg, day off / on call / holiday, birthdays. Empty days are left out.',
+    inputSchema: obj({ from: str('first date, YYYY-MM-DD'), to: str('last date, YYYY-MM-DD (default: same as from)') }, ['from']),
+    annotations: { readOnlyHint: true },
+    run: (s, a) => {
+      const from = needDate(a.from, 'from'), to = a.to ? needDate(a.to, 'to') : from;
+      if (to < from) fail('to is before from');
+      const out = [];
+      for (let d = from, n = 0; d <= to; d = addDays(d, 1), n++) {
+        if (n >= 62) fail('at most 62 days at a time');
+        const v = dayView(s, d);
+        if (v.items.length || v.location || v.kg != null || v.marks || v.birthdays) out.push(v);
+      }
+      return { from, to, days: out };
+    },
+  },
+  {
+    name: 'add_item',
+    description: 'Add something to a day (fills the first free slot of 5). Put a time in the text ("19:30 💪 gym") or pass time; the app keeps timed items in order and likes a leading emoji.',
+    inputSchema: obj({ date: str('YYYY-MM-DD'), text: str('what to do, e.g. "💪 gym" or "19:30 🍽️ dinner with Nikos"'), time: str('optional HH:MM, added in front of the text'), status: str('pending (default), done or missed', { enum: STATUSES }) }, ['date', 'text']),
+    write: true,
+    run: (s, a) => {
+      const date = needDate(a.date);
+      if (date < START) fail(`the agenda starts on ${START}`);
+      let text = String(a.text || '').trim();
+      if (!text) fail('text is empty');
+      if (a.time) {
+        if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(a.time)) fail('time is HH:MM');
+        if (!timeOf(text)) text = `${a.time.padStart(5, '0')} ${text}`;
+      }
+      const d = dayOf(s, date);
+      const j = d.slots.findIndex((sl) => !filled(sl));
+      if (j < 0) fail(`${date} is full (5 items). Remove or move one first.`);
+      d.slots[j] = { text, status: STATUSES.includes(a.status) ? a.status : 'pending' };
+      sortSlots(d);
+      s.days[date] = d;
+      return { label: `added "${text}" on ${date}`, result: dayView(s, date) };
+    },
+  },
+  {
+    name: 'update_item',
+    description: 'Change an item: its text and/or status (done, missed, pending). Slot numbers come from get_days.',
+    inputSchema: obj({ date: str('YYYY-MM-DD'), slot: num('1–5, from get_days'), text: str('new text'), status: str('pending, done or missed', { enum: STATUSES }) }, ['date', 'slot']),
+    write: true,
+    run: (s, a) => {
+      const date = needDate(a.date);
+      const i = Number(a.slot) - 1;
+      const d = dayOf(s, date);
+      if (!(i >= 0 && i < SLOTS) || !filled(d.slots[i])) fail(`slot ${a.slot} on ${date} is empty. Check get_days.`);
+      if (a.text != null) { if (!String(a.text).trim()) fail('text is empty: use remove_item instead'); d.slots[i].text = String(a.text).trim(); }
+      if (a.status != null) { if (!STATUSES.includes(a.status)) fail('status is pending, done or missed'); d.slots[i].status = a.status; }
+      const what = d.slots[i].text;
+      sortSlots(d);
+      s.days[date] = d;
+      return { label: `updated "${what}" on ${date}`, result: dayView(s, date) };
+    },
+  },
+  {
+    name: 'remove_item',
+    description: 'Remove an item from a day. Slot numbers come from get_days.',
+    inputSchema: obj({ date: str('YYYY-MM-DD'), slot: num('1–5, from get_days') }, ['date', 'slot']),
+    write: true, destructive: true,
+    run: (s, a) => {
+      const date = needDate(a.date);
+      const i = Number(a.slot) - 1;
+      const d = dayOf(s, date);
+      if (!(i >= 0 && i < SLOTS) || !filled(d.slots[i])) fail(`slot ${a.slot} on ${date} is empty. Check get_days.`);
+      const what = d.slots[i].text;
+      d.slots[i] = emptySlot();
+      sortSlots(d);
+      s.days[date] = d;
+      return { label: `removed "${what}" from ${date}`, result: dayView(s, date) };
+    },
+  },
+  {
+    name: 'move_item',
+    description: 'Move an item to another day (it keeps its text and status).',
+    inputSchema: obj({ date: str('YYYY-MM-DD it is on now'), slot: num('1–5, from get_days'), to: str('YYYY-MM-DD to move it to') }, ['date', 'slot', 'to']),
+    write: true,
+    run: (s, a) => {
+      const from = needDate(a.date), to = needDate(a.to, 'to');
+      if (to < START) fail(`the agenda starts on ${START}`);
+      const i = Number(a.slot) - 1;
+      const src = dayOf(s, from);
+      if (!(i >= 0 && i < SLOTS) || !filled(src.slots[i])) fail(`slot ${a.slot} on ${from} is empty. Check get_days.`);
+      const dst = from === to ? src : dayOf(s, to);
+      const j = dst.slots.findIndex((sl) => !filled(sl));
+      if (j < 0) fail(`${to} is full (5 items)`);
+      const { rid, ...item } = src.slots[i];
+      src.slots[i] = emptySlot();
+      dst.slots[j] = item;
+      sortSlots(src); sortSlots(dst);
+      s.days[from] = src; s.days[to] = dst;
+      return { label: `moved "${item.text}" to ${to}`, result: [dayView(s, from), dayView(s, to)] };
+    },
+  },
+  {
+    name: 'set_day',
+    description: "Set a day's location and/or weight (kg). Pass null to clear one.",
+    inputSchema: obj({ date: str('YYYY-MM-DD'), location: { type: ['string', 'null'], description: 'e.g. "Amsterdam"' }, kg: { type: ['number', 'null'], description: 'weight in kg' } }, ['date']),
+    write: true,
+    run: (s, a) => {
+      const date = needDate(a.date);
+      if (date < START) fail(`the agenda starts on ${START}`);
+      const d = dayOf(s, date);
+      if ('location' in a) d.loc = a.location == null ? '' : String(a.location).trim();
+      if ('kg' in a) { if (a.kg != null && !(a.kg > 20 && a.kg < 400)) fail('kg looks wrong'); d.kg = a.kg ?? null; delete d.kgSkip; }
+      s.days[date] = d;
+      return { label: `updated ${date}`, result: dayView(s, date) };
+    },
+  },
+  {
+    name: 'set_marks',
+    description: 'Mark days as day off, on call or public holiday (or take the mark off).',
+    inputSchema: obj({ dates: { type: 'array', items: { type: 'string' }, description: 'YYYY-MM-DD dates' }, kind: str('off, oncall or holiday', { enum: MARKS }), on: { type: 'boolean', description: 'true to mark, false to unmark' } }, ['dates', 'kind', 'on']),
+    write: true,
+    run: (s, a) => {
+      if (!MARKS.includes(a.kind)) fail('kind is off, oncall or holiday');
+      if (!Array.isArray(a.dates) || !a.dates.length || a.dates.length > 366) fail('dates: 1–366 dates');
+      a.dates.forEach((d) => needDate(d));
+      s.marks ||= { off: [], oncall: [], holiday: [] };
+      const set = new Set(s.marks[a.kind] || []);
+      for (const d of a.dates) a.on ? set.add(d) : set.delete(d);
+      s.marks[a.kind] = [...set].sort();
+      return { label: `${a.on ? 'marked' : 'unmarked'} ${a.dates.length} day(s) as ${a.kind}`, result: { [a.kind]: a.dates } };
+    },
+  },
+  {
+    name: 'get_section',
+    description: `Read one part of the app with all ids: ${SECTIONS.join(', ')}. house comes with each cost worked out and the total; budget with group totals.`,
+    inputSchema: obj({ section: str('which part', { enum: SECTIONS }) }, ['section']),
+    annotations: { readOnlyHint: true },
+    run: (s, a) => { if (!SECTIONS.includes(a.section)) fail(`section is one of ${SECTIONS.join(', ')}`); return sectionView(s, a.section); },
+  },
+  {
+    name: 'update_fields',
+    description: 'Change plain numbers and switches. house: price, mortgage, deedYear, starter, ownerOccupied, myMoney. budget: salary, payday. settings: kgGoal.',
+    inputSchema: obj({ section: str('house, budget or settings', { enum: Object.keys(FIELDS) }), fields: { type: 'object', description: 'e.g. { "price": 450000, "myMoney": 60000 }' } }, ['section', 'fields']),
+    write: true,
+    run: (s, a) => {
+      const allowed = FIELDS[a.section];
+      if (!allowed) fail('section is house, budget or settings');
+      const f = a.fields || {};
+      if (!Object.keys(f).length) fail('fields is empty');
+      s[a.section] ||= {};
+      for (const [k, v] of Object.entries(f)) {
+        const t = allowed[k];
+        if (!t) fail(`${a.section} has no "${k}". It has: ${Object.keys(allowed).join(', ')}`);
+        if (!(t.split('|').includes(v === null ? 'null' : typeof v)) || (typeof v === 'number' && !Number.isFinite(v))) fail(`${k} must be ${t}`);
+        s[a.section][k] = v;
+      }
+      return { label: `updated ${a.section}: ${Object.keys(f).join(', ')}`, result: sectionView(s, a.section) };
+    },
+  },
+  {
+    name: 'save_item',
+    description: [
+      'Add or change one thing in a list. With an existing id only the fields you pass change; without id it is added.',
+      'goals {title, category, target "YYYY-MM", priority high|medium|low, status preparing|progress|done, notes, track?}',
+      'birthdays {name, month, day, year?, note, group? family|friend|colleague}',
+      'transactions {date, kind in|out, amount, category, note}',
+      'recurring {text, days [0=Mon…6=Sun], from, until?, paused} (the app fills them into the next 4 weeks)',
+      'trips {from, to, country code like "jp", cities, note}',
+      'house_items {name, amount, note} or {name, calc down|deposit|tax|buffer} for the auto ones; position puts it at that place in the list',
+      'budget_items {name, amount, note} and group_id (group id or name)',
+    ].join('\n'),
+    inputSchema: obj({
+      list: str('which list', { enum: Object.keys(LISTS) }),
+      item: { type: 'object', description: 'the fields (include id to change an existing one)' },
+      group_id: str('budget_items only: the group'),
+      position: num('house_items / budget_items / goals: 1-based place in the list'),
+    }, ['list', 'item']),
+    write: true,
+    run: (s, a) => {
+      const L = LISTS[a.list];
+      if (!L) fail(`list is one of ${Object.keys(LISTS).join(', ')}`);
+      const arr = L.get(s, a);
+      const input = { ...(a.item || {}) };
+      const i = input.id ? arr.findIndex((x) => x.id === input.id) : -1;
+      if (input.id && i < 0) fail(`no ${a.list} item with id ${input.id}. Leave id out to add a new one.`);
+      const next = i >= 0 ? { ...arr[i], ...input } : L.make(input);
+      for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k];
+      L.check(next);
+      if (i >= 0) arr.splice(i, 1);
+      const at = a.position ? Math.max(0, Math.min(arr.length, Number(a.position) - 1)) : i >= 0 ? i : arr.length;
+      arr.splice(at, 0, next);
+      const name = next.title || next.name || next.text || next.cities || next.country || next.category || next.id;
+      return { label: `${i >= 0 ? 'changed' : 'added'} ${a.list.replace(/s$/, '').replace('_', ' ')} "${name}"`, result: a.list === 'house_items' ? houseView(s.house) : next };
+    },
+  },
+  {
+    name: 'delete_item',
+    description: 'Delete one thing from a list by id (ids from get_section).',
+    inputSchema: obj({ list: str('which list', { enum: Object.keys(LISTS) }), id: str('the item id'), group_id: str('budget_items only: the group') }, ['list', 'id']),
+    write: true, destructive: true,
+    run: (s, a) => {
+      const L = LISTS[a.list];
+      if (!L) fail(`list is one of ${Object.keys(LISTS).join(', ')}`);
+      const arr = L.get(s, a);
+      const i = arr.findIndex((x) => x.id === a.id);
+      if (i < 0) fail(`no ${a.list} item with id ${a.id}`);
+      const [gone] = arr.splice(i, 1);
+      if (a.list === 'recurring') { // like the app: future, untouched copies go too
+        const t = today();
+        for (const [date, d] of Object.entries(s.days)) {
+          if (date < t) continue;
+          d.slots = d.slots.map((sl) => (sl.rid === a.id && sl.status === 'pending' ? emptySlot() : sl));
+        }
+      }
+      return { label: `deleted ${a.list.replace(/s$/, '').replace('_', ' ')} "${gone.title || gone.name || gone.text || gone.id}"`, result: { deleted: gone } };
+    },
+  },
+  {
+    name: 'replace_section',
+    description: 'For bigger changes no other tool covers (e.g. reorganising budget groups, countries in travel, the profile): replace a whole section. Read it with get_section first and send it back complete; anything left out is lost (undo_last_change brings it back).',
+    inputSchema: obj({ section: str('which part', { enum: ['goals', 'birthdays', 'budget', 'house', 'transactions', 'travel', 'recurring', 'settings', 'profile', 'owed'] }), value: { description: 'the whole section, in the app\'s own shape (as get_section returns, minus worked-out fields)' } }, ['section', 'value']),
+    write: true, destructive: true,
+    run: (s, a) => {
+      const arrays = ['goals', 'birthdays', 'transactions', 'recurring', 'owed'];
+      const objects = ['budget', 'house', 'travel', 'settings', 'profile'];
+      if (![...arrays, ...objects].includes(a.section)) fail('not a section that can be replaced');
+      let v = a.value;
+      if (typeof v === 'string') { try { v = JSON.parse(v); } catch { fail('value is not valid JSON'); } }
+      if (arrays.includes(a.section) ? !Array.isArray(v) : (v === null || typeof v !== 'object' || Array.isArray(v))) fail(`${a.section} must be ${arrays.includes(a.section) ? 'a list' : 'an object'}`);
+      if (Array.isArray(v) && !v.every((x) => x && typeof x === 'object' && typeof x.id === 'string')) fail('every item needs a string id');
+      if (a.section === 'house') {
+        for (const k of ['price', 'mortgage', 'myMoney']) if (typeof v[k] !== 'number') fail(`house.${k} must be a number`);
+        if (!Array.isArray(v.items)) fail('house.items must be a list');
+        v = { ...v, items: v.items.map(({ position, amount, auto, ...it }) => ({ note: '', ...it, ...(it.calc || auto ? { calc: it.calc || auto } : { amount }) })) };
+        for (const k of ['total', 'gap', 'loanToValue', 'autoRules']) delete v[k];
+      }
+      if (a.section === 'budget') {
+        if (!Array.isArray(v.groups)) fail('budget.groups must be a list');
+        v = { ...v, groups: v.groups.map(({ total, transfer, ...g }) => g) };
+        delete v.leftAfterGroups;
+      }
+      if (a.section === 'travel' && (!Array.isArray(v.trips) || typeof v.countries !== 'object')) fail('travel needs trips (list) and countries (object)');
+      s[a.section] = v;
+      return { label: `replaced ${a.section}`, result: sectionView(s, a.section) };
+    },
+  },
+  {
+    name: 'undo_last_change',
+    description: 'Undo the last change made through this connector (can be repeated). Changes made in the app since then are kept where they don\'t clash.',
+    inputSchema: obj({}),
+    destructive: true,
+    run: null, // handled below
+  },
+];
+
+const toolByName = new Map(TOOLS.map((t) => [t.name, t]));
+
+const publicTools = () => TOOLS.map((t) => ({
+  name: t.name,
+  description: t.description,
+  inputSchema: t.inputSchema,
+  annotations: { readOnlyHint: !!t.annotations?.readOnlyHint, destructiveHint: !!t.destructive, idempotentHint: false, openWorldHint: false },
+}));
+
+const textResult = (data, isError = false) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data) }], ...(isError ? { isError: true } : {}) });
+const NO_DATA = 'There is no data on the server yet. Open the agenda app with sync switched on once, then try again.';
+
+async function callTool(name, args) {
+  const tool = toolByName.get(name);
+  if (!tool) return textResult(`Unknown tool "${name}"`, true);
+  args = args && typeof args === 'object' ? args : {};
+  const { pool, writeState } = deps;
+
+  if (!tool.write && name !== 'undo_last_change') {
+    const row = (await pool.query('select data from agenda_state where id = 1')).rows[0];
+    if (!row?.data) return textResult(NO_DATA, true);
+    try { return textResult(tool.run(row.data, args)); }
+    catch (e) { if (e.tool) return textResult(e.message, true); throw e; }
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    const row = (await client.query('select version, data from agenda_state where id = 1 for update')).rows[0];
+    if (!row?.data) { await client.query('rollback'); return textResult(NO_DATA, true); }
+
+    if (name === 'undo_last_change') {
+      const u = (await client.query('select id, label, data from mcp_undo order by id desc limit 1')).rows[0];
+      if (!u) { await client.query('rollback'); return textResult('Nothing to undo.', true); }
+      await client.query('delete from mcp_undo where id = $1', [u.id]);
+      const saved = await writeState(client, JSON.stringify(u.data));
+      await client.query('commit');
+      return textResult({ undone: u.label, version: saved.version });
+    }
+
+    const draft = structuredClone(row.data);
+    draft.days ||= {};
+    let out;
+    try { out = tool.run(draft, args); }
+    catch (e) { await client.query('rollback'); if (e.tool) return textResult(e.message, true); throw e; }
+
+    await client.query('insert into mcp_undo (label, data) values ($1, $2::jsonb)', [out.label, JSON.stringify(row.data)]);
+    await client.query('delete from mcp_undo where id not in (select id from mcp_undo order by id desc limit $1)', [KEEP_UNDO]);
+    const saved = await writeState(client, JSON.stringify(draft));
+    await client.query('commit');
+    console.log(`mcp: ${out.label}`);
+    return textResult({ done: out.label, ...(out.result !== undefined ? { now: out.result } : {}), note: 'The app shows this after its next sync (open it or wait ~30 s).', version: saved.version });
+  } catch (e) {
+    await client.query('rollback').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+// ---------- MCP (JSON-RPC over HTTP) ----------
+
+const INSTRUCTIONS = `This is the user's personal agenda app (life planner). Dates are YYYY-MM-DD in ${TZ}; call agenda_overview first to learn today's date.
+Each day has 5 slots; an item's text may start with an emoji and contain a time like "19:30". Use get_days / get_section to find slot numbers and ids before changing things.
+Changes save straight away and sync to the user's phone; undo_last_change reverts the latest one.`;
+
+async function rpc(msg) {
+  const reply = (result) => ({ jsonrpc: '2.0', id: msg.id, result });
+  const error = (code, message) => ({ jsonrpc: '2.0', id: msg.id ?? null, error: { code, message } });
+  if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return error(-32600, 'Invalid Request');
+  const isNote = !('id' in msg);
+  switch (msg.method) {
+    case 'initialize': {
+      const asked = msg.params?.protocolVersion;
+      return reply({
+        protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'agenda', title: 'Agenda', version: '1.0.0' },
+        instructions: INSTRUCTIONS,
+      });
+    }
+    case 'ping': return reply({});
+    case 'tools/list': return reply({ tools: publicTools() });
+    case 'tools/call': return reply(await callTool(msg.params?.name, msg.params?.arguments));
+    case 'resources/list': return reply({ resources: [] });
+    case 'prompts/list': return reply({ prompts: [] });
+    default:
+      if (isNote || msg.method.startsWith('notifications/')) return null;
+      return error(-32601, `Method not found: ${msg.method}`);
+  }
+}
+
+async function mcp(req, res) {
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return deps.send(res, 405, { error: 'POST JSON-RPC messages here' });
+  }
+  if (!(await bearerOk(req))) {
+    res.setHeader('WWW-Authenticate', `Bearer resource_metadata="${resourceMeta(req)}"`);
+    return deps.send(res, 401, { error: 'sign in first' });
+  }
+  let body;
+  try { body = JSON.parse(await readBody(req, 2 * 1024 * 1024)); }
+  catch (e) { return deps.send(res, e.status || 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }); }
+  const batch = Array.isArray(body);
+  const replies = (await Promise.all((batch ? body : [body]).map((m) => rpc(m).catch((e) => {
+    console.error('mcp:', e);
+    return { jsonrpc: '2.0', id: m?.id ?? null, error: { code: -32603, message: 'server error' } };
+  })))).filter(Boolean);
+  if (!replies.length) { res.statusCode = 202; return res.end(); }
+  deps.send(res, 200, batch ? replies : replies[0]);
+}
+
+/** Returns true when the request was for the connector or its sign-in (and has been answered). */
+export async function handleMcp(req, res, path, url) {
+  if (!ON) return false;
+  const send = deps.send;
+  if (req.method === 'GET' && (path === '/.well-known/oauth-protected-resource' || path === '/.well-known/oauth-protected-resource/api/mcp')) {
+    const b = baseUrl(req);
+    return send(res, 200, { resource: `${b}/api/mcp`, authorization_servers: [b], bearer_methods_supported: ['header'], scopes_supported: ['agenda'], resource_name: 'Agenda' }), true;
+  }
+  if (req.method === 'GET' && (path === '/.well-known/oauth-authorization-server' || path === '/.well-known/openid-configuration')) {
+    return send(res, 200, metadata(req)), true;
+  }
+  if (path === '/api/oauth/register' && req.method === 'POST') return await register(req, res), true;
+  if (path === '/api/oauth/authorize' && (req.method === 'GET' || req.method === 'POST')) return await authorize(req, res, url), true;
+  if (path === '/api/oauth/token' && req.method === 'POST') return await token(req, res), true;
+  if (path === '/api/mcp') return await mcp(req, res), true;
+  return false;
+}

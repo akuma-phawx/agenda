@@ -61,6 +61,9 @@ services:
       - key: ALLOWED_ORIGINS # lets the GitHub Pages version of the app sync with this server too
         value: https://akuma-phawx.github.io
         scope: RUN_TIME
+      - key: APP_URL # the app's own address: the push contact and the Claude connector's sign-in
+        value: ${APP_URL}
+        scope: RUN_TIME
       - key: APP_TZ # time zone for reminders and the morning summary
         value: Europe/Amsterdam
         scope: RUN_TIME
@@ -93,6 +96,12 @@ databases:
 
 ingress:
   rules:
+    - component: # the Claude connector's sign-in discovery (README → "Claude connector")
+        name: api
+        preserve_path_prefix: true
+      match:
+        path:
+          prefix: /.well-known/oauth
     - component:
         name: api
         preserve_path_prefix: true # the server expects /api/… paths
