@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { exportBackup, lastBackup } from '../backup';
 import { today } from '../dates';
-import { eraseAll, importState, legacyState, SECTIONS, sectionsIn, useApp } from '../store';
+import { eraseAll, importState, legacyState, novaChat, SECTIONS, sectionsIn, setNovaChat, useApp } from '../store';
 import { backupNow, clientId, connect, disconnect, downloadBackup, driveEnabled, KEEP, lastDriveBackup, listBackups, redirectUri, setClientId, tokenValid, useDrive, type DriveFile } from '../drive';
 import { Sheet } from '../ui';
 import { disconnectSync, syncOn } from '../sync';
 import { SyncSection } from './Sync';
 import { ServerExtras } from './Extras';
 import { ConnectionsSection } from './Connections';
-import { Check, ChevronRight, Cloud, Download, Hourglass, Ic, Trash2, TriangleAlert, Upload } from '../icons';
+import { Check, ChevronRight, Cloud, Download, Hourglass, Ic, Sparkles, Trash2, TriangleAlert, Upload } from '../icons';
 import { Moon } from 'lucide-react';
 import { isBlack, palette, setBlack, setPalette, type Palette } from '../theme';
 
@@ -97,6 +97,7 @@ export function Data() {
 
       <SyncSection />
       <ServerExtras />
+      <NovaSection />
       <LookSection />
 
       <details className="more">
@@ -135,6 +136,28 @@ export function Data() {
         </div>
       </details>
       {toast}
+    </>
+  );
+}
+
+/** Nova's chat in the app, on or off. Synced, so it holds on every device and the server words its notifications to match. */
+function NovaSection() {
+  const on = novaChat(useApp());
+  return (
+    <>
+      <div className="section-title"><Ic i={Sparkles} />Nova</div>
+      <div className="card lines">
+        <label className="line toggle-line">
+          <span className="nm">Nova’s chat in the app</span>
+          <input type="checkbox" checked={on} onChange={(e) => setNovaChat(e.target.checked)} />
+          <span className="nt">
+            {on
+              ? 'The orb on every screen, and the buttons that start a conversation with Nova. Switch it off if you would rather talk to Claude through the connector.'
+              : 'Hidden: no orb, and no buttons that start a conversation. The morning briefing, the one-line mail summaries and the reason a deploy failed carry on.'}
+            {' '}On all your devices.
+          </span>
+        </label>
+      </div>
     </>
   );
 }

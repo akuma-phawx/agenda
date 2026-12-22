@@ -10,7 +10,7 @@ import { go } from '../nav';
 import { openNova } from '../nova/brain';
 import { unlockAudio } from '../nova/voice';
 import { draftReply, mailAction, mailData, mailWhen, pulse, readMail, searchMail, type MailAction, type MailItem, type MailMessage } from '../remote';
-import { addItem } from '../store';
+import { addItem, novaChat } from '../store';
 import { syncOn } from '../sync';
 import { Sheet, useToast } from '../ui';
 import { ConnectButton } from './Connections';
@@ -120,7 +120,7 @@ function MessageSheet({ item, onClose }: { item: Pick<MailItem, 'id' | 'from' | 
         )}
 
         <div className="row mail-acts">
-          <button className="btn primary" onClick={askNova}><Ic i={Sparkles} />reply with Nova</button>
+          {novaChat() && <button className="btn primary" onClick={askNova}><Ic i={Sparkles} />reply with Nova</button>}
           <button className="btn" onClick={() => { box.current?.focus(); box.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}><Ic i={Reply} />reply</button>
           <button className="btn" onClick={() => setPlan(plan ? null : { date: t?.when && t.when >= today() ? t.when : today(), text: `${t?.time ? `${t.time} ` : ''}${t?.todo || item.subject}`.slice(0, 120) })}><Ic i={CalendarPlus} />to agenda</button>
         </div>

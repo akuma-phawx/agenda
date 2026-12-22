@@ -428,7 +428,7 @@ const LISTS = {
 const FIELDS = {
   house: { price: 'number', mortgage: 'number', deedYear: 'number', starter: 'boolean', ownerOccupied: 'boolean', myMoney: 'number' },
   budget: { salary: 'number', payday: 'number' },
-  settings: { kgGoal: 'number|null' },
+  settings: { kgGoal: 'number|null', novaChat: 'boolean' },
 };
 
 const SECTIONS = ['goals', 'birthdays', 'budget', 'house', 'transactions', 'travel', 'recurring', 'settings', 'profile', 'marks', 'owed', 'habits'];
@@ -625,7 +625,7 @@ const TOOLS = [
   },
   {
     name: 'update_fields',
-    description: 'Change plain numbers and switches. house: price, mortgage, deedYear, starter, ownerOccupied, myMoney. budget: salary, payday. settings: kgGoal.',
+    description: 'Change plain numbers and switches. house: price, mortgage, deedYear, starter, ownerOccupied, myMoney. budget: salary, payday. settings: kgGoal, novaChat (false hides Nova\'s chat in the app: the orb and the buttons that open a conversation; true brings it back).',
     inputSchema: obj({ section: str('house, budget or settings', { enum: Object.keys(FIELDS) }), fields: { type: 'object', description: 'e.g. { "price": 450000, "myMoney": 60000 }' } }, ['section', 'fields']),
     write: true,
     run: (s, a) => {
@@ -732,6 +732,8 @@ const TOOLS = [
       if (a.section === 'settings') {
         if (v.meals !== undefined && !(Array.isArray(v.meals) && v.meals.every(validMeal))) fail('settings.meals is a list of { id, name, from "HH:MM", to "HH:MM" } with to after from');
         if (v.meals === undefined && s.settings?.meals !== undefined) v = { ...v, meals: s.settings.meals }; // left out is not the same as removed
+        if (v.novaChat !== undefined && typeof v.novaChat !== 'boolean') fail('settings.novaChat is true or false');
+        if (v.novaChat === undefined && s.settings?.novaChat !== undefined) v = { ...v, novaChat: s.settings.novaChat };
       }
       s[a.section] = v;
       return { label: `replaced ${a.section}`, result: sectionView(s, a.section) };

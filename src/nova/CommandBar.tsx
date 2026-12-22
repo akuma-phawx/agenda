@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { learnEmoji, parseQuick } from '../../server/quickadd.mjs';
 import { addDays, dow, fmtShort, today } from '../dates';
-import { addItem, allItemTexts, useApp } from '../store';
+import { addItem, allItemTexts, novaChat, useApp } from '../store';
 import { openNova, showBriefing, startCheckin } from './brain';
 import { unlockAudio } from './voice';
 import { palette, setPalette } from '../theme';
@@ -16,6 +16,7 @@ const when = (d: string, t: string) => (d === t ? 'today' : d === addDays(t, 1) 
 
 export function CommandBar() {
   const s = useApp();
+  const chat = novaChat(s);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
@@ -48,7 +49,7 @@ export function CommandBar() {
         const full = [r.emoji, r.time, r.text].filter(Boolean).join(' ');
         list.push({ id: 'add', label: `Add “${full}”`, hint: when(r.date, t), run: () => { if (addItem(r.date!, full, `added to ${when(r.date!, t)}: ${full}`)) setOpen(false); else setNote(`${when(r.date!, t)} is full`); } });
       }
-      list.push({ id: 'ask', label: `Ask Nova: “${text}”`, hint: '✦', run: () => { unlockAudio(); setOpen(false); openNova(text); } });
+      if (chat) list.push({ id: 'ask', label: `Ask Nova: “${text}”`, hint: '✦', run: () => { unlockAudio(); setOpen(false); openNova(text); } });
     }
     const go_ = (label: string, tab: Tab, part?: string): Action => ({ id: `go-${tab}-${part ?? ''}`, label, hint: 'go to', run: () => { setOpen(false); goTo(tab, part); } });
     const nav: Action[] = [
@@ -61,8 +62,8 @@ export function CommandBar() {
       { id: 'look', label: palette() === 'mono' ? 'Colours: cosmic' : 'Colours: astral mono', hint: 'look', run: () => { setPalette(palette() === 'mono' ? 'cosmic' : 'mono'); setOpen(false); } },
     ];
     const lq = text.toLowerCase();
-    return [...list, ...nav.filter((a) => !lq || a.label.toLowerCase().includes(lq))];
-  }, [q, t, learned]);
+    return [...list, ...nav.filter((a) => (chat || !['nova', 'brief', 'checkin'].includes(a.id)) && (!lq || a.label.toLowerCase().includes(lq)))];
+  }, [q, t, learned, chat]);
 
   if (!open) return null;
   const pickAt = Math.min(sel, actions.length - 1);
@@ -71,7 +72,7 @@ export function CommandBar() {
       <div className="nova-scrim" onClick={() => setOpen(false)} />
       <div className="cmd">
         <input
-          ref={input} value={q} placeholder="add “gym tomorrow 18:00”, ask Nova, or go…" aria-label="Command"
+          ref={input} value={q} placeholder={chat ? 'add “gym tomorrow 18:00”, ask Nova, or go…' : 'add “gym tomorrow 18:00”, or go…'} aria-label="Command"
           onChange={(e) => { setQ(e.target.value); setSel(0); setNote(''); }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') { e.preventDefault(); setSel((i) => Math.min(actions.length - 1, i + 1)); }

@@ -1,6 +1,6 @@
 import { Fragment, useEffect } from 'react';
 import { Activity, CalendarDays, Inbox as InboxIcon, Map as MapIcon, Orbit, Sparkles, Sprout, Sun, Target, Wallet, type LucideIcon } from 'lucide-react';
-import { useReady } from './store';
+import { novaChat, useApp, useReady } from './store';
 import { useSync } from './sync';
 import { UndoBar } from './ui';
 import { ChevronLeft, Ic, Settings } from './icons';
@@ -38,6 +38,7 @@ const META: Record<Tab, { ico: LucideIcon; label: string }> = {
 
 export function App() {
   const ready = useReady();
+  const chat = novaChat(useApp());
   const tab = useTab();
   const p = pulse.use(90_000).data;
   const lit = dockOf(tab);
@@ -51,8 +52,9 @@ export function App() {
     const handle = (href: string) => {
       const q = new URL(href, location.href).searchParams;
       const what = q.get('nova');
-      if (what === 'briefing') void showBriefing();
-      if (what === 'checkin') startCheckin();
+      if (what && !novaChat()) go('today'); // Nova's chat is off: the briefing and the day's list are on Today
+      else if (what === 'briefing') void showBriefing();
+      else if (what === 'checkin') startCheckin();
       const open = q.get('open');
       if (open && open in META) go(open as Tab);
     };
@@ -90,8 +92,8 @@ export function App() {
         )}
       </main>
       <UndoBar />
-      {ready && <NovaOrb />}
-      {ready && <NovaPanel onGetStarted={() => go('me')} />}
+      {ready && chat && <NovaOrb />}
+      {ready && chat && <NovaPanel onGetStarted={() => go('me')} />}
       {ready && <CommandBar />}
       <nav className="nav" aria-label="Main">
         <div className="nav-brand" aria-hidden="true"><img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="brand-mark" />nova</div>

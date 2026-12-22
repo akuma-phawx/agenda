@@ -4,7 +4,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { api, syncOn } from '../sync';
-import { getState, mutate, uid } from '../store';
+import { getState, mutate, novaChat, uid } from '../store';
 import { isOutside, isOutsideWrite, isWrite, loadOutsideTools, outsideTrace, planOutside, planWrite, runOutside, runRead, systemPrompt, toolDefs, type Proposal, type SystemBlock } from './tools';
 import { queueSpeech, speak, speechDone, stopSpeaking } from './voice';
 import { CARD_KINDS, type CardSpec } from './Cards';
@@ -35,6 +35,7 @@ export const showError = (text: string) => { say('error', text); };
 
 /** Open Nova, optionally with a question. `shown`: what appears as your message when the full question is long or technical. */
 export const openNova = (prompt?: string, focus?: string, shown?: string) => {
+  if (!novaChat()) return; // switched off in settings: nothing opens it
   set({ open: true });
   if (prompt) void ask(prompt, focus, undefined, shown);
   else void loadOutsideTools();
@@ -277,6 +278,7 @@ export async function fetchBriefing(make = false): Promise<Briefing | null> {
 
 /** Open Nova with the briefing as its first message, so you can reply to it ("move the gym to 19:00"). */
 export async function showBriefing(b?: Briefing | null) {
+  if (!novaChat()) return;
   set({ open: true });
   if (view.busy) return;
   const brief = b ?? await fetchBriefing(true);
@@ -301,6 +303,7 @@ Finish with one short, kind line about tomorrow.`;
 
 /** Open Nova for the evening check-in (from the notification, or the chip). */
 export function startCheckin() {
+  if (!novaChat()) return;
   set({ open: true });
   void ask('🌙 Evening check-in', CHECKIN);
 }

@@ -116,7 +116,11 @@ let pushTimer: number | undefined;
 let started = false;
 /** Call once after the store has loaded. */
 export async function startSync() {
-  meta = (await get<Meta>(META_KEY)) ?? { version: 0, base: null };
+  const saved = await get<Meta>(META_KEY);
+  // The last copy this device and the server agreed on is read the way this version reads any data. What a newer
+  // version fills in by itself (a standard meal window, an empty list) is then in that copy too, so it can't be
+  // mistaken for a change made on this device and win over what another device really chose.
+  meta = saved ? { version: saved.version, base: saved.base ? normalize(saved.base) : null } : { version: 0, base: null };
   if (started) return;
   started = true;
   onLocalChange(() => {

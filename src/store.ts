@@ -207,9 +207,15 @@ export const importState = (raw: unknown) => {
   // A full backup has every section; a partial file (e.g. only the agenda) leaves the rest as it is.
   const merged = { ...state } as Record<string, unknown>;
   for (const k of sectionsIn(r)) merged[k] = (incoming as unknown as Record<string, unknown>)[k];
-  // A file from before meal windows existed says nothing about them: that is not the same as having none, so the
-  // ones in the app stay.
-  if ('settings' in r && !Array.isArray((r.settings as { meals?: unknown } | null)?.meals)) merged.settings = { ...incoming.settings, meals: state.settings.meals };
+  // A file from before meal windows or the switch for Nova's chat existed says nothing about them. That is not the
+  // same as "none" or "shown", so what the app has now stays.
+  if ('settings' in r) {
+    const given = (isRec(r.settings) ? r.settings : {}) as { meals?: unknown; novaChat?: unknown };
+    const kept: Partial<State['settings']> = {};
+    if (!Array.isArray(given.meals)) kept.meals = state.settings.meals;
+    if (typeof given.novaChat !== 'boolean' && state.settings.novaChat !== undefined) kept.novaChat = state.settings.novaChat;
+    merged.settings = { ...incoming.settings, ...kept };
+  }
   state = normalize(merged as Partial<State>);
   emit();
   changedHere();
@@ -232,7 +238,8 @@ export const eraseAll = async () => {
   emitUndo();
 };
 
-export const exportState = () => ({ app: 'agenda', exportedAt: new Date().toISOString(), ...state });
+/** A backup says outright whether Nova's chat is shown, so restoring it restores that too. (Older files don't say, and leave it as it is.) */
+export const exportState = () => ({ app: 'agenda', exportedAt: new Date().toISOString(), ...state, settings: { ...state.settings, novaChat: novaChat(state) } });
 
 // ---- helpers used across views ----
 
@@ -572,6 +579,12 @@ export const keepOpenDays = (id: string, t = today()) => {
   if (days.length) mutate((s) => { const x = s.habits.find((y) => y.id === id); if (x) for (const d of days) x.log[d] = 1; }, `${days.length} open day${days.length === 1 ? '' : 's'} marked as kept`);
   return days.length;
 };
+
+// ---------------------------------------------------------------- Nova's chat
+
+/** Is Nova's chat shown in the app? On unless it was switched off in settings. */
+export const novaChat = (s: State = state) => s.settings.novaChat !== false;
+export const setNovaChat = (on: boolean) => mutate((s) => { s.settings.novaChat = on; }, on ? 'Nova’s chat is back' : 'Nova’s chat is hidden');
 
 // ---------------------------------------------------------------- meal windows
 

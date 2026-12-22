@@ -12,7 +12,7 @@ Repo: `akuma-phawx/agenda`. Live on DigitalOcean App Platform (static site `web`
 
 - App: React + TypeScript + Vite, a PWA, offline-first (IndexedDB through `idb-keyval`). No UI framework.
 - Server (`server/`): plain Node, ESM `.mjs`, Postgres. Dependencies: `pg`, `web-push`, `imapflow`. Ask before adding another.
-- Nova: Claude through my own API key (`claude-opus-5-5`). Every change Nova makes goes through an approval card.
+- Nova: Claude through my own API key (`claude-opus-5-5`). Every change Nova makes goes through an approval card. Nova's chat in the app can be switched off in settings (`settings.novaChat`); what Nova does on its own (the briefing, sorting mail, reading a failed deploy) doesn't depend on it.
 
 ## Where things are
 
@@ -33,6 +33,7 @@ The places: today · agenda · inbox · apps · life (habits, goals, money, trav
 | `server/mail.mjs`, `server/vault.mjs` | the mailbox over IMAP, and connections with their secrets encrypted |
 | `server/mcp.mjs` | the Claude connector, and the tools Nova shares with it |
 | `server/test/` | unit and end-to-end tests, and the demo world (`demo.mjs`) |
+| `scripts/checks/` | browser checks against the demo world: stored data, sync between devices and versions, Nova's chat switch |
 
 The roadmap is the doc `claude/agenda-roadmap.md` in the claude.ai Project, not a file in this repo. Read it before proposing features and update it when something ships. If you can't reach it from where you are, say so and don't guess what it says.
 
@@ -80,7 +81,12 @@ All of my data is one JSON object: on the phone in IndexedDB, on the server in o
 - A new top-level part goes in `SECTIONS` in `src/store.ts`, or backups won't carry it.
 - Never change the meaning of a field that exists. Add a new one and keep reading the old.
 - Mirror what the server needs (`server/agenda.mjs`, `server/habits.mjs`) and give Nova and the connector a way to read it (`src/nova/tools.ts`, `server/mcp.mjs`).
-- Check it for real before merging: old data opens in the new version with nothing lost, and the new version and the one that is live today can share a server without either dropping what the other wrote.
+- What `normalize` fills in by itself must never look like a change made on the device. `src/sync.ts` reads the last copy agreed with the server through `normalize` for that reason. Without it, the standard meal windows a freshly updated device filled in replaced what another device had already chosen.
+- Check it for real before merging, with the browser checks in `scripts/checks/` (its README says how to run them):
+  - `old_data.py`: data saved before the change opens with nothing lost, and backups go out and come back in
+  - `two_versions.py`: this version and the one that is live today share a server, and neither drops what the other wrote
+  - `update.py`: a device that updates late doesn't undo what another device already chose
+  When a change adds something the app fills in by itself, add it to `update.py` and `old_data.py`.
 
 ## Design rules
 
