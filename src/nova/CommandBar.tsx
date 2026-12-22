@@ -9,11 +9,12 @@ import { addItem, allItemTexts, useApp } from '../store';
 import { openNova, showBriefing, startCheckin } from './brain';
 import { unlockAudio } from './voice';
 import { palette, setPalette } from '../theme';
+import { go, goTo, type Tab } from '../nav';
 
 type Action = { id: string; label: string; hint?: string; run: () => void };
 const when = (d: string, t: string) => (d === t ? 'today' : d === addDays(t, 1) ? 'tomorrow' : `${dow(d)} ${fmtShort(d)}`);
 
-export function CommandBar({ go }: { go: (tab: 'today' | 'cal' | 'goals' | 'money' | 'plans' | 'data' | 'me') => void }) {
+export function CommandBar() {
   const s = useApp();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -49,10 +50,11 @@ export function CommandBar({ go }: { go: (tab: 'today' | 'cal' | 'goals' | 'mone
       }
       list.push({ id: 'ask', label: `Ask Nova: “${text}”`, hint: '✦', run: () => { unlockAudio(); setOpen(false); openNova(text); } });
     }
-    const go_ = (label: string, tab: Parameters<typeof go>[0]): Action => ({ id: `go-${tab}`, label, hint: 'go to', run: () => { setOpen(false); go(tab); } });
+    const go_ = (label: string, tab: Tab, part?: string): Action => ({ id: `go-${tab}-${part ?? ''}`, label, hint: 'go to', run: () => { setOpen(false); goTo(tab, part); } });
     const nav: Action[] = [
-      go_('Today', 'today'), go_('Agenda', 'cal'), go_('Goals', 'goals'), go_('Money', 'money'), go_('Plans: travel & house', 'plans'),
-      go_('Get started: teach Nova about you', 'me'), go_('Data & settings', 'data'),
+      go_('Today', 'today'), go_('Agenda', 'cal'), go_('Inbox', 'inbox'), go_('Apps: how they’re doing', 'apps'), go_('Life: everything else', 'life'),
+      go_('Goals', 'goals', 'goals'), go_('Birthdays', 'goals', 'bdays'), go_('Money', 'money'), go_('Travel', 'plans', 'travel'), go_('House', 'plans', 'house'),
+      go_('About you: what Nova knows', 'me'), go_('Settings', 'data'), go_('Connections: mailbox, DigitalOcean, websites', 'data', 'connections'),
       { id: 'nova', label: 'Talk to Nova', hint: '✦', run: () => { unlockAudio(); setOpen(false); openNova(); } },
       { id: 'brief', label: "Today's briefing", hint: '✦', run: () => { unlockAudio(); setOpen(false); void showBriefing(); } },
       { id: 'checkin', label: 'Evening check-in', hint: '✦', run: () => { unlockAudio(); setOpen(false); startCheckin(); } },
@@ -60,7 +62,7 @@ export function CommandBar({ go }: { go: (tab: 'today' | 'cal' | 'goals' | 'mone
     ];
     const lq = text.toLowerCase();
     return [...list, ...nav.filter((a) => !lq || a.label.toLowerCase().includes(lq))];
-  }, [q, t, learned, go]);
+  }, [q, t, learned]);
 
   if (!open) return null;
   const pickAt = Math.min(sel, actions.length - 1);

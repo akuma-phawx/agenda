@@ -3,45 +3,49 @@
  * Everything here is inside the media query, so phones keep exactly the mobile design.
  */
 @media (min-width: 900px) {
-  :root { --side-w: 232px; }
+  :root { --side-w: 236px; --nav-h: 0px; }
 
-  /* ---------- shell: left sidebar instead of the bottom tab bar ---------- */
-  .app {
-    max-width: 1360px;
-    margin: 0 0 0 var(--side-w);
-    padding: 36px 48px 64px;
-  }
+  /* ---------- shell: a sidebar instead of the dock ---------- */
+  .app { max-width: 1320px; margin: 0 0 0 var(--side-w); padding: 40px 52px 72px; }
   .nav {
-    top: 0; right: auto; width: var(--side-w); height: 100dvh; padding: 28px 16px;
-    display: flex; flex-direction: column; gap: 4px;
-    border-top: 0; border-right: 1px solid var(--line);
-    background: color-mix(in srgb, var(--bg) 85%, transparent);
+    top: 0; right: auto; bottom: 0; width: var(--side-w); height: 100dvh; padding: 26px 14px 18px;
+    flex-direction: column; justify-content: flex-start; pointer-events: auto;
+    border-right: 1px solid var(--line); background: rgba(6, 5, 14, 0.74); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
   }
-  .nav-brand { display: flex; align-items: center; font: 600 20px var(--sans); letter-spacing: -0.02em; padding: 0 12px 22px; }
-  .nav-brand .brand-mark { width: 30px; height: 30px; margin-right: 10px; border-radius: 8px; }
-  .nav-brand .num { font: 500 13px var(--mono); color: var(--accent); margin-right: 4px; }
-  .nav button, .nav .nav-extra {
-    display: flex; flex-direction: row; justify-content: flex-start; gap: 12px;
-    padding: 10px 12px; border-radius: 10px; font-size: 13px; text-align: left; width: 100%;
-  }
-  .nav button .ico { width: 22px; text-align: center; font-size: 17px; }
-  .nav button:hover { background: var(--surface); color: var(--text); }
-  .nav button.on { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
-  .nav .nav-extra { margin-top: auto; align-items: center; }
-  .nav .nav-me + .nav-extra, .nav .nav-cmd + .nav-extra { margin-top: 0; }
-  .sync-dot { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .nav::before { display: none; }
+  .nav-brand { display: flex; align-items: center; gap: 10px; padding: 0 10px 24px; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; font-variation-settings: var(--flair); }
+  .brand-mark { width: 30px; height: 30px; border-radius: 9px; }
+  .dock { display: flex; flex-direction: column; gap: 2px; width: 100%; height: auto; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .dock-btn { flex-direction: row; justify-content: flex-start; gap: 12px; padding: 10px 12px; border-radius: 12px; font-size: 14.5px; font-weight: 500; }
+  .dock-btn .ico { width: 22px; font-size: 18px; }
+  .dock-btn:hover { background: var(--surface); color: var(--text); }
+  .dock-btn:active { transform: none; }
+  .dock-btn .ico { position: static; }
+  .dock-badge { top: 50%; left: auto; right: 12px; transform: translateY(-50%); box-shadow: none; }
+  .nav-sub { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 6px 22px; padding-left: 12px; border-left: 1px solid var(--line-2); }
+  .nav-sub button { border: 0; background: none; color: var(--faint); font: 500 13.5px var(--sans); text-align: left; padding: 7px 10px; border-radius: 9px; }
+  .nav-sub button:hover { color: var(--text); background: var(--surface); }
+  .nav-sub button.on { color: var(--accent); }
+  .nav-foot { display: flex; flex-direction: column; gap: 2px; margin-top: auto; }
+  .nav-extra { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 0; background: none; border-radius: 12px; color: var(--faint); font: 500 13.5px var(--sans); text-align: left; }
+  .nav-extra .ico { width: 22px; display: grid; place-items: center; font-size: 17px; }
+  .nav-extra .kbd { font: 600 11px var(--code); color: var(--muted); }
+  .nav-extra:hover { background: var(--surface); color: var(--text); }
+  .nav-extra.on { color: var(--accent); }
+  .sync-dot { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
   .sync-dot.syncing { animation: syncPulse 1s ease-in-out infinite; }
   @keyframes syncPulse { 50% { opacity: 0.3; } }
-  .sync-dot.offline { background: var(--faint, #6b7280); }
+  .sync-dot.offline { background: var(--faint); }
   .sync-dot.error { background: var(--danger); }
+  .back { display: none; }
 
-  .top { margin: 0 0 22px; }
-  .top h1 { font-size: 34px; }
-  .sub { margin: -14px 0 22px; }
+  .top { margin: 0 0 24px; }
+  .top h1, .today-top h1 { font-size: 36px; }
+  .page-line { font-size: 28px; }
   button, .chip, .btn { transition: border-color 0.15s, color 0.15s, background 0.15s; }
-  .btn:hover { border-color: var(--accent); color: var(--accent); }
-  .btn.primary:hover { color: var(--accent-ink); filter: brightness(1.08); }
-  .card { padding: 18px; }
+  .btn:hover { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .card { padding: 20px; }
 
   /* undo bar + toast float above the content, not the (now missing) bottom bar */
   .undo { bottom: 24px; left: calc(var(--side-w) + 24px); }
@@ -50,8 +54,8 @@
   /* ---------- dialogs: centred modal instead of a bottom sheet ---------- */
   .sheet {
     top: 6vh; bottom: auto; left: 50%; right: auto; transform: translateX(-50%);
-    width: min(620px, calc(100vw - 48px)); max-height: 88vh;
-    border: 1px solid var(--line-2); border-radius: 18px; padding: 8px 24px 24px;
+    width: min(640px, calc(100vw - 48px)); max-height: 88vh;
+    border: 1px solid var(--line-2); border-radius: 24px; padding: 8px 26px 26px;
     box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
     animation: pop 0.18s ease;
   }
@@ -66,7 +70,9 @@
   .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
   /* ---------- today: main column + side column ---------- */
-  .today-cols { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 32px; align-items: start; }
+  .today-cols { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 48px; align-items: start; }
+  .today-main .arc { margin-left: 0; max-width: 520px; }
+  .today-main .arc-head { font-size: 46px; }
   .today-side > .section-title:first-child { margin-top: 0; }
   .today-side .stats { grid-template-columns: 1fr; }
 
@@ -75,22 +81,22 @@
   .cal-nav { width: 420px; }
   .cal-range { font-size: 15px; color: var(--text); }
   .week.week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
-  .week-grid .day { gap: 10px; padding: 12px 10px; }
-  .week-grid .item-text { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 4px; }
-  .week-grid .item-text .when { grid-column: 1 / -1; font-size: 12px; }
-  .week-grid .item-text .t { font-size: 13px; }
-  .week-grid .item-text .when.any { display: none; }
+  .week-grid .day { gap: 10px; padding: 12px 8px; margin: 0; }
+  .week-grid .day-top { flex-direction: column; align-items: stretch; gap: 6px; }
+  .week-grid .day-head { flex-wrap: wrap; gap: 6px; }
   .week-grid .day-head .n { font-size: 22px; }
-  .week-grid .day-head { flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: 6px; }
-  .week-grid .day-head .n { font-size: 22px; order: -1; }
   .week-grid .flag-slot { margin: 0 0 0 auto; }
-  .week-grid .day-meta { margin-bottom: 6px; }
-  .week-grid .day-score { margin-left: 0; }
-  .week-grid .item { padding: 6px 2px 6px 8px; gap: 4px; }
-  .week-grid .item-text .t { font-size: 13px; }
-  .week-grid .st { width: 30px; height: 30px; font-size: 16px; }
-  .week-grid .time { display: block; width: fit-content; margin: 0 0 3px; }
-  .week-grid .tag { font-size: 9px; }
+  .week-grid .day-meta { flex: none; min-height: 20px; }
+  .week-grid .day-meta .tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; padding-inline: 7px; }
+  .week-grid .day-meta .kg { font-size: 12px; }
+  .week-grid .item { min-height: 48px; padding: 6px 2px 6px 10px; gap: 2px; }
+  .week-grid .item-text { grid-template-columns: minmax(0, 1fr) auto; gap: 1px 4px; }
+  .week-grid .item-text .when { grid-column: 1 / -1; font-size: 12px; }
+  .week-grid .item-text .when.any { display: none; }
+  .week-grid .item-text .t { font-size: 13.5px; }
+  .week-grid .st { width: 32px; height: 32px; }
+  .week-grid .item.free-slot .t { font-size: 12.5px; }
+  .week-grid .now-line { font-size: 11px; }
 
   /* ---------- month: big cells listing the day's items ---------- */
   .month { gap: 6px; }
@@ -134,8 +140,18 @@
 
   /* ---------- data / birthdays: comfortable reading width ---------- */
   .app:has(.data-page), .app:has(.bday-page) { max-width: 980px; }
-  /* the sidebar already links to data & backup */
-  .top button[aria-label="Data and backup"] { display: none; }
+}
+
+/* the newer screens on a wide window */
+@media (min-width: 900px) {
+  .life-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .tile.wide { grid-column: span 2; }
+  .tile { min-height: 150px; padding: 20px; }
+  .tile:hover, .appcard:hover, .mailrow:hover { border-color: var(--line-2); }
+  .app.tab-life .linklist, .app.tab-inbox .maillist, .app.tab-inbox .seg.wide, .app.tab-inbox .blank { max-width: 760px; }
+  .appgrid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+  .needs, .brief { max-width: 640px; }
+  .toast { left: calc(50% + var(--side-w) / 2); }
 }
 
 /* very wide screens: a bit more breathing room */

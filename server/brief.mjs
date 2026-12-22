@@ -4,8 +4,14 @@
 import { addDays, birthdaysOn, dayItems, hasMark, localNow } from './agenda.mjs';
 
 const KEY = process.env.ANTHROPIC_API_KEY || '';
+const AI_URL = (process.env.ANTHROPIC_API_URL || 'https://api.anthropic.com').replace(/\/+$/, ''); // another address only in tests
 const MODEL = process.env.NOVA_MODEL || 'claude-opus-5-5';
 export const novaWrites = () => !!KEY;
+
+/** More for Nova to know about, from other parts of the server (the mailbox, mission control): async () => text. */
+const providers = [];
+export const addContext = (fn) => { providers.push(fn); };
+const extras = async () => (await Promise.all(providers.map((f) => f().catch(() => '')))).filter(Boolean).join('\n');
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const wd = (iso) => DOW[(new Date(iso + 'T12:00:00Z').getUTCDay() + 6) % 7];
@@ -48,7 +54,7 @@ export function context(s, date) {
 }
 
 async function complete(system, user, maxTokens = 400) {
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
+  const r = await fetch(`${AI_URL}/v1/messages`, {
     method: 'POST',
     headers: { 'x-api-key': KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, system, messages: [{ role: 'user', content: user }] }),
@@ -72,9 +78,10 @@ const persona = (s) => {
 export async function morningBriefing(s, date = localNow().date) {
   if (!KEY) return null;
   try {
+    const more = await extras();
     const out = await complete(
       persona(s),
-      `${context(s, date)}\n\nWrite this morning's briefing for ${date} (${wd(date)}). Mention what matters today (times first), anything to prepare for in the next days (birthdays, gifts, trips, deadlines), and one encouraging or practical nudge tied to their goals or habits. 2–5 short sentences, under 90 words. Don't mention money amounts.\n\nAnswer exactly in this format:\nTITLE: <a short, specific notification title, max 45 characters, may start with one emoji>\nTEXT: <the briefing>`,
+      `${context(s, date)}${more ? `\n\n${more}` : ''}\n\nWrite this morning's briefing for ${date} (${wd(date)}). Mention what matters today (times first), anything to prepare for in the next days (birthdays, gifts, trips, deadlines), and one encouraging or practical nudge tied to their goals or habits.${more ? ' If mail is waiting for the user or one of their apps has a problem, say so in one short clause each (who or which, not the details); if all is quiet there, leave it out.' : ''} 2–5 short sentences, under ${more ? 110 : 90} words. Don't mention money amounts.\n\nAnswer exactly in this format:\nTITLE: <a short, specific notification title, max 45 characters, may start with one emoji>\nTEXT: <the briefing>`,
     );
     const title = /TITLE:\s*(.+)/.exec(out)?.[1]?.trim();
     const text = /TEXT:\s*([\s\S]+)/.exec(out)?.[1]?.trim();
@@ -93,9 +100,10 @@ export async function quickAnswer(s, question, date = localNow().date) {
   if (!KEY) return null;
   const q = String(question || '').trim().slice(0, 800);
   if (!q) return 'What would you like to know?';
+  const more = await extras();
   return complete(
     persona(s) + ' You are answering through Siri on the phone: the answer is read aloud. You can only look, not change anything here: if the user asks for a change, tell them to open the app and ask Nova there.',
-    `${context(s, date)}\n\nNow is ${localNow().date}, ${String(Math.floor(localNow().mins / 60)).padStart(2, '0')}:${String(localNow().mins % 60).padStart(2, '0')}.\n\nThe user asks: ${q}\n\nAnswer in 1–3 short spoken sentences. No lists, no emoji. Don't read out money amounts unless they asked about money.`,
+    `${context(s, date)}${more ? `\n\n${more}` : ''}\n\nNow is ${localNow().date}, ${String(Math.floor(localNow().mins / 60)).padStart(2, '0')}:${String(localNow().mins % 60).padStart(2, '0')}.\n\nThe user asks: ${q}\n\nAnswer in 1–3 short spoken sentences. No lists, no emoji. Don't read out money amounts unless they asked about money.`,
     300,
   );
 }

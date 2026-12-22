@@ -7,10 +7,10 @@ D = lambda n: (T + dt.timedelta(days=n)).isoformat()
 S = lambda text, status='pending': {'text': text, 'status': status}
 F = lambda: {'text': '', 'status': 'free'}
 
-GOALS = ['💻 side project', '📚 read 30 pages', '🎸 guitar practice', '🇪🇸 spanish lesson', '✍️ blog post draft']
-WORK = ['💪 workout (push)', '💪 workout (pull)', '💪 workout (legs)', '🏃 5k run', '🧘 mobility']
-PLANS = ['💻 wfh', '💻 office', '☕ coffee with Alex', '🛒 groceries', '🍝 dinner with Sam', '📞 call mum', '🧺 laundry',
-         '🎬 cinema', '🦷 18:00 dentist', '🎲 board games', '🧹 clean flat', '📦 return parcel', '🍻 drinks with team']
+GOALS = ['💻 side project', '📚 read 30 pages', '🎸 guitar practice', '🇪🇸 19:00 spanish lesson', '✍️ blog post draft']
+WORK = ['💪 18:00 workout (push)', '💪 18:00 workout (pull)', '💪 07:30 workout (legs)', '🏃 07:00 5k run', '🧘 mobility']
+PLANS = ['💻 wfh', '🏢 office', '☕ 10:30 coffee with Alex', '🛒 groceries', '🍝 20:00 dinner with Sam', '📞 call mum', '🧺 laundry',
+         '🎬 21:15 cinema', '🦷 16:40 dentist', '🎲 19:30 board games', '🧹 clean flat', '📦 return parcel', '🍻 17:30 drinks with team']
 
 days, kg = {}, 76.4
 for n in range(-35, 29):
@@ -69,7 +69,15 @@ house = {'price': 450000, 'mortgage': 400000, 'deedYear': T.year + 1, 'starter':
     {'id': gid(), 'name': 'Buffer (5%)', 'note': '', 'calc': 'buffer'},
 ]}
 
+bd = lambda name, n, group, year=None, note='': {'id': gid(), 'name': name, 'month': (T + dt.timedelta(days=n)).month, 'day': (T + dt.timedelta(days=n)).day, 'year': year, 'note': note, 'group': group}
+birthdays = [bd('Maria', 3, 'family', 1996, 'sister'), bd('Sam', 19, 'friend', 1993), bd('Nikos', 44, 'friend'), bd('Dana', 120, 'colleague'), bd('Mum', 200, 'family')]
+trip = lambda a, b, country, cities, note='': {'id': gid(), 'from': D(a), 'to': D(b), 'country': country, 'cities': cities, 'note': note}
+travel = {'trips': [trip(10, 14, 'es', 'Valencia', 'with Sam'), trip(-130, -122, 'gr', 'Athens / Naxos', 'summer'), trip(-260, -256, 'it', 'Rome'), trip(-400, -388, 'jp', 'Osaka / Tokyo / Kyoto'), trip(95, 99, 'pt', 'Lisbon')],
+          'countries': {'nl': {'home': 1}, 'gr': {'home': 2}, 'de': {'baseVisits': 3, 'baseCities': ['Berlin', 'Munich']}, 'fr': {'baseVisits': 2, 'baseCities': ['Paris']},
+                        'id': {'bucket': True}, 'is': {'bucket': True}}}
+profile = {'answers': {'me.name': 'Alex', 'me.home': 'Amsterdam, since 2023', 'nova.tone': ''}, 'facts': []}
+
 out = {'app': 'agenda', 'version': 2, 'days': days, 'marks': marks, 'goals': goals, 'budget': budget,
-       'transactions': [], 'house': house, 'settings': {'kgGoal': 74}, 'gifts': [], 'birthdays': []}
+       'transactions': [], 'house': house, 'settings': {'kgGoal': 74}, 'gifts': [], 'birthdays': birthdays, 'travel': travel, 'profile': profile}
 json.dump(out, open(sys.argv[1], 'w'), ensure_ascii=False, indent=1)
 print('wrote', sys.argv[1])

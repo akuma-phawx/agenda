@@ -34,7 +34,7 @@ export function Calendar() {
   return (
     <>
       <header className="top">
-        <h1><span className="num">01</span>agenda</h1>
+        <h1>agenda</h1>
         <div className="row" style={{ flexWrap: 'nowrap' }}>
         <button className="btn icon" onClick={() => setSearching(true)} aria-label="Search"><Ic i={SearchI} /></button>
         <div className="seg" role="group" aria-label="View">

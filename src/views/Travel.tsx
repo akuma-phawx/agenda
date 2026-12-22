@@ -25,7 +25,7 @@ export function TravelView() {
   return (
     <>
       <header className="top">
-        <h1><span className="num">05</span>travel</h1>
+        <h1>travel</h1>
         <div className="seg">
           <button className={view === 'trips' ? 'on' : ''} onClick={() => set('trips')}>trips</button>
           <button className={view === 'countries' ? 'on' : ''} onClick={() => set('countries')}>countries</button>

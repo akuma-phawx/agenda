@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from 'react';
 import { api, syncOn } from '../sync';
 import { getState, mutate, uid } from '../store';
-import { isWrite, planWrite, runRead, systemPrompt, TOOL_DEFS, type Proposal, type SystemBlock } from './tools';
+import { isOutside, isOutsideWrite, isWrite, loadOutsideTools, outsideTrace, planOutside, planWrite, runOutside, runRead, systemPrompt, toolDefs, type Proposal, type SystemBlock } from './tools';
 import { queueSpeech, speak, speechDone, stopSpeaking } from './voice';
 import { CARD_KINDS, type CardSpec } from './Cards';
 
@@ -13,7 +13,7 @@ import { CARD_KINDS, type CardSpec } from './Cards';
 
 export type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 export type Entry =
-  | { id: string; kind: 'user' | 'nova' | 'trace' | 'error'; text: string }
+  | { id: string; kind: 'user' | 'nova' | 'trace' | 'error'; text: string; image?: string }
   | { id: string; kind: 'approval'; items: { p: Proposal; on: boolean }[]; done: string | null }
   | { id: string; kind: 'card'; card: CardSpec };
 
@@ -33,9 +33,11 @@ const say = (kind: 'user' | 'nova' | 'trace' | 'error', text: string) => { const
 /** Show a problem (e.g. from the microphone) in the conversation. */
 export const showError = (text: string) => { say('error', text); };
 
-export const openNova = (prompt?: string, focus?: string) => {
+/** Open Nova, optionally with a question. `shown`: what appears as your message when the full question is long or technical. */
+export const openNova = (prompt?: string, focus?: string, shown?: string) => {
   set({ open: true });
-  if (prompt) void ask(prompt, focus);
+  if (prompt) void ask(prompt, focus, undefined, shown);
+  else void loadOutsideTools();
 };
 export const closeNova = () => { stopSpeaking(); set({ open: false }); };
 export const newChat = () => { if (view.busy) return; history = []; mode = ''; set({ entries: [] }); };
@@ -67,6 +69,7 @@ const askApproval = (ps: Proposal[]) => new Promise<Proposal[]>((resolve) => {
 
 type Block =
   | { type: 'text'; text: string }
+  | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } }
   | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
   | { type: 'tool_result'; tool_use_id: string; content: string; is_error?: boolean }
   // web search runs on Anthropic's side: its blocks are kept as they came and sent back unchanged
@@ -99,7 +102,7 @@ function withCacheMark(msgs: Msg[]): unknown[] {
 
 /** One request to Claude (through the sync server), streamed. Calls onText with the text so far. */
 async function stream(system: SystemBlock[], onText: (t: string) => void, onSearch?: () => void): Promise<{ blocks: Block[]; stop: string }> {
-  const r = await api('/nova/messages', { method: 'POST', body: JSON.stringify({ system, messages: withCacheMark(trimmed()), tools: TOOL_DEFS }) });
+  const r = await api('/nova/messages', { method: 'POST', body: JSON.stringify({ system, messages: withCacheMark(trimmed()), tools: toolDefs() }) });
   if (!r.body) throw new Error('no answer from the server');
   const reader = r.body.getReader();
   const dec = new TextDecoder();
@@ -151,10 +154,14 @@ async function runTools(uses: Extract<Block, { type: 'tool_use' }>[]): Promise<B
       const kind = CARD_KINDS.find((k) => k === u.input.kind);
       if (kind) { push({ id: uid(), kind: 'card', card: { kind, from: typeof u.input.from === 'string' ? u.input.from : undefined } }); results.set(u.id, { content: 'The card is on the screen now, live.' }); }
       else results.set(u.id, { content: 'kind must be week, money or goals', is_error: true });
-    } else if (isWrite(u.name)) {
-      const p = planWrite(u.name, u.input);
+    } else if (isWrite(u.name) || isOutsideWrite(u.name)) {
+      const p = isWrite(u.name) ? planWrite(u.name, u.input) : planOutside(u.name, u.input);
       if (typeof p === 'string') { results.set(u.id, { content: p, is_error: true }); say('trace', `⚠ ${u.name.replace(/_/g, ' ')}: ${p.split('. ')[0]}`); }
       else toApprove.push({ id: u.id, p });
+    } else if (isOutside(u.name)) {
+      say('trace', outsideTrace(u.name, u.input));
+      const r = await runOutside(u.name, u.input);
+      results.set(u.id, r.ok ? { content: r.text } : { content: r.text, is_error: true });
     } else {
       say('trace', `looking at ${u.name === 'get_days' ? 'your agenda' : u.name === 'search_agenda' ? `“${String(u.input.query ?? '')}”` : String(u.input.section ?? 'your data')}`);
       const r = runRead(u.name, u.input);
@@ -168,7 +175,8 @@ async function runTools(uses: Extract<Block, { type: 'tool_use' }>[]): Promise<B
     for (const { id, p } of toApprove) {
       if (!chosen.includes(p)) { results.set(id, { content: 'The user skipped this change. Nothing was changed.' }); continue; }
       try {
-        mutate((draft) => p.apply(draft), p.title.toLowerCase());
+        if (p.run) { results.set(id, { content: `Done, the user approved it. ${await p.run()}` }); continue; }
+        mutate((draft) => p.apply?.(draft), p.title.toLowerCase());
         const now = p.after?.(getState());
         results.set(id, { content: `Done: the user approved it and it is saved.${now ? ` Now:\n${now}` : ''}` });
       } catch (e) {
@@ -189,20 +197,26 @@ export const setVoiceOn = (on: boolean) => {
 };
 async function speakShort(text: string) { if (voiceOn) await speak(text).catch(() => {}); }
 
-/** Ask Nova something. `focus` sets extra instructions for this conversation (kept for the follow-ups). */
-export async function ask(question: string, focus?: string) {
+export type Picture = { media_type: string; data: string; url: string };
+
+/**
+ * Ask Nova something. `focus` sets extra instructions for this conversation (kept for the follow-ups).
+ * `picture`: a photo or screenshot to look at (a ticket, a letter, a whiteboard) along with the question.
+ */
+export async function ask(question: string, focus?: string, picture?: Picture, shown?: string) {
   if (focus !== undefined && !view.busy) { if (focus !== mode) { history = []; set({ entries: [] }); } mode = focus; }
-  const q = question.trim();
+  const q = question.trim() || (picture ? 'Have a look at this. If it shows plans, dates or things to do, propose them for my agenda; otherwise tell me what matters in it.' : '');
   if (!q || view.busy) return;
   stopSpeaking();
-  say('user', q);
+  push({ id: uid(), kind: 'user', text: shown ?? question.trim(), ...(picture ? { image: picture.url } : {}) });
   if (!syncOn()) {
-    say('error', 'Nova lives on your server. Connect it first: ⚙ data → server sync.');
+    say('error', 'Nova lives on your server. Connect it first: life → settings → server sync.');
     return;
   }
   const mark = history.length;
-  history.push({ role: 'user', content: q });
+  history.push({ role: 'user', content: picture ? [{ type: 'image', source: { type: 'base64', media_type: picture.media_type, data: picture.data } }, { type: 'text', text: q }] : q });
   set({ busy: true, phase: 'thinking' });
+  await loadOutsideTools();
   let spoke = false;
   try {
     for (let turn = 0; turn < 16; turn++) {
@@ -240,6 +254,7 @@ export async function ask(question: string, focus?: string) {
     const msg = (e as Error).message || 'something went wrong';
     say('error', /not switched on/.test(msg) ? 'Nova is not switched on yet: add ANTHROPIC_API_KEY to the server (see README → Nova).' : msg);
     history = history.slice(0, mark); // drop the unfinished exchange so the next question starts clean
+    set({ entries: view.entries.filter((x) => !(x.kind === 'nova' && !x.text)) });
   } finally {
     set({ busy: false, phase: spoke && voiceOn ? 'speaking' : 'idle' });
   }

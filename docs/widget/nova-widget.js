@@ -5,11 +5,12 @@
 // 3. On the home screen: long-press → + → Scriptable → pick a size → Edit widget → Script: Nova.
 //    Optional: "When interacting" → Open URL → your app's address, so tapping opens Nova.
 //
-// It shows today's progress, what's next and the first line of Nova's morning briefing.
+// It shows today's progress, what's next and the first line of Nova's morning briefing. The medium and large
+// sizes add a line for the world outside the agenda: mail that needs you and how your apps are doing.
 // The widget refreshes every 15–30 minutes (iOS decides).
 
 const SERVER = 'https://YOUR-APP.ondigitalocean.app'; // your app's address, no slash at the end
-const KEY = 'YOUR-SYNC-KEY';                           // the same key as ⚙ → server sync
+const KEY = 'YOUR-SYNC-KEY';                           // the same key as settings → server sync
 const MONO = false;                                     // true for the black / white / grey look
 
 const C = MONO
@@ -82,6 +83,19 @@ try {
     b.font = Font.systemFont(12);
     b.textColor = new Color(C.muted);
     b.lineLimit = config.widgetFamily === 'large' ? 8 : 3;
+  }
+  // outside the agenda (when a mailbox or your apps are connected): mail that needs you, apps with a problem
+  const out = [];
+  if (d.mail && d.mail.needs) out.push(`✉ ${d.mail.needs} need${d.mail.needs === 1 ? 's' : ''} you`);
+  const issues = (d.apps && d.apps.issues) || [];
+  if (issues.length) out.push(`⚠ ${issues[0]}${issues.length > 1 ? ` +${issues.length - 1}` : ''}`);
+  else if (d.apps && d.apps.total) out.push(`● ${d.apps.live}/${d.apps.total} apps live`);
+  if (big && out.length) {
+    w.addSpacer(6);
+    const o = w.addText(out.join('   '));
+    o.font = Font.systemFont(11);
+    o.textColor = new Color(issues.length ? C.accent2 : C.muted);
+    o.lineLimit = 1;
   }
   for (const l of (d.lines || []).slice(0, big ? 2 : 1)) {
     const x = w.addText(l);

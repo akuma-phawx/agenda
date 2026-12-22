@@ -42,7 +42,7 @@ export function HouseView() {
   return (
     <>
       <header className="top">
-        <h1><span className="num">04</span>house</h1>
+        <h1>house</h1>
         <button className="btn accent" onClick={() => setEdit({ id: '', name: '', note: '', amount: 0 })}>+ cost</button>
       </header>
 

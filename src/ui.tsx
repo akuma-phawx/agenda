@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Crown, X } from 'lucide-react';
 import { dismissUndo, undoLast, useUndo } from './store';
 
@@ -12,19 +13,21 @@ export function Sheet({ title, onClose, children, left, right }: {
     window.addEventListener('keydown', onKey);
     return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onKey); };
   }, [onClose]);
-  return (
+  // on top of everything (the dock and Nova's orb included), whichever screen opened it
+  return createPortal(
     <>
       <div className="scrim" onClick={onClose} />
       <div className="sheet" role="dialog" aria-modal="true">
         <div className="sheet-grip" />
         <div className="sheet-head">
-          {left ?? <span style={{ width: 40 }} />}
+          {left ?? <span style={{ width: 42 }} />}
           <h2>{title}</h2>
           {right ?? <button className="btn icon" onClick={onClose} aria-label="Close"><X className="ic" strokeWidth={1.9} aria-hidden="true" /></button>}
         </div>
         {children}
       </div>
-    </>
+    </>,
+    document.body,
   );
 }
 
@@ -63,7 +66,7 @@ export function useToast() {
     clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => setMsg(null), 2200);
   };
-  const node = msg ? <div className="toast" role="status">{msg}</div> : null;
+  const node = msg ? createPortal(<div className="toast" role="status">{msg}</div>, document.body) : null;
   return [node, show] as const;
 }
 

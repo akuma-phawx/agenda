@@ -1,7 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { achievements, type Badge } from '../achievements';
-import { dow, fmtLong } from '../dates';
-import { getDay, isFilled } from '../store';
+import { getDay, isFilled, nowMins, timeOf, type Timed } from '../store';
 import type { State, Status } from '../types';
 import { CrownIcon, Sheet } from '../ui';
 import { ChevronRight, Ic } from '../icons';
@@ -35,29 +34,74 @@ export function DayRing({ statuses, size = 96 }: { statuses: Status[]; size?: nu
   );
 }
 
-/** Top of Today: the ring, how the day is going, tinted by the time of day. */
-export function DayHero({ s, date, extra }: { s: State; date: string; extra?: React.ReactNode }) {
-  const slots = getDay(s, date).slots.filter(isFilled);
-  // done first, then missed, then to do: the ring fills up clockwise
+// ---------------------------------------------------------------- the day arc
+
+const AW = 340, AH = 178, ACX = 170, ACY = 160, AR = 140;
+/** Where a time of day sits on the arc: midnight at the left horizon, noon overhead, midnight again on the right. */
+const arcAt = (mins: number, r = AR): [number, number] => {
+  const a = Math.PI * (1 - Math.min(1440, Math.max(0, mins)) / 1440);
+  return [ACX + r * Math.cos(a), ACY - r * Math.sin(a)];
+};
+const xy = ([x, y]: [number, number]) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+
+/**
+ * Today as a sky: the day rises on the left and sets on the right, "now" travels along it, and everything with a
+ * time is a star at its hour (lit when done). Under it, the day in words and the five slots as pips.
+ */
+export function DayArc({ s, date, onOpen }: { s: State; date: string; onOpen: () => void }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const i = window.setInterval(() => tick((x) => x + 1), 30_000); return () => clearInterval(i); }, []);
+  const slots = getDay(s, date).slots;
+  const items = slots.filter(isFilled);
+  const n = items.length, done = items.filter((x) => x.status === 'done').length;
+  const left = items.filter((x) => x.status === 'pending').length;
+  const all = n > 0 && done === n;
+  const now = nowMins();
+  const timed = items.map((sl) => ({ sl, t: timeOf(sl.text) })).filter((x): x is { sl: (typeof items)[number]; t: Timed } => !!x.t).sort((a, b) => a.t.mins - b.t.mins);
+  const next = timed.find((x) => x.sl.status === 'pending' && x.t.mins >= now);
+  const late = timed.filter((x) => x.sl.status === 'pending' && x.t.mins < now).pop();
+
+  const headline = !n ? 'free day' : all ? 'all done' : left === 0 ? `${done} of ${n} done` : `${left} to go`;
+  const diff = next ? next.t.mins - now : 0;
+  const inTxt = diff < 1 ? 'now' : diff < 60 ? `in ${diff} min` : `in ${Math.floor(diff / 60)} h${diff % 60 ? ` ${diff % 60}` : ''}`;
+  const sub = next ? <>next <b>{next.t.label}</b> {next.t.rest} <span className="arc-in">{inTxt}</span></>
+    : late ? <><b>{late.t.label}</b> {late.t.rest} has passed and is still open</>
+    : left > 0 ? <>the rest has no set time</>
+    : all ? <>every single one</>
+    : !n ? <>five free slots</> : <>nothing left open</>;
+
+  // one pip per slot, done first, then missed, then to do, then free
   const order: Record<Status, number> = { done: 0, missed: 1, pending: 2, free: 3 };
-  const statuses = slots.map((x) => x.status).sort((a, b) => order[a] - order[b]);
-  const n = statuses.length, done = statuses.filter((x) => x === 'done').length;
-  const left = statuses.filter((x) => x === 'pending').length;
-  const part = daypart();
-  const headline = !n ? 'nothing planned yet' : done === n ? 'all done' : left === 0 ? `${done} of ${n} done` : `${left} to go`;
+  const pips = slots.map((x) => (isFilled(x) ? x.status : 'free')).sort((a, b) => order[a] - order[b]);
+  const [nx, ny] = arcAt(now);
+  const labelAt = next ? arcAt(next.t.mins, AR + 17) : null;
 
   return (
-    <section className={`hero dp-${part}${n && done === n ? ' complete' : ''}`}>
-      <div className="hero-ring">
-        <DayRing statuses={statuses} />
-        <span className="hero-count">{n && done === n ? <CrownIcon size={26} /> : n ? <span><b>{done}</b>/{n}</span> : '—'}</span>
-      </div>
-      <div className="hero-text">
-        <span className="hero-part">{dow(date).toLowerCase()} {part}</span>
-        <span className="hero-head">{headline}</span>
-        <span className="hero-sub">{fmtLong(date)}{extra}</span>
-      </div>
-    </section>
+    <button className={`arc${all ? ' complete' : ''} dp-${daypart()}`} onClick={onOpen} aria-label={`Today: ${headline}. Open the day.`}>
+      <svg viewBox={`0 0 ${AW} ${AH}`} className="arc-svg" aria-hidden="true">
+        <path d={`M ${xy(arcAt(0))} A ${AR} ${AR} 0 0 1 ${xy(arcAt(1440))}`} className="arc-track" />
+        <path d={`M ${xy(arcAt(0))} A ${AR} ${AR} 0 0 1 ${xy([nx, ny])}`} className="arc-gone" />
+        {Array.from({ length: 23 }, (_, k) => {
+          const h = k + 1, big = h % 6 === 0;
+          return <line key={h} x1={arcAt(h * 60, AR - 6)[0]} y1={arcAt(h * 60, AR - 6)[1]} x2={arcAt(h * 60, AR - (big ? 13 : 9))[0]} y2={arcAt(h * 60, AR - (big ? 13 : 9))[1]} className={`arc-tick${big ? ' big' : ''}`} />;
+        })}
+        {[6, 12, 18].map((h) => <text key={h} x={arcAt(h * 60, AR - 25)[0]} y={arcAt(h * 60, AR - 25)[1] + 3.5} className="arc-hour">{String(h).padStart(2, '0')}</text>)}
+        <line x1={8} y1={ACY} x2={AW - 8} y2={ACY} className="arc-horizon" />
+        {timed.map(({ sl, t }, i) => {
+          const [x, y] = arcAt(t.mins);
+          const cls = sl.status === 'done' ? 'done' : sl.status === 'missed' ? 'missed' : next && t === next.t ? 'next' : t.mins < now ? 'late' : 'todo';
+          return <circle key={i} cx={x} cy={y} r={cls === 'next' ? 6 : 5} className={`arc-star ${cls}`} />;
+        })}
+        <circle cx={nx} cy={ny} r={9} className="arc-now-glow" />
+        <circle cx={nx} cy={ny} r={3.6} className="arc-now" />
+        {labelAt && next && <text x={Math.min(AW - 18, Math.max(18, labelAt[0]))} y={labelAt[1] + 3.5} className="arc-next-label">{next.t.label}</text>}
+      </svg>
+      <span className="arc-text">
+        <span className={`arc-head${headline.length > 8 ? ' mid' : ''}`}>{all && <CrownIcon size={22} />}{headline}</span>
+        <span className="arc-sub">{sub}</span>
+        <span className="pips" aria-hidden="true">{pips.map((st, i) => <i key={i} className={`s-${st}`} />)}</span>
+      </span>
+    </button>
   );
 }
 

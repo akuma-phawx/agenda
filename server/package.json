@@ -3,14 +3,16 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Tiny API that stores the Agenda app's data in Postgres so devices can sync.",
+  "description": "The Agenda app's server: sync (Postgres), notifications, Nova, the Claude connector, the mailbox and mission control.",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
+    "imapflow": "^2.15.1",
     "pg": "^8.23.1",
     "web-push": "^4.0.0"
   }

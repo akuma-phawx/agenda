@@ -50,7 +50,7 @@ function Notifications({ f }: { f: Features }) {
       <div className="section-title"><Ic i={Bell} />notifications</div>
       <div className="card stack">
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-          Your server sends them, so they arrive even when the app is closed: a reminder before each thing with a time, Nova’s morning briefing and evening check-in (tap them to talk with Nova), and a review on Sunday evening.
+          Your server sends them, so they arrive even when the app is closed: a reminder before each thing with a time, Nova’s morning briefing and evening check-in (tap them to talk with Nova), a review on Sunday evening, and a heads-up from your inbox and your apps.
         </p>
         {blocker && !on ? <p className="banner info" style={{ margin: 0 }}>{blocker}</p> : on === false ? (
           <button className="btn primary" disabled={busy} onClick={() => run(async () => { await enablePush(f.push.publicKey, prefs); setOn(true); }, 'notifications on ✓')}>
@@ -91,6 +91,18 @@ function Notifications({ f }: { f: Features }) {
               <label className="line toggle-line">
                 <span className="nm">weekly review, Sunday 19:00</span>
                 <input type="checkbox" checked={prefs.weekly} onChange={(e) => update({ ...prefs, weekly: e.target.checked })} />
+              </label>
+              <label className="line toggle-line">
+                <span className="nm">mail that can’t wait</span>
+                <input type="checkbox" checked={prefs.mail} onChange={(e) => update({ ...prefs, mail: e.target.checked })} />
+              </label>
+              <label className="line toggle-line">
+                <span className="nm">an app goes down, comes back, or a deploy fails</span>
+                <input type="checkbox" checked={prefs.apps} onChange={(e) => update({ ...prefs, apps: e.target.checked })} />
+              </label>
+              <label className="line toggle-line">
+                <span className="nm">a new version of an app goes live</span>
+                <input type="checkbox" checked={prefs.deploys} onChange={(e) => update({ ...prefs, deploys: e.target.checked })} />
               </label>
             </div>
             <div className="row">

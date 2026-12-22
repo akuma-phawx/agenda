@@ -15,17 +15,10 @@
 @keyframes nebulaDrift { to { transform: translate(4%, -3%) rotate(8deg) scale(1.08); } }
 :root[data-theme='black'] .nebula { opacity: 0.6; }
 
-/* frosted glass so the stars show through */
-.card, .nav, .seg, .chip, .btn:not(.primary) { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-.top h1 .num { background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.btn.primary { background: linear-gradient(100deg, #8d5cff, var(--accent-2)); border-color: transparent; color: #fff; }
-.seg button.on { background: linear-gradient(100deg, #8d5cff, var(--accent-2)); color: #fff; }
-.nav-brand .num { color: var(--accent-2); }
-
 /* ---------- the orb ---------- */
 .nova-orb {
   position: fixed; z-index: 30; right: 14px;
-  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 14px);
+  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 6px);
   width: 64px; height: 64px; padding: 0; border: 0; border-radius: 50%;
   background: radial-gradient(circle, rgba(30, 14, 70, 0.9) 40%, rgba(30, 14, 70, 0) 72%);
   box-shadow: 0 0 28px rgba(141, 92, 255, 0.45), 0 0 0 1px rgba(181, 140, 255, 0.25);
@@ -34,7 +27,8 @@
 }
 .nova-orb:active { transform: scale(0.94); }
 .nova-orb .galaxy { display: block; }
-@media (min-width: 900px) { .nova-orb { right: 28px; bottom: 28px; width: 76px; height: 76px; } }
+@media (min-width: 900px) { .nova-orb { right: 28px; bottom: 28px; width: 76px; height: 76px; }
+}
 
 /* ---------- the panel ---------- */
 .nova-wrap { position: fixed; inset: 0; z-index: 200; }
@@ -42,10 +36,7 @@
 .nova-panel {
   position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column;
   padding: calc(env(safe-area-inset-top) + 10px) 14px calc(env(safe-area-inset-bottom) + 10px);
-  background:
-    radial-gradient(120% 50% at 50% 0%, rgba(110, 60, 230, 0.35), transparent 70%),
-    radial-gradient(80% 40% at 100% 100%, rgba(255, 122, 48, 0.16), transparent 70%),
-    rgba(8, 4, 24, 0.96);
+  background: radial-gradient(120% 46% at 50% 0%, rgba(110, 60, 230, 0.3), transparent 70%), rgba(7, 5, 18, 0.97);
   -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
   animation: novaIn 0.22s ease-out;
 }
@@ -55,7 +46,7 @@
 }
 .nova-head { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .nova-title { flex: 1; display: flex; flex-direction: column; }
-.nova-title h2 { margin: 0; font-size: 22px; line-height: 1.1; background: linear-gradient(90deg, #d7c2ff, var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.nova-title h2 { margin: 0; font-size: 22px; font-weight: 650; line-height: 1.1; letter-spacing: -0.02em; font-variation-settings: var(--flair); }
 .nova-title span { font-size: 12px; color: var(--muted); }
 .nova-panel.listening .nova-title span { color: var(--accent-2); }
 
@@ -64,10 +55,14 @@
 .nova-hello p { margin: 0; font-size: 19px; }
 .nova-notice { margin: 0; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255, 148, 71, 0.45); background: rgba(255, 148, 71, 0.1); font-size: 14px; }
 
-.nova-msg { max-width: 88%; padding: 10px 14px; border-radius: 16px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15.5px; }
-.nova-msg.user { align-self: flex-end; background: linear-gradient(135deg, rgba(141, 92, 255, 0.5), rgba(255, 122, 48, 0.32)); border: 1px solid rgba(181, 140, 255, 0.4); border-bottom-right-radius: 4px; }
-.nova-msg.nova { align-self: flex-start; background: var(--surface); border: 1px solid var(--line-2); border-bottom-left-radius: 4px; }
+.nova-msg { max-width: 88%; padding: 11px 15px; border-radius: 18px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15.5px; }
+.nova-msg.user { align-self: flex-end; background: color-mix(in srgb, var(--accent) 24%, var(--sheet)); border: 1px solid color-mix(in srgb, var(--accent) 36%, transparent); border-bottom-right-radius: 5px; }
+.nova-msg.nova { align-self: flex-start; background: var(--surface-2); border: 1px solid var(--line); border-bottom-left-radius: 5px; }
 .nova-msg.error { align-self: stretch; background: rgba(255, 77, 106, 0.1); border: 1px solid rgba(255, 77, 106, 0.45); font-size: 14px; }
+.nova-msg-pic { display: block; max-width: 100%; max-height: 220px; border-radius: 12px; margin-bottom: 6px; }
+.nova-msg-pic:only-child { margin-bottom: 0; }
+.nova-pic { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px; margin-top: 6px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
+.nova-pic img { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; }
 .nova-trace { margin: -4px 0; font-size: 11.5px; color: var(--faint); }
 
 .nova-approve { border: 1px solid rgba(255, 148, 71, 0.6); background: rgba(255, 148, 71, 0.08); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -86,7 +81,7 @@
 .nova-chips .chip { flex: none; }
 .nova-compose { display: flex; align-items: flex-end; gap: 8px; padding-top: 6px; }
 .nova-compose .textarea { min-height: 46px; max-height: 140px; resize: none; border-radius: 14px; }
-.nova-compose .btn.icon { width: 46px; min-height: 46px; border-radius: 14px; }
+.nova-compose .btn.icon { flex: none; width: 46px; min-height: 46px; border-radius: 14px; }
 .nova-mic {
   flex: none; width: 52px; height: 52px; border-radius: 50%; border: 0; color: #fff; font-size: 22px;
   background: radial-gradient(circle at 35% 30%, #d9b8ff, #7b4dff 55%, #3a1a8a);
@@ -96,18 +91,16 @@
 @keyframes micPulse { 50% { transform: scale(1.07); } }
 
 /* Nova on Today */
-.nova-card { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; border-color: rgba(181, 140, 255, 0.35); background: linear-gradient(120deg, rgba(110, 60, 230, 0.22), rgba(255, 122, 48, 0.1)), var(--surface); }
-.nova-card button { border: 0; background: none; padding: 0; text-align: left; display: flex; flex-direction: column; gap: 4px; color: inherit; }
-.nova-card-main span:last-child { font-size: 15px; }
 
 /* ---------- get started ---------- */
 .gs-intro { display: flex; gap: 16px; align-items: center; margin-bottom: 16px; }
 .gs-intro h2 { margin: 0 0 4px; font-size: 20px; }
 .gs-intro p { margin: 0 0 10px; }
-@media (max-width: 520px) { .gs-intro { flex-direction: column; text-align: center; } .gs-intro .btn { width: 100%; } }
+@media (max-width: 520px) { .gs-intro { flex-direction: column; text-align: center; } .gs-intro .btn { width: 100%; }
+}
 .gs-bar { display: block; height: 8px; border-radius: 8px; background: rgba(181, 140, 255, 0.14); overflow: hidden; margin: 6px 0; }
 .gs-bar.sm { height: 5px; width: 100%; }
-.gs-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #8d5cff, var(--accent-2)); transition: width 0.4s ease; }
+.gs-bar span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.4s ease; }
 .gs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .gs-area { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; color: inherit; font: inherit; cursor: pointer; }
 .gs-area:hover { border-color: var(--line-2); }
@@ -132,12 +125,9 @@ details.more.inline[open] { display: flex; flex-direction: column; gap: 10px; }
 /* plans: travel / house switch */
 .plans-switch { display: flex; justify-content: center; padding-top: 4px; }
 .plans-switch .seg button { font-size: 13px; padding: 8px 16px; }
-.nova-card-main strong { font-size: 16px; }
-.nova-card-text { color: var(--muted); font-size: 14.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* ---------- modern: bigger Today headline with a soft gradient ---------- */
-.hero-head { background: linear-gradient(95deg, var(--text) 30%, var(--accent) 75%, var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: 2px; }
-.hero.complete .hero-head { background: linear-gradient(95deg, #fff3c4, var(--s-star)); -webkit-background-clip: text; background-clip: text; }
+
 .nova-orb.complete { box-shadow: 0 0 34px rgba(255, 205, 90, 0.45), 0 0 0 1px rgba(255, 215, 116, 0.45); }
 :root[data-palette='mono'] .nova-orb.complete { box-shadow: 0 0 34px rgba(255, 255, 255, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.5); }
 
@@ -169,13 +159,8 @@ main.app { view-transition-name: page; }
 .item.swipe[data-far='left'] .sw-left .near { display: none; }
 
 /* ---------- modern: things Nova noticed, on Today ---------- */
-.nova-hints { display: flex; flex-direction: column; gap: 6px; margin: -4px 0 12px; }
-.nova-hint { display: flex; align-items: stretch; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); animation: hintIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
-.nova-hint:nth-child(2) { animation-delay: 0.06s; } .nova-hint:nth-child(3) { animation-delay: 0.12s; }
+
 @keyframes hintIn { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
-.nova-hint-main { flex: 1; display: flex; gap: 8px; align-items: baseline; text-align: left; padding: 10px 12px; border: 0; background: none; color: var(--text); font: 14px/1.4 var(--sans); }
-.nova-hint-main span { color: var(--accent-2); }
-.nova-hint-x { border: 0; background: none; color: var(--faint); padding: 0 12px; }
 
 /* ---------- modern: answers as cards ---------- */
 .nova-viz { align-self: stretch; border: 1px solid var(--line-2); border-radius: 16px; background: var(--surface); padding: 12px; animation: hintIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
@@ -189,7 +174,7 @@ main.app { view-transition-name: page; }
 .mv-top b { font-size: 20px; letter-spacing: -0.02em; }
 .mv-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) auto; gap: 8px; align-items: center; font-size: 13px; }
 .mv-bar { height: 8px; border-radius: 8px; background: var(--line); overflow: hidden; }
-.mv-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+.mv-bar span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .goals-viz { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .gv-row { display: flex; gap: 8px; align-items: center; }
 .gv-title { flex: 1; }
@@ -198,16 +183,16 @@ main.app { view-transition-name: page; }
 
 /* ---------- modern: ⌘K command bar ---------- */
 .cmd-wrap { position: fixed; inset: 0; z-index: 250; display: flex; justify-content: center; align-items: flex-start; padding: 12vh 14px 0; }
-.cmd { position: relative; z-index: 1; width: min(560px, 100%); border-radius: 18px; border: 1px solid var(--line-2); background: color-mix(in srgb, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); overflow: hidden; animation: novaIn 0.18s ease-out; }
-.cmd input { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); font: 18px var(--sans); padding: 16px 18px; outline: none; }
+.cmd { position: relative; z-index: 1; width: min(560px, 100%); border-radius: 22px; border: 1px solid var(--line-2); background: color-mix(in srgb, var(--sheet) 92%, transparent); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); overflow: hidden; animation: novaIn 0.18s ease-out; }
+.cmd input { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); font: 18px var(--sans); padding: 18px 20px; outline: none; }
 .cmd-list { list-style: none; margin: 0; padding: 6px; max-height: 50vh; overflow-y: auto; }
 .cmd-list button { width: 100%; display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 0; border-radius: 10px; background: none; color: var(--text); font: 15px var(--sans); text-align: left; }
 .cmd-list button.on { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .cmd-note { margin: 8px 18px 0; color: var(--danger); font-size: 13px; }
 .cmd-foot { margin: 0; padding: 8px 18px 12px; font-size: 11px; }
-.nav-cmd .ico { font-size: 11px; }
-.btn.icon.live-on { background: linear-gradient(100deg, #8d5cff, var(--accent-2)); color: #fff; border-color: transparent; animation: micPulse 1.4s ease-in-out infinite; }
-:root[data-palette='mono'] .btn.icon.live-on { background: linear-gradient(100deg, #fff, #9e9e9e); color: #0a0a0a; }
+
+.btn.icon.live-on { background: var(--accent-2); color: #1d0e00; border-color: transparent; animation: micPulse 1.4s ease-in-out infinite; }
+:root[data-palette='mono'] .btn.icon.live-on { background: #fff; color: #0a0a0a; }
 
 /* voice mode: the mic glows while the conversation is on */
 .nova-mic.voice { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-2) 55%, transparent), 0 0 28px rgba(255, 148, 71, 0.55); }
