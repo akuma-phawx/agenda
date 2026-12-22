@@ -30,7 +30,7 @@ export default defineConfig({
       manifest: {
         name: 'Nova · agenda',
         short_name: 'Nova',
-        description: 'Personal life plan with Nova, your assistant: days, goals, money, travel.',
+        description: 'Your life in one place, with Nova: your days, inbox, apps, goals, money and travel.',
         theme_color: '#020107',
         background_color: '#020107',
         display: 'standalone',

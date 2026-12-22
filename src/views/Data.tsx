@@ -7,7 +7,8 @@ import { Sheet } from '../ui';
 import { disconnectSync, syncOn } from '../sync';
 import { SyncSection } from './Sync';
 import { ServerExtras } from './Extras';
-import { Check, ChevronLeft, ChevronRight, Cloud, Download, Hourglass, Ic, Trash2, TriangleAlert, Upload } from '../icons';
+import { ConnectionsSection } from './Connections';
+import { Check, ChevronRight, Cloud, Download, Hourglass, Ic, Trash2, TriangleAlert, Upload } from '../icons';
 import { Moon } from 'lucide-react';
 import { isBlack, palette, setBlack, setPalette, type Palette } from '../theme';
 
@@ -16,7 +17,7 @@ const OnOff = ({ on, unknown }: { on?: boolean | null; unknown?: boolean }) =>
   unknown || on == null ? <span className="tag">unknown</span> : on ? <span className="tag ok"><Ic i={Check} />on</span> : <span className="tag">off</span>;
 import { useToast } from '../ui';
 
-export function Data({ onBack }: { onBack: () => void }) {
+export function Data() {
   const s = useApp();
   const file = useRef<HTMLInputElement>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
@@ -69,7 +70,9 @@ export function Data({ onBack }: { onBack: () => void }) {
 
   return (
     <>
-      <header className="top data-page"><h1><span className="num">06</span>data</h1><button className="btn" onClick={onBack}><Ic i={ChevronLeft} />today</button></header>
+      <header className="top data-page"><h1>settings</h1></header>
+
+      <ConnectionsSection />
 
       <div className="card stack">
         <div className="data-head">

@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
-import { flushSync } from 'react-dom';
+import { Fragment, useEffect } from 'react';
+import { Activity, CalendarDays, Inbox as InboxIcon, Map as MapIcon, Orbit, Sparkles, Sun, Target, Wallet, type LucideIcon } from 'lucide-react';
 import { useReady } from './store';
 import { useSync } from './sync';
 import { UndoBar } from './ui';
-import { CalendarDays, Ic, Settings, Sun, Target, Wallet } from './icons';
-import type { LucideIcon } from 'lucide-react';
+import { ChevronLeft, Ic, Settings } from './icons';
+import { DOCK, UNDER_LIFE, dockOf, go, useTab, type Tab } from './nav';
+import { pulse } from './remote';
 import { Calendar } from './views/Calendar';
 import { Goals } from './views/Goals';
 import { Money } from './views/Money';
@@ -12,47 +13,49 @@ import { Data } from './views/Data';
 import { Today } from './views/Today';
 import { Plans } from './views/Plans';
 import { GetStarted } from './views/GetStarted';
+import { Inbox } from './views/Inbox';
+import { Apps } from './views/Apps';
+import { Life } from './views/Life';
 import { NovaOrb, NovaPanel } from './nova/Nova';
 import { showBriefing, startCheckin } from './nova/brain';
 import { Cosmos } from './nova/Cosmos';
 import { CommandBar } from './nova/CommandBar';
-import { Map as MapIcon, Sparkles } from 'lucide-react';
 
-type Tab = 'today' | 'cal' | 'goals' | 'money' | 'plans' | 'data' | 'me';
-const TABS: { id: Tab; ico: LucideIcon; label: string }[] = [
-  { id: 'today', ico: Sun, label: 'today' },
-  { id: 'cal', ico: CalendarDays, label: 'agenda' },
-  { id: 'goals', ico: Target, label: 'goals' },
-  { id: 'money', ico: Wallet, label: 'money' },
-  { id: 'plans', ico: MapIcon, label: 'plans' },
-];
+const META: Record<Tab, { ico: LucideIcon; label: string }> = {
+  today: { ico: Sun, label: 'today' },
+  cal: { ico: CalendarDays, label: 'agenda' },
+  inbox: { ico: InboxIcon, label: 'inbox' },
+  apps: { ico: Activity, label: 'apps' },
+  life: { ico: Orbit, label: 'life' },
+  goals: { ico: Target, label: 'goals' },
+  money: { ico: Wallet, label: 'money' },
+  plans: { ico: MapIcon, label: 'travel & house' },
+  me: { ico: Sparkles, label: 'about you' },
+  data: { ico: Settings, label: 'settings' },
+};
 
 export function App() {
   const ready = useReady();
-  const [tab, setTab] = useState<Tab>(() => {
-    const t = sessionStorage.getItem('tab');
-    if (t === 'house' || t === 'travel') { sessionStorage.setItem('plans', t); return 'plans'; } // the old tabs live under plans now
-    return (t as Tab) || 'today';
-  });
-  const go = (t: Tab) => {
-    const swap = () => { setTab(t); sessionStorage.setItem('tab', t); window.scrollTo(0, 0); };
-    // a smooth slide between tabs where the browser can (View Transitions), in the direction you're going
-    const order: Tab[] = ['today', 'cal', 'goals', 'money', 'plans', 'me', 'data'];
-    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
-    if (!doc.startViewTransition || t === tab || matchMedia('(prefers-reduced-motion: reduce)').matches) return swap();
-    document.documentElement.dataset.vt = order.indexOf(t) > order.indexOf(tab) ? 'fwd' : 'back';
-    doc.startViewTransition(() => flushSync(swap));
-  };
+  const tab = useTab();
+  const p = pulse.use(90_000).data;
+  const lit = dockOf(tab);
+  const needs = p?.mail?.needs ?? 0;
+  const trouble = p?.apps?.issues.length ?? 0;
 
-  // Tapping Nova's notification: "?nova=briefing" when the app opens, or a message from the service worker when it's already open.
+  // Tapping a notification: "?nova=briefing" opens Nova, "?open=apps" a tab. Either as the app opens, or as a
+  // message from the service worker when it's already open.
   useEffect(() => {
     if (!ready) return;
     const handle = (href: string) => {
-      const what = new URL(href, location.href).searchParams.get('nova');
+      const q = new URL(href, location.href).searchParams;
+      const what = q.get('nova');
       if (what === 'briefing') void showBriefing();
       if (what === 'checkin') startCheckin();
+      const open = q.get('open');
+      if (open && open in META) go(open as Tab);
     };
-    if (new URLSearchParams(location.search).has('nova')) {
+    const q = new URLSearchParams(location.search);
+    if (q.has('nova') || q.has('open')) {
       handle(location.href);
       history.replaceState(null, '', location.pathname + location.hash);
     }
@@ -61,18 +64,24 @@ export function App() {
     return () => navigator.serviceWorker?.removeEventListener('message', onMsg);
   }, [ready]);
 
+  const badge = (t: Tab) => (t === 'inbox' && needs ? <span className="dock-badge">{needs > 9 ? '9+' : needs}</span> : t === 'apps' && trouble ? <span className="dock-badge bad" aria-label={`${trouble} with a problem`}>!</span> : null);
+
   return (
     <>
       <Cosmos />
-      <main className="app">
+      <main className={`app tab-${tab}`}>
         {!ready ? <div className="splash">loading…</div> : (
           <>
-            {tab === 'today' && <Today openData={() => go('data')} openGetStarted={() => go('me')} />}
+            {UNDER_LIFE.includes(tab) && <button className="back" onClick={() => go('life')}><Ic i={ChevronLeft} />life</button>}
+            {tab === 'today' && <Today />}
             {tab === 'cal' && <Calendar />}
+            {tab === 'inbox' && <Inbox />}
+            {tab === 'apps' && <Apps />}
+            {tab === 'life' && <Life />}
             {tab === 'goals' && <Goals />}
             {tab === 'money' && <Money />}
             {tab === 'plans' && <Plans />}
-            {tab === 'data' && <Data onBack={() => go('today')} />}
+            {tab === 'data' && <Data />}
             {tab === 'me' && <GetStarted />}
           </>
         )}
@@ -80,28 +89,31 @@ export function App() {
       <UndoBar />
       {ready && <NovaOrb />}
       {ready && <NovaPanel onGetStarted={() => go('me')} />}
-      {ready && <CommandBar go={go} />}
-      <nav className="nav">
-        <div className="nav-brand" aria-hidden="true"><img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="brand-mark" /><span className="num">~/</span>nova</div>
-        {TABS.map((t) => (
-          <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
-            <span className="ico"><Ic i={t.ico} /></span>
-            {t.label}
-          </button>
-        ))}
-        <button className="nav-extra nav-cmd" onClick={() => dispatchEvent(new Event('open-command-bar'))} aria-label="Command bar">
-          <span className="ico mono">⌘K</span>
-          quick command
-        </button>
-        <button className={`nav-extra nav-me${tab === 'me' ? ' on' : ''}`} onClick={() => go('me')} aria-current={tab === 'me' ? 'page' : undefined}>
-          <span className="ico"><Ic i={Sparkles} /></span>
-          get started
-        </button>
-        <button className={`nav-extra${tab === 'data' ? ' on' : ''}`} onClick={() => go('data')} aria-current={tab === 'data' ? 'page' : undefined}>
-          <span className="ico"><Ic i={Settings} /></span>
-          data & backup
-          <SyncDot />
-        </button>
+      {ready && <CommandBar />}
+      <nav className="nav" aria-label="Main">
+        <div className="nav-brand" aria-hidden="true"><img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="brand-mark" />nova</div>
+        <div className="dock">
+          {DOCK.map((t) => (
+            <Fragment key={t}>
+              <button className={`dock-btn${lit === t ? ' on' : ''}`} onClick={() => go(t)} aria-current={lit === t ? 'page' : undefined}>
+                <span className="ico"><Ic i={META[t].ico} />{badge(t)}</span>
+                <span className="dock-label">{META[t].label}</span>
+              </button>
+              {t === 'life' && (
+                <div className="nav-sub">
+                  {(['goals', 'money', 'plans'] as Tab[]).map((s) => (
+                    <button key={s} className={tab === s ? 'on' : ''} onClick={() => go(s)} aria-current={tab === s ? 'page' : undefined}>{META[s].label}</button>
+                  ))}
+                </div>
+              )}
+            </Fragment>
+          ))}
+        </div>
+        <div className="nav-foot">
+          <button className="nav-extra" onClick={() => dispatchEvent(new Event('open-command-bar'))}><span className="ico kbd">⌘K</span>search or add</button>
+          <button className={`nav-extra${tab === 'me' ? ' on' : ''}`} onClick={() => go('me')}><span className="ico"><Ic i={Sparkles} /></span>about you</button>
+          <button className={`nav-extra${tab === 'data' ? ' on' : ''}`} onClick={() => go('data')}><span className="ico"><Ic i={Settings} /></span>settings<SyncDot /></button>
+        </div>
       </nav>
     </>
   );

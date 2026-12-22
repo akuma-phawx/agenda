@@ -1,18 +1,33 @@
 /** The galaxy orb on every screen, and the Nova panel it opens. */
 import { useEffect, useRef, useState } from 'react';
-import { Mic, RotateCcw, SendHorizontal, Volume2, VolumeX, X } from 'lucide-react';
+import { ImagePlus, Mic, RotateCcw, SendHorizontal, Volume2, VolumeX, X } from 'lucide-react';
 import { Ic } from '../icons';
 import { syncOn } from '../sync';
-import { ask, startCheckin, closeNova, decide, isVoiceOn, newChat, novaStatus, openNova, setPhase, setVoiceOn, showError, toggleItem, useNova, novaSnapshot, type Entry } from './brain';
+import { ask, startCheckin, closeNova, decide, isVoiceOn, newChat, novaStatus, openNova, setPhase, setVoiceOn, showError, toggleItem, useNova, novaSnapshot, type Entry, type Picture } from './brain';
+import { pulse } from '../remote';
 import { canListen, listen, stopSpeaking, unlockAudio } from './voice';
 import { Galaxy, type Mood } from './Galaxy';
 import { NovaCardView } from './Cards';
 import { getDay, isFilled, useApp } from '../store';
 import { today } from '../dates';
 import { daypart } from '../views/Hero';
+import { totalProgress } from '../profile';
 
 const PHASE_TXT = { idle: 'standing by', listening: 'listening…', thinking: 'thinking…', speaking: 'speaking · tap the mic to interrupt' } as const;
 
+/** A photo or screenshot, made small enough to send (longest side 1568 px, JPEG). */
+async function shrink(file: File): Promise<Picture> {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, 1568 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+  const url = c.toDataURL('image/jpeg', 0.85);
+  return { media_type: 'image/jpeg', data: url.slice(url.indexOf(',') + 1), url };
+}
+
+const INBOX_CHIP: [string, string] = ['✉️ inbox', 'What in my inbox needs me? The short version, most urgent first.'];
+const APPS_CHIP: [string, string] = ['🛰️ my apps', 'How are my apps doing? Anything down, failing or deploying right now?'];
 const CHIPS: [string, string][] = [
   ['☀️ briefing', 'Give me my briefing for today: what is planned, what is left over, birthdays and goals that need attention, and one suggestion.'],
   ['🌙 plan tomorrow', 'Help me plan tomorrow. Look at what is already planned and what is left over from this week, then suggest items and add the ones I approve.'],
@@ -44,7 +59,11 @@ export function NovaOrb() {
 export function NovaPanel({ onGetStarted }: { onGetStarted: () => void }) {
   const { open, phase, entries, busy } = useNova();
   const mood = useDayMood();
+  const profile = useApp().profile;
   const [draft, setDraft] = useState('');
+  const [pic, setPic] = useState<Picture | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const outside = pulse.use(120_000).data;
   const [status, setStatus] = useState<{ ai: boolean; tts: string | null } | null | 'checking'>('checking');
   const stopRef = useRef<(() => void) | null>(null);
   // voice mode, like a phone call: tap the mic once, talk, and Nova answers when you pause, then listens again.
@@ -111,10 +130,12 @@ export function NovaPanel({ onGetStarted }: { onGetStarted: () => void }) {
 
   const send = (text = draft) => {
     unlockAudio();
-    if (!text.trim()) return;
+    if (!text.trim() && !pic) return;
     setDraft('');
-    void ask(text);
+    void ask(text, undefined, pic ?? undefined);
+    setPic(null);
   };
+  const chips = [...(outside?.mail ? [INBOX_CHIP] : []), ...(outside?.apps ? [APPS_CHIP] : []), ...CHIPS];
 
   const tapMic = () => {
     unlockAudio();
@@ -126,7 +147,7 @@ export function NovaPanel({ onGetStarted }: { onGetStarted: () => void }) {
   };
 
   const notice = !syncOn()
-    ? 'Nova lives on your own server. Connect it first: ⚙ data → server sync.'
+    ? 'Nova lives on your own server. Connect it first: life → settings → server sync.'
     : status === null ? 'Can’t reach your server right now.'
     : status !== 'checking' && !status.ai ? 'Nova isn’t switched on yet: add ANTHROPIC_API_KEY to the server (README → Nova).'
     : null;
@@ -154,7 +175,7 @@ export function NovaPanel({ onGetStarted }: { onGetStarted: () => void }) {
             <div className="nova-hello">
               <Galaxy phase={phase} size={180} particles={900} mood={mood} />
               <p>{greeting()}. What can I do for you?</p>
-              <button className="btn primary wrap" onClick={() => { closeNova(); onGetStarted(); }}>✨ get started: teach Nova about you</button>
+              {totalProgress(profile).pct < 60 && <button className="btn wrap" onClick={() => { closeNova(); onGetStarted(); }}>tell me about yourself first</button>}
             </div>
           )}
           {entries.map((e) => <Bubble key={e.id} e={e} />)}
@@ -162,11 +183,18 @@ export function NovaPanel({ onGetStarted }: { onGetStarted: () => void }) {
 
         <div className="nova-chips">
           {new Date().getHours() >= 17 && <button className="chip" disabled={busy} onClick={() => { unlockAudio(); startCheckin(); }}>🌙 check-in</button>}
-          {CHIPS.map(([label, prompt]) => (
+          {chips.map(([label, prompt]) => (
             <button key={label} className="chip" disabled={busy} onClick={() => send(prompt)}>{label}</button>
           ))}
         </div>
 
+        {pic && (
+          <div className="nova-pic">
+            <img src={pic.url} alt="The picture you added" />
+            <span className="hint">Nova will look at this. Add a question, or just send it.</span>
+            <button className="btn icon sm" onClick={() => setPic(null)} aria-label="Remove the picture"><Ic i={X} /></button>
+          </div>
+        )}
         <form className="nova-compose" onSubmit={(e) => { e.preventDefault(); send(); }}>
           {canListen() && (
             <button type="button" className={`nova-mic${phase === 'listening' ? ' on' : ''}${voice ? ' voice' : ''}`} onClick={tapMic} disabled={busy && !voice} aria-label={voice ? 'End voice conversation' : 'Talk to Nova'}>
@@ -177,11 +205,18 @@ export function NovaPanel({ onGetStarted }: { onGetStarted: () => void }) {
             className="textarea"
             rows={1}
             value={draft}
-            placeholder={phase === 'listening' ? 'listening… I’ll answer when you pause' : voice ? 'voice mode on · tap the mic to end' : 'ask Nova anything, or tap the mic and talk'}
+            placeholder={phase === 'listening' ? 'listening…' : voice ? 'tap the mic to end' : 'ask Nova anything'}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
           />
-          <button type="submit" className="btn primary icon" disabled={busy || !draft.trim()} aria-label="Send"><Ic i={SendHorizontal} /></button>
+          <input ref={fileRef} type="file" accept="image/*" hidden onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (!f) return;
+            try { setPic(await shrink(f)); } catch { showError('That picture could not be read. Try a photo or a screenshot.'); }
+          }} />
+          <button type="button" className="btn icon" onClick={() => fileRef.current?.click()} disabled={busy} aria-label="Add a photo or screenshot for Nova to read"><Ic i={ImagePlus} /></button>
+          <button type="submit" className="btn primary icon" disabled={busy || (!draft.trim() && !pic)} aria-label="Send"><Ic i={SendHorizontal} /></button>
         </form>
       </section>
     </div>
@@ -217,7 +252,7 @@ function Bubble({ e }: { e: Entry }) {
   }
   if (e.kind === 'trace') return <p className="nova-trace mono">› {e.text}</p>;
   if (e.kind === 'card') return <NovaCardView spec={e.card} />;
-  return <div className={`nova-msg ${e.kind}`}>{e.text || (e.kind === 'nova' ? '…' : '')}</div>;
+  return <div className={`nova-msg ${e.kind}`}>{e.kind === 'user' && e.image && <img className="nova-msg-pic" src={e.image} alt="" />}{e.text || (e.kind === 'nova' ? '…' : '')}</div>;
 }
 
 const greeting = () => {

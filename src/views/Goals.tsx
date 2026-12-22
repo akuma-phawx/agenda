@@ -19,7 +19,7 @@ export function Goals() {
   return (
     <>
       <header className="top">
-        <h1><span className="num">02</span>{view === 'goals' ? 'goals' : 'birthdays'}</h1>
+        <h1>{view === 'goals' ? 'goals' : 'birthdays'}</h1>
         <div className="seg">
           <button className={view === 'goals' ? 'on' : ''} onClick={() => set('goals')}>goals</button>
           <button className={view === 'bdays' ? 'on' : ''} onClick={() => set('bdays')} aria-label="Birthdays"><Ic i={Cake} /></button>

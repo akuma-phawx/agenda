@@ -57,7 +57,7 @@ export function GetStarted() {
   return (
     <>
       <header className="top">
-        <h1><span className="num">✦</span>get started</h1>
+        <h1>about you</h1>
       </header>
 
       <div className="card gs-intro">
@@ -99,7 +99,7 @@ function AreaView({ area, p, back }: { area: Area; p: Profile; back: () => void 
     <>
       <header className="top">
         <button className="btn icon" onClick={back} aria-label="Back to all areas"><Ic i={ChevronLeft} /></button>
-        <h1 style={{ flex: 1 }}><span className="num">{area.emoji}</span>{area.name.toLowerCase()}</h1>
+        <h1 style={{ flex: 1 }}>{area.emoji} {area.name.toLowerCase()}</h1>
       </header>
       <p className="muted">{area.blurb}</p>
       <div className="row" style={{ margin: '10px 0 18px' }}>

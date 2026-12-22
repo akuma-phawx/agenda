@@ -28,7 +28,7 @@ export function Money() {
   return (
     <>
       <header className="top">
-        <h1><span className="num">03</span>money</h1>
+        <h1>money</h1>
       </header>
       <Flow />
     </>
