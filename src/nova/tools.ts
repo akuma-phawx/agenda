@@ -7,11 +7,13 @@
  *   approve or skip in the Nova panel. Approved ones go through mutate(), so they sync and can be undone.
  */
 import { addDays, START, today } from '../dates';
+import { answer, best, mark as markDay, run, type Answer } from '../habits';
+import { byTime, MAX_MEALS, mins } from '../meals';
 import { appsData, mailData, pulse } from '../remote';
 import { api, syncOn } from '../sync';
-import { clearFutureRepeats, emptyDay, emptySlot, fillRecurring, getState, isFilled, uid, weekday } from '../store';
+import { clearFutureRepeats, emptyDay, emptySlot, fillRecurring, getState, isFilled, MAX_HABITS, uid, weekday } from '../store';
 import { AREAS, AREA_BY_ID, isArea, profileText, questionById } from '../profile';
-import type { Day, MarkKind, State } from '../types';
+import type { Day, Habit, MarkKind, State } from '../types';
 import { SLOTS } from '../types';
 
 // ---------------------------------------------------------------- context
@@ -29,6 +31,13 @@ const dayLine = (s: State, date: string) => {
 };
 
 const sum = (xs: { amount: number }[]) => xs.reduce((a, x) => a + (Number(x.amount) || 0), 0);
+
+const ANSWER_TXT: Record<Answer, string> = { kept: 'kept', slipped: 'slipped', open: 'no answer' };
+/** One habit for Nova: where it stands and the last two weeks, a letter a day (K kept, S slipped, - no answer, . before it started). */
+const habitLine = (h: Habit, t: string) => {
+  const days = Array.from({ length: 14 }, (_, i) => addDays(t, i - 13)).map((d) => (d < h.since ? '.' : { kept: 'K', slipped: 'S', open: '-' }[answer(h, d)])).join('');
+  return `[${h.id}] ${h.name} · since ${h.since} · ${run(h, t)} days in a row (longest ${best(h)}) · today: ${t < h.since ? 'not started' : ANSWER_TXT[answer(h, t)]} · last 14 days, oldest first: ${days}`;
+};
 
 export function agendaContext(s: State) {
   const t = today();
@@ -71,6 +80,9 @@ export function agendaContext(s: State) {
 
   if (s.recurring.length) out.push('REPEATING ITEMS: ' + s.recurring.map((r) => `[${r.id}] "${r.text}" on ${r.days.map((d) => DOW[d]).join('/')}${r.paused ? ' (paused)' : ''}`).join('; '));
   if (s.settings.kgGoal) out.push(`Weight goal: ${s.settings.kgGoal} kg.`);
+  const meals = byTime(s.settings.meals);
+  if (meals.length) out.push(`\nMEAL WINDOWS (the same every day): ${meals.map((m) => `${m.name} ${m.from}–${m.to}`).join(', ')}.`);
+  if (s.habits.length) out.push('\nHABITS (answered once a day):\n' + s.habits.map((h) => `- ${habitLine(h, t)}`).join('\n'));
   return out.join('\n');
 }
 
@@ -114,6 +126,8 @@ BEING RIGHT (this matters more than sounding smooth)
 - To change an existing agenda item, pass part of its text as \`match\` (more reliable than the slot number).
 - Agenda items are short texts, often with a time and an emoji first, like "💪 18:00 gym". A day holds at most ${SLOTS} items.
 - Dates are YYYY-MM-DD. The agenda starts on ${START}.
+- Meal windows (in the data when the user has them) are the same every day and stay free: don't put a timed item inside one unless the user asks for that time. If they do, do it and say in a few words that it sits in that window. set_meal_window changes one.
+- Habits are answered once a day: kept or slipped. Record a day with mark_habit only from what the user tells you about that day; never assume a day was kept. A slip gets recorded plainly, with no lecture and no pep talk.
 
 OUTSIDE THE AGENDA (only when these tools are listed)
 - The user's mailbox: inbox, read_email, search_email. Their own apps on DigitalOcean and other watched addresses: apps_status, app_logs, app_history. The data below says in a line how both are doing; call the tool before giving details.
@@ -193,7 +207,7 @@ const fmt = (v: unknown) => (v == null || v === '' ? '—' : Array.isArray(v) ? 
 
 // ---------------------------------------------------------------- read tools
 
-const SECTIONS = ['goals', 'birthdays', 'budget', 'transactions', 'owed', 'house', 'travel', 'recurring', 'marks', 'settings', 'profile'] as const;
+const SECTIONS = ['goals', 'birthdays', 'budget', 'transactions', 'owed', 'house', 'travel', 'recurring', 'marks', 'settings', 'profile', 'habits'] as const;
 
 const READ: ReadTool[] = [
   {
@@ -394,6 +408,12 @@ const COLLS: Record<string, Coll> = {
       fillRecurring(x);
     },
   },
+  habits: {
+    label: 'habit', required: ['name'],
+    fields: { name: 's', since: 'd' }, // the answers themselves go through mark_habit
+    defaults: { since: today() },
+    list: (s) => s.habits as unknown as Json[], name: (x) => String(x.name),
+  },
 };
 const COLL_NAMES = Object.keys(COLLS);
 
@@ -405,6 +425,7 @@ const listRef = (x: State, c: string): Json[] => {
     case 'transactions': return x.transactions as unknown as Json[];
     case 'trips': return x.travel.trips as unknown as Json[];
     case 'recurring': return x.recurring as unknown as Json[];
+    case 'habits': return x.habits as unknown as Json[];
     default: return fail('unknown collection');
   }
 };
@@ -442,6 +463,7 @@ const LIST_TOOLS: WriteTool[] = [
       if (!existing) for (const r of c.required) if (changes[r] == null || changes[r] === '') fail(`${r} is required`);
       if (cname === 'birthdays') { const m = (changes.month ?? existing?.month) as number, d = (changes.day ?? existing?.day) as number; if (m < 1 || m > 12 || d < 1 || d > 31) fail('month/day out of range'); }
       if (cname === 'trips' && String(changes.to ?? existing?.to) < String(changes.from ?? existing?.from)) fail('trip ends before it starts');
+      if (cname === 'habits' && !existing && s.habits.length >= MAX_HABITS) fail(`that is the most habits the app tracks (${MAX_HABITS})`);
       if (!Object.keys(changes).length) fail('nothing to change');
       const lines: [string, string][] = existing
         ? Object.entries(changes).filter(([f, v]) => JSON.stringify(existing[f]) !== JSON.stringify(v)).map(([f, v]) => [f, `${fmt(existing[f])} → ${fmt(v)}`])
@@ -459,7 +481,7 @@ const LIST_TOOLS: WriteTool[] = [
             if (k >= 0) list[k] = { ...list[k], ...changes };
             c.after?.(x, id!, false);
           } else {
-            list.push({ ...c.defaults, ...changes, id: newId, ...(cname === 'recurring' ? { filledUntil: addDays(today(), -1) } : {}) });
+            list.push({ ...c.defaults, ...changes, id: newId, ...(cname === 'recurring' ? { filledUntil: addDays(today(), -1) } : {}), ...(cname === 'habits' ? { since: changes.since ?? today(), log: {} } : {}) });
             c.after?.(x, newId, true);
           }
         },
@@ -573,6 +595,69 @@ const MONEY_TOOLS: WriteTool[] = [
   },
 ];
 
+// ---------------------------------------------------------------- write tools: habits and meal windows
+
+/** A habit by id, or by (part of) its name. On a miss the error lists the habits there are. */
+function findHabit(s: State, ref: unknown): Habit {
+  const r = typeof ref === 'string' ? ref.trim() : '';
+  const all = s.habits.map((h) => `${h.name} [${h.id}]`).join(', ') || 'none yet (add one with upsert, collection habits)';
+  if (!r) fail(`which habit? There are: ${all}`);
+  const low = r.toLowerCase();
+  return s.habits.find((h) => h.id === r) ?? s.habits.find((h) => h.name.toLowerCase() === low) ?? s.habits.find((h) => h.name.toLowerCase().includes(low)) ?? fail(`no habit "${r}". There are: ${all}`);
+}
+const HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const DAILY_TOOLS: WriteTool[] = [
+  {
+    name: 'mark_habit',
+    description: 'Record one day of a habit: kept, slipped, or clear (take the answer away). `habit` is its id or name; the date is today when left out. Only from what the user said about that day.',
+    input_schema: obj({ habit: str('id or name'), state: en(['kept', 'slipped', 'clear']), date: str('YYYY-MM-DD, today when left out') }, ['habit', 'state']),
+    plan: (i, s) => {
+      const h = findHabit(s, i.habit), t = today();
+      const d = i.date == null || i.date === '' ? t : date(i.date);
+      if (d > t) fail(`${d} is not here yet`);
+      const to: Answer = i.state === 'kept' ? 'kept' : i.state === 'slipped' ? 'slipped' : i.state === 'clear' ? 'open' : fail('state is kept, slipped or clear');
+      const was: Answer = d < h.since ? 'open' : answer(h, d);
+      if (was === to) fail(`${h.name} on ${d} is already ${to === 'open' ? 'without an answer' : to}`);
+      return {
+        title: `${h.name}: ${d === t ? 'today' : d === addDays(t, -1) ? 'yesterday' : d}`,
+        lines: [['Answer', `${ANSWER_TXT[was]} → ${ANSWER_TXT[to]}`]],
+        apply: (x) => { const k = x.habits.findIndex((y) => y.id === h.id); if (k < 0) fail('that habit is gone'); x.habits[k] = markDay(x.habits[k], d, to); },
+        after: (x) => { const now = x.habits.find((y) => y.id === h.id); return now ? habitLine(now, t) : ''; },
+      };
+    },
+  },
+  {
+    name: 'set_meal_window',
+    description: 'Add a meal window, change one (matched by name), or remove it. The same every day. Times are 24-hour HH:MM and the end is after the start.',
+    input_schema: obj({ name: str('e.g. lunch'), from: str('HH:MM'), to: str('HH:MM'), remove: bool('true to remove this window') }, ['name']),
+    plan: (i, s) => {
+      const name = text(i.name, 'name', 24).toLowerCase();
+      const cur = s.settings.meals.find((m) => m.name.toLowerCase() === name);
+      const show = (m: { from: string; to: string }) => `${m.from}–${m.to}`;
+      if (i.remove === true) {
+        if (!cur) fail(`no meal window called "${name}"`);
+        return { title: `Remove the ${name} window`, lines: [['Was', show(cur!)]], apply: (x) => { x.settings.meals = x.settings.meals.filter((m) => m.id !== cur!.id); } };
+      }
+      const from = typeof i.from === 'string' && HM_RE.test(i.from) ? i.from : cur?.from ?? fail('from must be HH:MM');
+      const to = typeof i.to === 'string' && HM_RE.test(i.to) ? i.to : cur?.to ?? fail('to must be HH:MM');
+      if (!(mins(to) > mins(from))) fail('the window has to end after it starts');
+      if (cur && cur.from === from && cur.to === to) fail(`${name} is already ${show(cur)}`);
+      if (!cur && s.settings.meals.length >= MAX_MEALS) fail(`that is the most meal windows the app holds (${MAX_MEALS})`);
+      const id = uid();
+      return {
+        title: cur ? `Move the ${name} window` : `Add a ${name} window`,
+        lines: [[cur ? 'Window' : 'From, to', cur ? `${show(cur)} → ${show({ from, to })}` : show({ from, to })]],
+        apply: (x) => {
+          const k = x.settings.meals.findIndex((m) => m.id === cur?.id);
+          if (k >= 0) x.settings.meals[k] = { ...x.settings.meals[k], from, to }; else x.settings.meals.push({ id, name, from, to });
+        },
+        after: (x) => `Meal windows now: ${byTime(x.settings.meals).map((m) => `${m.name} ${show(m)}`).join(', ')}`,
+      };
+    },
+  },
+];
+
 // ---------------------------------------------------------------- write tools: profile
 
 /**
@@ -636,7 +721,7 @@ const PROFILE_TOOLS: WriteTool[] = [
 
 // ---------------------------------------------------------------- export
 
-const WRITE = [...DAY_TOOLS, ...LIST_TOOLS, ...MONEY_TOOLS, ...PROFILE_TOOLS];
+const WRITE = [...DAY_TOOLS, ...LIST_TOOLS, ...MONEY_TOOLS, ...DAILY_TOOLS, ...PROFILE_TOOLS];
 /** Not data but a picture: Nova puts a small live card in the conversation (week strip, money, goals). */
 const SHOW_CARD = {
   name: 'show_card',

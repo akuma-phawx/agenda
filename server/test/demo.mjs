@@ -198,6 +198,13 @@ function chat(j, res) {
     const action = /restart/i.test(q) ? 'restart' : 'redeploy';
     if (!used.includes('app_action')) use('app_action', { app: 'puertodesk', action });
     else say(/skipped/.test(JSON.stringify(last.content)) ? 'Left as it is.' : action === 'restart' ? 'PuertoDesk is restarting, one instance at a time.' : 'A new deploy of PuertoDesk has started. I will not know if the type error is fixed until the build gets there, so keep an eye on it.');
+  } else if (/alcohol|habit|kept it|slipped/i.test(q) && has('mark_habit')) {
+    const state = /slip|drank|had a (drink|beer|wine)/i.test(q) ? 'slipped' : 'kept';
+    if (!used.includes('mark_habit')) use('mark_habit', { habit: 'no alcohol', state });
+    else say(/skipped/.test(JSON.stringify(last.content)) ? 'Left as it is.' : state === 'kept' ? 'Noted: no alcohol today. That makes five days in a row.' : 'Noted as a slip. The count starts again with the next kept day.');
+  } else if (/breakfast|lunch|dinner/i.test(q) && /window|move|shift|earlier|later/i.test(q) && has('set_meal_window')) {
+    if (!used.includes('set_meal_window')) use('set_meal_window', { name: 'dinner', from: '19:30', to: '20:30' });
+    else say(/skipped/.test(JSON.stringify(last.content)) ? 'Left as it is: dinner stays from 20:00 to 21:00.' : 'Dinner now runs from 19:30 to 20:30, every day.');
   } else if (/why|\blogs?\b|build/i.test(q) && has('app_logs')) {
     if (!used.includes('app_logs')) use('app_logs', { app: 'puertodesk', type: 'build' });
     else say('The build stopped on a type error: groupByDay does not exist on QueryBuilder<Taking>, in src/reports/query.ts line 42, and the call on line 57 is one argument short. The new query builder renamed that method, so update those two calls and push again. The version from two days ago is still serving, so nobody noticed.');

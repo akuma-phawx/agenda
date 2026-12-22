@@ -72,6 +72,7 @@
   /* ---------- today: main column + side column ---------- */
   .today-cols { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 48px; align-items: start; }
   .today-main .arc { margin-left: 0; max-width: 520px; }
+  .today-main .meals { margin-left: 0; max-width: 520px; }
   .today-main .arc-head { font-size: 46px; }
   .today-side > .section-title:first-child { margin-top: 0; }
   .today-side .stats { grid-template-columns: 1fr; }
@@ -145,6 +146,12 @@
 /* the newer screens on a wide window */
 @media (min-width: 900px) {
   .life-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  /* habits: side by side, each no wider than its month reads well */
+  .habit-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 18px; align-items: start; max-width: 1000px; }
+  .habit { padding: 24px 22px; }
+  .hday:hover:not(:disabled) span { border-color: var(--line-2); border-style: solid; }
+  .hday.kept:hover span { border-color: var(--accent); }
+  .meals:hover .meal b { color: var(--text); }
   .tile.wide { grid-column: span 2; }
   .tile { min-height: 150px; padding: 20px; }
   .tile:hover, .appcard:hover, .mailrow:hover { border-color: var(--line-2); }

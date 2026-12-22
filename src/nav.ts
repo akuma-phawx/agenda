@@ -1,17 +1,17 @@
 /**
  * Where you are in the app, kept outside React so any screen (or Nova) can send you somewhere.
  *
- * The dock holds the five places you visit daily. Everything else lives under "life" (goals, money, travel, house…)
+ * The dock holds the five places you visit daily. Everything else lives under "life" (habits, goals, money, travel, house…)
  * and behaves as a page inside it.
  */
 import { useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 
-export type Tab = 'today' | 'cal' | 'inbox' | 'apps' | 'life' | 'goals' | 'money' | 'plans' | 'me' | 'data';
+export type Tab = 'today' | 'cal' | 'inbox' | 'apps' | 'life' | 'habits' | 'goals' | 'money' | 'plans' | 'me' | 'data';
 export const DOCK: Tab[] = ['today', 'cal', 'inbox', 'apps', 'life'];
 /** Pages that open from "life". */
-export const UNDER_LIFE: Tab[] = ['goals', 'money', 'plans', 'me', 'data'];
-const ORDER: Tab[] = ['today', 'cal', 'inbox', 'apps', 'life', 'goals', 'money', 'plans', 'me', 'data'];
+export const UNDER_LIFE: Tab[] = ['habits', 'goals', 'money', 'plans', 'me', 'data'];
+const ORDER: Tab[] = ['today', 'cal', 'inbox', 'apps', 'life', 'habits', 'goals', 'money', 'plans', 'me', 'data'];
 
 const read = (): Tab => {
   let t: string | null = null;

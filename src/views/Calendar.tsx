@@ -5,7 +5,8 @@ import { CrownIcon, noteItemSwipe, useSwipe } from '../ui';
 import { shareImage, yearPoster } from '../poster';
 import { Routines } from './Routines';
 import { StatsView } from './Stats';
-import { Repeat } from 'lucide-react';
+import { Repeat, Utensils } from 'lucide-react';
+import { clash } from '../meals';
 import { Image as ImageIcon } from 'lucide-react';
 import { ArrowRight, Cake, ChartColumn, ChevronLeft, ChevronRight, CircleSlash, Flame, GROUP_ICON, Ic, MapPin, MARK_ICON, Plus, Scale, Search as SearchI, StatusIcon, CalendarDays as CalendarDaysIcon } from '../icons';
 import type { Day, MarkKind, Slot, State, Status } from '../types';
@@ -105,6 +106,8 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
   const missed = rows.some((i) => day.slots[i].status === 'missed');
   // where "now" falls among today's timed items (before the first one that's still ahead)
   const nowAt = (() => { const n = nowMins(); const k = rows.findIndex((i) => (timeOf(day.slots[i].text)?.mins ?? -1) > n); return k < 0 ? rows.length : k; })();
+  // a thing still to do, on today or later, whose time falls in a meal window
+  const inMeal = (sl: Slot) => { const tm = !isPast && sl.status === 'pending' ? timeOf(sl.text) : null; return tm ? clash(s.settings.meals, tm.mins, tm.rest) : null; };
 
   return (
     <li ref={ref} data-date={date} data-full={free === 0 ? 'true' : 'false'} className={`day${isToday ? ' today' : ''}${isPast && !isToday ? ' past' : ''}${marks.map((m) => ' m-' + m.kind).join('')}`}>
@@ -150,6 +153,7 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
                 <button className="item-text" onClick={() => onOpen(date)}>
                   <ItemText slot={sl} late={isToday && sl.status === 'pending'} />
                   {sl.rid && <Ic i={Repeat} className="rep" label="repeats" />}
+                  {inMeal(sl) && <Ic i={Utensils} className="rep" label={`inside your ${inMeal(sl)!.name} window`} />}
                 </button>
                 <button
                   className="st"

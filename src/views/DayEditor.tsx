@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { addDays, fmtLong, fmtShort, START } from '../dates';
 import { getDay, hasMark, holdSort, isFilled, resortDay, timeOf, moveSlot, moveUnfinished, mutate, setKg, setKgSkip, unfinished, slotName, STATUS, toggleMark, updateDay, useApp } from '../store';
 import { SLOTS, type Status as SlotStatus } from '../types';
-import type { Day, Recurring, Slot, Status } from '../types';
+import type { Day, Meal, Recurring, Slot, Status } from '../types';
 import { NumInput, Sheet, useToast } from '../ui';
 import { codeToEmoji, COUNTRIES, countryName, emojiToCode, Flag } from '../flags';
 import { birthdaysOn, turns } from '../birthdays';
-import { Repeat } from 'lucide-react';
+import { Repeat, Utensils } from 'lucide-react';
+import { clash } from '../meals';
 import { daysTxt, newRule, RepeatEditor } from './Routines';
 import { ArrowRight, CalendarDays, Trash2, Cake, Check, ChevronLeft, ChevronRight, CircleSlash, Globe, Ic, MapPin, MARK_ICON, Scale, StatusIcon, X } from '../icons';
 
@@ -115,7 +116,7 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
 
         {day.slots.map((p, i) => (
           <SlotEditor key={i} label={`${i + 1}`} slot={p} placeholder={i === 0 ? 'e.g. haircut' : 'something to do'}
-            date={date} onMove={(to) => move(i, to)}
+            date={date} onMove={(to) => move(i, to)} meals={s.settings.meals}
             rule={p.rid ? s.recurring.find((r) => r.id === p.rid) : undefined}
             onRepeat={(rule) => setRule(rule ?? newRule(p.text, date))}
             onChange={(v, l) => set((d) => (d.slots[i] = v), l)}
@@ -164,16 +165,17 @@ function CountryPicker({ current, onPick, onClose }: { current: string; onPick: 
 
 const SLOT_STATUSES: SlotStatus[] = ['pending', 'done', 'missed'];
 
-function SlotEditor({ label, slot, placeholder, onChange, presets, date, onMove, rule, onRepeat }: {
+function SlotEditor({ label, slot, placeholder, onChange, presets, date, onMove, rule, onRepeat, meals }: {
   label: string; slot: Slot; placeholder: string; onChange: (s: Slot, undoLabel?: string) => void;
   presets: { label: string; slot: Slot }[]; date: string; onMove: (to: string) => void;
-  rule?: Recurring; onRepeat: (rule?: Recurring) => void;
+  rule?: Recurring; onRepeat: (rule?: Recurring) => void; meals: Meal[];
 }) {
   const [moving, setMoving] = useState(false);
   const [to, setTo] = useState(addDays(date, 1));
   const filled = isFilled(slot);
   const t = timeOf(slot.text);
   const rest = t ? t.rest : slot.text;
+  const meal = t && slot.status !== 'done' && slot.status !== 'missed' ? clash(meals, t.mins, t.rest) : null;
   /** Item text is stored as "19:30 haircut" (what reminders, cards and Nova read). */
   const write = (time: string, what: string) => {
     const w = what.replace(/^\s+/, '');
@@ -206,6 +208,7 @@ function SlotEditor({ label, slot, placeholder, onChange, presets, date, onMove,
           }}
         />
       </div>
+      {meal && <p className="slot-meal"><Ic i={Utensils} />inside your {meal.name} window, {meal.from} to {meal.to}</p>}
       {!filled && (
         <div className="row slot-presets">
           {presets.map((p) => <button key={p.label} className="chip" onClick={() => onChange(p.slot)}>{p.label}</button>)}

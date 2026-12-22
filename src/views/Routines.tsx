@@ -4,7 +4,8 @@ import { clearFutureRepeats, fillRecurring, mutate, REPEAT_AHEAD, uid, useApp, w
 import type { Recurring } from '../types';
 import { Sheet } from '../ui';
 import { Ic, Plus, Trash2 } from '../icons';
-import { Pause, Play, Repeat } from 'lucide-react';
+import { Pause, Play, Repeat, Utensils } from 'lucide-react';
+import { MealsEditor } from './Meals';
 
 export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -42,6 +43,9 @@ export function Routines({ onClose }: { onClose: () => void }) {
         <button className="btn accent" style={{ alignSelf: 'flex-start' }} onClick={() => setRule(newRule())}><Ic i={Plus} />repeat something</button>
 
         <p className="muted" style={{ margin: '6px 0 0', fontSize: 13 }}>Want a typical day filled in? Ask Nova: “plan a normal office Tuesday”.</p>
+
+        <div className="section-title"><Ic i={Utensils} />meal windows</div>
+        <MealsEditor />
       </div>
       {rule && <RepeatEditor rule={rule} onClose={() => setRule(null)} />}
     </Sheet>

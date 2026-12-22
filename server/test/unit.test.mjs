@@ -8,6 +8,8 @@ import { appOf, deployOf, forecast, isPrivateAddress, priceApp, runningOf, safeU
 import { diagnose, errorLines, parseWhy } from '../why.mjs';
 import { dbName, throwaway } from './safe.mjs';
 import { buildMessage, cleanText, encodeHeader, guess, htmlToText, needsYou, parseTriage, partsOf, serverOf, snippetOf, withQuote } from '../mail.mjs';
+import { answer, best, DEFAULT_MEALS, habitView, mark, MAX_MEALS, mealAt, mealsOf, mins, openDays, run, shift, unanswered, validMeal } from '../habits.mjs';
+import { jobsFor } from '../features.mjs';
 
 test('vault: a secret survives sealing, and only with the same key', () => {
   const key = crypto.randomBytes(32), other = crypto.randomBytes(32);
@@ -279,4 +281,191 @@ test('DigitalOcean: a refusal says what is missing, in words', async () => {
     await assert.rejects(doSend('tok', 'POST', '/v2/apps/a1/restart'), (e) => e instanceof DoError && e.status === 403 && /not allowed to change apps: it needs “update” for apps, or full access/.test(e.message));
     await assert.rejects(doSend('tok', 'POST', '/v2/apps/a1/other'), (e) => e.status === 422 && e.message === 'the app is pinned');
   } finally { delete process.env.DO_API_URL; srv.close(); }
+});
+
+// ---------- habits and meal windows ----------
+
+const H = (since, log, name = 'no alcohol', id = 'h1') => ({ id, name, since, log });
+
+test('habits: days in a row', () => {
+  const t = '2026-12-22';
+  // today having no answer yet does not break the run: the day is not over
+  assert.equal(run(H('2026-12-01', { '2026-12-19': 1, '2026-12-20': 1, '2026-12-21': 1 }), t), 3);
+  assert.equal(run(H('2026-12-01', { '2026-12-20': 1, '2026-12-21': 1, '2026-12-22': 1 }), t), 3);
+  // a slip today ends it
+  assert.equal(run(H('2026-12-01', { '2026-12-20': 1, '2026-12-21': 1, '2026-12-22': 0 }), t), 0);
+  // before today, a day without an answer breaks it just like a slip
+  assert.equal(run(H('2026-12-01', { '2026-12-18': 1, '2026-12-20': 1, '2026-12-21': 1 }), t), 2);
+  assert.equal(run(H('2026-12-01', { '2026-12-19': 1, '2026-12-20': 0, '2026-12-21': 1 }), t), 1);
+  // nothing before the start counts, even when an old answer is still stored
+  assert.equal(run(H('2026-12-21', { '2026-12-19': 1, '2026-12-20': 1, '2026-12-21': 1 }), t), 1);
+  // month ends, the year end, and the night the clocks change
+  assert.equal(run(H('2026-11-01', { '2026-11-29': 1, '2026-11-30': 1, '2026-12-01': 1 }), '2026-12-02'), 3);
+  assert.equal(run(H('2026-12-01', { '2026-12-30': 1, '2026-12-31': 1, '2027-01-01': 1 }), '2027-01-01'), 3);
+  assert.equal(run(H('2027-03-01', { '2027-03-27': 1, '2027-03-28': 1, '2027-03-29': 1 }), '2027-03-29'), 3);
+  // anything that is not a clear yes or no is no answer
+  assert.equal(run(H('2026-12-01', { '2026-12-20': 1, '2026-12-21': 2 }), t), 0);
+  assert.equal(answer(H('2026-12-01', { '2026-12-21': 2 }), '2026-12-21'), 'open');
+  assert.equal(run(H('2026-12-22', {}), t), 0);
+  assert.equal(run({ id: 'x', name: 'no log at all', since: '2026-12-01' }, t), 0);
+});
+
+test('habits: the longest run, the days still open, and changing a day', () => {
+  const h = H('2026-12-01', { '2026-12-01': 1, '2026-12-02': 1, '2026-12-03': 0, '2026-12-04': 1, '2026-12-05': 1, '2026-12-06': 1, '2026-12-08': 1 });
+  assert.equal(best(h), 3);
+  assert.equal(best(H('2026-12-01', {})), 0);
+  assert.equal(best(H('2026-12-05', h.log)), 2, 'days before the start are not part of a run');
+  assert.deepEqual(openDays(h, '2026-12-10'), ['2026-12-07', '2026-12-09']);
+  assert.deepEqual(openDays(h, '2026-12-01'), [], 'today is never an open day: it can still be answered');
+
+  const kept = mark(h, '2026-12-07', 'kept');
+  assert.equal(kept.log['2026-12-07'], 1);
+  assert.equal(h.log['2026-12-07'], undefined, 'the habit that was passed in is left alone');
+  assert.equal(best(kept), 5);
+  assert.equal(mark(kept, '2026-12-07', 'slipped').log['2026-12-07'], 0);
+  assert.equal('2026-12-07' in mark(kept, '2026-12-07', 'open').log, false);
+  // answering a day before the start moves the start back, so an earlier stretch can be filled in
+  const earlier = mark(h, '2026-11-28', 'kept');
+  assert.equal(earlier.since, '2026-11-28');
+  assert.deepEqual(openDays(earlier, '2026-12-01'), ['2026-11-29', '2026-11-30']);
+  assert.equal(mark(h, '2026-11-28', 'open').since, '2026-12-01', 'clearing a day moves nothing');
+});
+
+test('habits: which still need an answer, and how the connector shows one', () => {
+  const t = '2026-12-22';
+  const list = [
+    H('2026-12-01', { [t]: 1 }, 'no alcohol', 'a'),
+    H('2026-12-01', {}, 'read', 'b'),
+    H('2026-12-23', {}, 'starts tomorrow', 'c'),
+    H('2026-12-01', { [t]: 0 }, 'slipped today', 'd'),
+  ];
+  assert.deepEqual(unanswered(list, t).map((h) => h.id), ['b']);
+  assert.deepEqual(unanswered(undefined, t), []);
+  assert.deepEqual(unanswered([null, { id: 'broken' }], t), []);
+
+  const v = habitView(H('2026-12-18', { '2026-12-18': 1, '2026-12-19': 0, '2026-12-20': 1, '2026-12-21': 1 }), t);
+  assert.deepEqual({ ...v, last14Days: undefined }, { id: 'h1', name: 'no alcohol', since: '2026-12-18', daysInARow: 2, longestRun: 2, today: 'open', daysWithoutAnAnswer: 0, last14Days: undefined });
+  assert.deepEqual(v.last14Days, { '2026-12-18': 'kept', '2026-12-19': 'slipped', '2026-12-20': 'kept', '2026-12-21': 'kept', '2026-12-22': 'open' });
+  assert.equal(habitView(H('2026-12-25', {}), t).today, 'not started');
+});
+
+test('meal windows: the standard ones, the user\'s own, and what does not count as one', () => {
+  assert.deepEqual(mealsOf({}).map((m) => `${m.name} ${m.from}-${m.to}`), ['breakfast 08:00-09:00', 'lunch 12:00-14:00', 'dinner 20:00-21:00']);
+  assert.deepEqual(mealsOf({ settings: { kgGoal: 74 } }).length, 3, 'data from before meal windows existed gets the standard ones');
+  assert.deepEqual(mealsOf({ settings: { meals: [] } }), [], 'an empty list means the user switched them off');
+  const own = { settings: { meals: [{ id: 'd', name: 'dinner', from: '19:30', to: '20:30' }, { id: 'b', name: 'brunch', from: '10:30', to: '12:00' }, { id: 'x', name: 'backwards', from: '14:00', to: '13:00' }, { name: 'no id', from: '01:00', to: '02:00' }, null] } };
+  assert.deepEqual(mealsOf(own).map((m) => m.name), ['brunch', 'dinner'], 'in the order of the day, without the ones that make no sense');
+  assert.equal(own.settings.meals.length, 5, 'reading them changes nothing');
+
+  assert.equal(mins('12:30'), 750);
+  for (const bad of ['24:00', '12:60', '1230', '', null, 12]) assert.ok(Number.isNaN(mins(bad)), String(bad));
+  assert.equal(validMeal({ id: 'a', name: 'tea', from: '16:00', to: '16:00' }), false, 'it has to end after it starts');
+
+  const meals = mealsOf({});
+  assert.equal(mealAt(meals, 12 * 60).name, 'lunch', 'the start is inside');
+  assert.equal(mealAt(meals, 13 * 60 + 59).name, 'lunch');
+  assert.equal(mealAt(meals, 14 * 60), null, 'the end is not');
+  assert.equal(mealAt(meals, 10 * 60), null);
+});
+
+const evening = { items: false, morning: null, weekly: false, evening: '21:00' };
+const at = (hhmm, date = '2026-12-22') => ({ date, mins: Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3)), weekday: 1 });
+const slot = (text, status = 'pending') => ({ text, status });
+
+test('the evening reminder counts the habits still to answer, and never names them', () => {
+  const t = '2026-12-22';
+  const habits = [H('2026-12-01', {}, 'no alcohol', 'a'), H('2026-12-01', {}, 'something private', 'b'), H('2026-12-01', { [t]: 1 }, 'answered already', 'c')];
+  const names = /alcohol|private|answered already/i;
+
+  // nothing planned and nothing to answer: no reminder, as before
+  assert.deepEqual(jobsFor({ days: {} }, evening, at('21:01')), []);
+  assert.deepEqual(jobsFor({ days: {}, habits: [habits[2]] }, evening, at('21:01')), []);
+
+  // nothing planned, two habits open: one reminder that opens the habits
+  const only = jobsFor({ days: {}, habits }, evening, at('21:01'));
+  assert.equal(only.length, 1);
+  assert.equal(only[0].url, './?open=habits');
+  assert.equal(only[0].body, '2 habits are still to answer. Tap to answer.');
+  assert.doesNotMatch(only[0].title + only[0].body, names);
+
+  // things planned too: the usual check-in with Nova, with the habits added
+  const s = { days: { [t]: { slots: [slot('18:00 gym'), slot('call mum', 'done'), slot(''), slot(''), slot('')] } }, habits: [habits[0], habits[2]] };
+  const both = jobsFor(s, evening, at('21:03'));
+  assert.equal(both.length, 1);
+  assert.equal(both[0].url, './?nova=checkin');
+  assert.equal(both[0].body, 'Still open: gym. Tap to check in with Nova. One habit is still to answer.');
+  assert.doesNotMatch(both[0].title + both[0].body, names);
+
+  // everything answered: the check-in reads exactly as it did before habits existed
+  const done = jobsFor({ ...s, habits: [habits[2]] }, evening, at('21:03'));
+  assert.equal(done[0].body, 'Still open: gym. Tap to check in with Nova.');
+  assert.equal(jobsFor({ ...s, habits: undefined }, evening, at('21:03'))[0].body, 'Still open: gym. Tap to check in with Nova.');
+
+  // not at another time, not with the check-in switched off, and one key a day so it goes out once
+  assert.deepEqual(jobsFor({ days: {}, habits }, evening, at('20:59')), []);
+  assert.deepEqual(jobsFor({ days: {}, habits }, { ...evening, evening: null }, at('21:01')), []);
+  assert.equal(only[0].key, both[0].key);
+});
+
+test('a reminder when a meal window opens, only when it is switched on', () => {
+  const quiet = { items: false, morning: null, weekly: false, evening: null };
+  assert.deepEqual(jobsFor({ days: {} }, quiet, at('12:00')), [], 'off unless asked for');
+  const lunch = jobsFor({ days: {} }, { ...quiet, meals: true }, at('12:02'));
+  assert.deepEqual(lunch.map((j) => [j.title, j.body]), [['Time for lunch', 'Your window runs until 14:00.']]);
+  assert.deepEqual(jobsFor({ days: {} }, { ...quiet, meals: true }, at('12:06')), [], 'only in the first minutes of the window');
+  assert.deepEqual(jobsFor({ days: {} }, { ...quiet, meals: true }, at('13:00')), []);
+  // the user's own windows, and none at all
+  const own = { days: {}, settings: { meals: [{ id: 'd', name: 'dinner', from: '19:30', to: '20:30' }] } };
+  assert.deepEqual(jobsFor(own, { ...quiet, meals: true }, at('19:30')).map((j) => j.title), ['Time for dinner']);
+  assert.deepEqual(jobsFor(own, { ...quiet, meals: true }, at('20:00')), []);
+  assert.deepEqual(jobsFor({ days: {}, settings: { meals: [] } }, { ...quiet, meals: true }, at('12:00')), []);
+});
+
+// The app keeps its own copy of this arithmetic (src/habits.ts, src/meals.ts). Node can load those files as they are
+// when it knows how to drop the types (22.18 and later); where it can't, this one test is skipped.
+const app = await Promise.all([import('../../src/habits.ts'), import('../../src/meals.ts')]).catch(() => null);
+
+test('the app and the server agree on habits and meal windows', { skip: app ? false : 'this Node cannot load the app\'s TypeScript' }, () => {
+  const [habits, meals] = app;
+  const logs = [
+    {}, { '2026-12-22': 1 }, { '2026-12-22': 0 }, { '2026-12-21': 1 }, { '2026-12-19': 1, '2026-12-20': 1, '2026-12-21': 1 },
+    { '2026-12-01': 1, '2026-12-02': 1, '2026-12-03': 0, '2026-12-04': 1, '2026-12-05': 1, '2026-12-06': 1, '2026-12-08': 1, '2026-12-22': 1 },
+    { '2026-11-28': 1, '2026-11-29': 1, '2026-11-30': 1, '2026-12-01': 1, '2026-12-21': 2, '2026-12-22': 1 },
+    Object.fromEntries(Array.from({ length: 80 }, (_, i) => [shift('2026-10-05', i), i % 11 === 3 ? 0 : 1]).filter((_, i) => i % 17 !== 5)),
+  ];
+  let checked = 0;
+  for (const log of logs) for (const since of ['2026-10-01', '2026-12-01', '2026-12-20', '2026-12-22', '2026-12-24']) for (const t of ['2026-12-22', '2026-12-23', '2027-01-02']) {
+    const h = H(since, log);
+    const what = `since ${since}, today ${t}, ${Object.keys(log).length} answers`;
+    assert.equal(habits.run(h, t), run(h, t), `run: ${what}`);
+    assert.equal(habits.best(h), best(h), `best: ${what}`);
+    assert.deepEqual(habits.openDays(h, t), openDays(h, t), `open days: ${what}`);
+    assert.equal(habits.answer(h, t), answer(h, t), `answer: ${what}`);
+    assert.deepEqual(habits.unanswered([h], t).length, unanswered([h], t).length, `unanswered: ${what}`);
+    for (const [d, to] of [[t, 'kept'], [t, 'slipped'], [t, 'open'], ['2026-09-30', 'kept'], ['2026-09-30', 'open']]) assert.deepEqual(habits.mark(h, d, to), mark(h, d, to), `mark ${d} ${to}: ${what}`);
+    checked++;
+  }
+  assert.equal(checked, 120);
+  assert.equal(habits.shift('2027-03-28', 1), shift('2027-03-28', 1));
+
+  assert.deepEqual(meals.DEFAULT_MEALS(), DEFAULT_MEALS());
+  assert.equal(meals.MAX_MEALS, MAX_MEALS);
+  for (const v of ['00:00', '08:00', '12:30', '23:59', '24:00', '7:00', '12:60', '', null, 5]) assert.deepEqual(meals.mins(v), mins(v), String(v));
+  for (const m of [{ id: 'a', name: 'tea', from: '16:00', to: '16:30' }, { id: 'a', name: 'tea', from: '16:00', to: '16:00' }, { id: '', name: 'tea', from: '16:00', to: '17:00' }, { id: 'a', from: '16:00', to: '17:00' }, { id: 'a', name: '', from: '16:00', to: '17:00' }, null, 'lunch']) {
+    assert.equal(meals.validMeal(m), validMeal(m), JSON.stringify(m));
+  }
+  for (let t = 0; t < 1440; t += 7) assert.deepEqual(meals.mealAt(meals.DEFAULT_MEALS(), t), mealAt(DEFAULT_MEALS(), t), `at minute ${t}`);
+});
+
+test('the app: a planned thing inside a meal window is noticed, unless it is that meal', { skip: app ? false : 'this Node cannot load the app\'s TypeScript' }, () => {
+  const { clash, DEFAULT_MEALS: d, mealState, byTime, windowText } = app[1];
+  assert.equal(clash(d(), 12 * 60 + 30, 'pick up parcel').name, 'lunch');
+  assert.equal(clash(d(), 20 * 60, '🍝 dinner with Sam'), null, 'dinner in the dinner window is the point');
+  assert.equal(clash(d(), 20 * 60, 'Dinner at Mum\'s'), null);
+  assert.equal(clash(d(), 20 * 60, '💪 workout').name, 'dinner');
+  assert.equal(clash(d(), 15 * 60, 'dentist'), null);
+  assert.equal(clash([], 12 * 60 + 30, 'pick up parcel'), null);
+  assert.deepEqual([7 * 60, 12 * 60, 13 * 60 + 59, 14 * 60].map((t) => mealState(d()[1], t)), ['later', 'now', 'now', 'past']);
+  assert.deepEqual(byTime([d()[2], d()[0], d()[1]]).map((m) => m.name), ['breakfast', 'lunch', 'dinner']);
+  assert.equal(windowText(d()[1]), '12:00–14:00');
 });

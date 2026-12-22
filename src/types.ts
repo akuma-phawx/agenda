@@ -136,6 +136,28 @@ export interface State {
   templates: Template[];
   /** What Nova knows about you: answers from Get started + facts saved in conversation. */
   profile: Profile;
+  /** Things answered once a day (kept it or slipped), with their history. */
+  habits: Habit[];
+}
+
+/**
+ * A habit you answer once a day: "no alcohol", "read 20 minutes". The name is yours and only ever shown in the app.
+ * `log` holds one entry per answered day (1 = kept it, 0 = slipped); a day without an entry hasn't been answered.
+ */
+export interface Habit {
+  id: string;
+  name: string;
+  /** YYYY-MM-DD: the first day it counts. Earlier days are never asked about. */
+  since: string;
+  log: Record<string, 0 | 1>;
+}
+
+/** A fixed part of every day set aside for a meal ("lunch" from 12:00 to 14:00). */
+export interface Meal {
+  id: string;
+  name: string;
+  from: string; // HH:MM
+  to: string; // HH:MM, later than from
 }
 
 export interface Trip {
@@ -185,6 +207,8 @@ export interface Gift {
 
 export interface Settings {
   kgGoal: number | null;
+  /** Meal windows, the same every day. An empty list switches them off. */
+  meals: Meal[];
 }
 
 /** Life areas for Get started and Nova's profile. */

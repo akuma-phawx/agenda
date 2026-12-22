@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { achievements, type Badge } from '../achievements';
+import { byTime, mealState, mins } from '../meals';
 import { getDay, isFilled, nowMins, timeOf, type Timed } from '../store';
 import type { State, Status } from '../types';
 import { CrownIcon, Sheet } from '../ui';
 import { ChevronRight, Ic } from '../icons';
+import { MealStrip } from './Meals';
 
 /** Part of the day, for the tint and the label. */
 export const daypart = (h = new Date().getHours()) =>
@@ -46,7 +48,8 @@ const xy = ([x, y]: [number, number]) => `${x.toFixed(1)} ${y.toFixed(1)}`;
 
 /**
  * Today as a sky: the day rises on the left and sets on the right, "now" travels along it, and everything with a
- * time is a star at its hour (lit when done). Under it, the day in words and the five slots as pips.
+ * time is a star at its hour (lit when done). The meal windows are the wider stretches of the track, lit while one
+ * is open. Under it, the day in words and the five slots as pips, then the meal windows by name.
  */
 export function DayArc({ s, date, onOpen }: { s: State; date: string; onOpen: () => void }) {
   const [, tick] = useState(0);
@@ -74,12 +77,16 @@ export function DayArc({ s, date, onOpen }: { s: State; date: string; onOpen: ()
   const order: Record<Status, number> = { done: 0, missed: 1, pending: 2, free: 3 };
   const pips = slots.map((x) => (isFilled(x) ? x.status : 'free')).sort((a, b) => order[a] - order[b]);
   const [nx, ny] = arcAt(now);
+  const meals = byTime(s.settings.meals);
+  const eating = meals.find((m) => mealState(m, now) === 'now');
   const labelAt = next ? arcAt(next.t.mins, AR + 17) : null;
 
   return (
-    <button className={`arc${all ? ' complete' : ''} dp-${daypart()}`} onClick={onOpen} aria-label={`Today: ${headline}. Open the day.`}>
+    <>
+    <button className={`arc${all ? ' complete' : ''} dp-${daypart()}`} onClick={onOpen} aria-label={`Today: ${headline}.${eating ? ` The ${eating.name} window is open until ${eating.to}.` : ''} Open the day.`}>
       <svg viewBox={`0 0 ${AW} ${AH}`} className="arc-svg" aria-hidden="true">
         <path d={`M ${xy(arcAt(0))} A ${AR} ${AR} 0 0 1 ${xy(arcAt(1440))}`} className="arc-track" />
+        {meals.map((m) => <path key={m.id} d={`M ${xy(arcAt(mins(m.from)))} A ${AR} ${AR} 0 0 1 ${xy(arcAt(mins(m.to)))}`} className={`arc-meal ${mealState(m, now)}`} />)}
         <path d={`M ${xy(arcAt(0))} A ${AR} ${AR} 0 0 1 ${xy([nx, ny])}`} className="arc-gone" />
         {Array.from({ length: 23 }, (_, k) => {
           const h = k + 1, big = h % 6 === 0;
@@ -102,6 +109,8 @@ export function DayArc({ s, date, onOpen }: { s: State; date: string; onOpen: ()
         <span className="pips" aria-hidden="true">{pips.map((st, i) => <i key={i} className={`s-${st}`} />)}</span>
       </span>
     </button>
+    <MealStrip meals={meals} />
+    </>
   );
 }
 
