@@ -4,7 +4,8 @@
 //   npm i --no-save hoodiecrow-imap
 //   TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/agenda_test npm test
 //
-// Without TEST_DATABASE_URL (or hoodiecrow) these are skipped. The database's agenda_* tables are emptied first.
+// Without TEST_DATABASE_URL (or hoodiecrow) these are skipped. The database's agenda_* tables are emptied first,
+// so it has to be a throwaway one whose name ends in _test (see safe.mjs): anything else is refused.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -13,10 +14,13 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { ImapFlow } from 'imapflow';
+import { throwaway, refusal } from './safe.mjs';
 
 const DB = process.env.TEST_DATABASE_URL;
 let hoodiecrow = null;
 try { hoodiecrow = createRequire(import.meta.url)('hoodiecrow-imap'); } catch { /* not installed */ }
+// These tests drop the agenda tables first: never on anything but a throwaway database.
+if (DB && !throwaway(DB, ['test'])) throw new Error(refusal(DB, ['test']));
 const skip = !DB ? 'set TEST_DATABASE_URL to run' : !hoodiecrow ? 'npm i --no-save hoodiecrow-imap to run' : false;
 
 const KEY = 'test-sync-key-0123456789';

@@ -631,6 +631,8 @@ npm i --no-save hoodiecrow-imap
 TEST_DATABASE_URL=postgresql://postgres@localhost:5432/agenda_test npm test   # the agenda tables in that database are emptied
 ```
 
+The tests and the demo below empty the database they are given. To make sure that can never be the real one, they refuse any database whose name doesn't end in `_test` (tests) or `_demo` / `_test` (demo), and neither is ever run by a deploy.
+
 **A whole pretend world** to click around in (this is where the screenshots come from): three DigitalOcean apps (one live, one with a failed deploy, one deploying), two watched sites, a mailbox with nine made-up messages, and a stand-in Nova that knows a few answers. Nothing in it talks to the real internet.
 
 ```bash

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { seal, unseal } from '../vault.mjs';
 import { appOf, deployOf, isPrivateAddress, safeUrl, statusOf } from '../apps.mjs';
+import { dbName, throwaway } from './safe.mjs';
 import { buildMessage, cleanText, encodeHeader, guess, htmlToText, needsYou, parseTriage, partsOf, serverOf, snippetOf, withQuote } from '../mail.mjs';
 
 test('vault: a secret survives sealing, and only with the same key', () => {
@@ -174,4 +175,22 @@ test('mail: what still needs you', () => {
   assert.equal(needsYou({ ...base, handled: true, triage: { cat: 'todo', pri: 1 } }), false);
   assert.equal(needsYou({ ...base, in_inbox: false, triage: { cat: 'todo', pri: 1 } }), false);
   assert.equal(needsYou({ ...base, triage: null }), false);
+});
+
+test('the demo and the tests only ever wipe a throwaway database', () => {
+  assert.equal(dbName('postgresql://postgres@127.0.0.1:5432/agenda_test'), 'agenda_test');
+  assert.ok(throwaway('postgresql://postgres@127.0.0.1:5432/agenda_test'));
+  assert.ok(throwaway('postgresql://postgres@localhost/agenda_demo?sslmode=disable'));
+  assert.ok(throwaway('postgres://u:p@db/agenda-test', ['test']));
+  // the real thing, in the shapes a managed database comes in
+  for (const real of [
+    'postgresql://doadmin:secret@db-postgresql-ams3-1234-do-user-1.b.db.ondigitalocean.com:25060/defaultdb?sslmode=require',
+    'postgresql://doadmin:secret@host:25060/agenda?sslmode=require',
+    'postgresql://postgres@localhost:5432/agenda',
+    'postgresql://postgres@localhost:5432/latest',
+    'postgresql://postgres@localhost:5432/',
+    'not an address',
+    '',
+  ]) assert.equal(throwaway(real), false, real);
+  assert.equal(throwaway('postgresql://postgres@localhost/agenda_demo', ['test']), false, 'the tests want a _test database');
 });

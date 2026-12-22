@@ -14,9 +14,12 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { throwaway, refusal } from './safe.mjs';
 
 const DB = process.env.DATABASE_URL;
 if (!DB) { console.error('set DATABASE_URL'); process.exit(1); }
+// This drops and rebuilds the agenda tables: never on anything but a throwaway database.
+if (!throwaway(DB)) { console.error(refusal(DB)); process.exit(1); }
 const hoodiecrow = createRequire(import.meta.url)('hoodiecrow-imap');
 export const KEY = 'demo-key-0123456789abcdef';
 const TOKEN = 'dop_v1_demo';
