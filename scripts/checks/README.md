@@ -1,7 +1,7 @@
 # Browser checks
 
 The server tests (`cd server && npm test`) cover the server. These cover what only shows in a browser: the app's own
-storage, the sync between devices, and what happens when a phone still runs the version before. Run the ones that fit
+storage, the sync between devices, what happens when a phone still runs the version before, and typing. Run the ones that fit
 a change before merging it. Each prints what it checks and ends with `ALL GOOD` or `SOMETHING FAILED`.
 
 They use made-up data only: the demo world (`server/test/demo.mjs`), which refuses any database not ending in `_demo`.
@@ -30,6 +30,7 @@ npm run dev -- --host 127.0.0.1 --port 5173       # in another terminal, from th
 | `update.py` | a device updating to this version does not undo what another device already chose | both builds; port 5174 free |
 | `nova_chat.py` | with Nova's chat switched off, nothing opens a conversation or calls Claude, and it comes back | |
 | `nova_tools.py` | Nova's tools for habits and meal windows, through their approval cards | |
+| `item_text.py` | an item typed one key at a time keeps its spaces, with a time and without one, in the box and in what is saved | |
 
 The version before, for `two_versions.py` and `update.py`:
 
@@ -41,6 +42,14 @@ BASE=/ npx vite preview --outDir /tmp/old-dist --port 5174 --host 127.0.0.1   # 
 ```
 
 Addresses can be changed with `APP_URL`, `API_URL`, `OLD_URL`, `OLD_DIST`, `NEW_DIST` and `DEMO_DATA`.
+
+## When a box you type into changes
+
+`item_text.py` exists because of a real mistake too: an item with a time showed its words as they are saved, with no
+space at the end, so each space typed after a word was taken away at once and the words ran together. No check
+typed into that box, and one that puts the whole text in at once (`fill`) would have passed all the same: a keyboard
+adds one character at a time. Type into a box one key at a time (`page.keyboard.type`), spaces included, and read
+back what the box shows.
 
 ## When the data changes
 
