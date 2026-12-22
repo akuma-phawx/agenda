@@ -15,6 +15,7 @@
 // Without a voice key the app speaks with the device's own voice.
 
 const AI_KEY = process.env.ANTHROPIC_API_KEY || '';
+const AI_URL = (process.env.ANTHROPIC_API_URL || 'https://api.anthropic.com').replace(/\/+$/, ''); // another address only in tests
 const MODEL = process.env.NOVA_MODEL || 'claude-opus-5-5';
 const WEB_SEARCH = process.env.NOVA_WEB_SEARCH === 'off' ? null : {
   type: 'web_search_20250305', name: 'web_search', max_uses: 3,
@@ -67,7 +68,7 @@ async function messages(req, res, send, readJson) {
   if (!isSystem(body?.system) || !isMsgList(body.messages) || (body.tools && !Array.isArray(body.tools))) {
     return send(res, 400, { error: 'expected { system, messages, tools }' });
   }
-  const upstream = await fetch('https://api.anthropic.com/v1/messages', {
+  const upstream = await fetch(`${AI_URL}/v1/messages`, {
     method: 'POST',
     headers: { 'x-api-key': AI_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({

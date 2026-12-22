@@ -10,6 +10,7 @@
 //   POST /api/email/test              → send today's email now
 //   GET  /api/nova/briefing[?make=1]  → { date, briefing }          today's briefing by Nova (make: write it now if missing)
 //   GET  /api/widget                  → today at a glance, for a home-screen widget (Scriptable: docs/widget)
+//   GET  /api/pulse                   → { mail, apps }: mail that needs you and how your apps are doing (see mail.mjs, apps.mjs)
 //   POST /api/nova/ask   { text }     → { answer }                    a quick spoken answer, for Siri (read-only)
 //
 // Notifications and the calendar need no setup: the server makes its own keys and keeps them in the database.
@@ -21,7 +22,8 @@ import { addDays, buildIcs, dayItems, daySummary, localNow, TZ, weekSummary } fr
 import { morningBriefing, novaWrites, quickAnswer } from './brief.mjs';
 import { allowed as novaAllowed } from './nova.mjs';
 
-export const DEFAULT_PREFS = { items: true, lead: 10, morning: '07:30', evening: '21:00', weekly: true };
+// apps: an app went down / came back / a deploy failed · deploys: a new version went live · mail: mail that can't wait
+export const DEFAULT_PREFS = { items: true, lead: 10, morning: '07:30', evening: '21:00', weekly: true, apps: true, deploys: true, mail: true };
 const EMAIL = {
   key: process.env.RESEND_API_KEY || '',
   to: process.env.EMAIL_TO || '',
@@ -113,6 +115,25 @@ async function push(row, payload) {
     return false;
   }
 }
+
+/**
+ * A notification from another part of the server (mission control, the mailbox) to every device that wants
+ * that kind (prefs[kind], on unless switched off). `key` makes it go out once per device, even across restarts.
+ */
+export async function notify(kind, key, payload) {
+  const subs = (await pool.query('select endpoint, sub, prefs from agenda_push')).rows;
+  let sent = 0;
+  for (const row of subs) {
+    if (!{ ...DEFAULT_PREFS, ...row.prefs }[kind]) continue;
+    if (!(await claim(`${short(row.endpoint)}|${key}`))) continue;
+    if (await push(row, payload)) sent++;
+  }
+  return sent;
+}
+
+/** What's waiting outside the agenda (mail that needs you, apps with a problem): set by server.mjs. */
+let pulse = async () => ({ mail: null, apps: null });
+export const setPulse = (fn) => { pulse = fn; };
 
 // ---------- the scheduler: every 30 s, in the app's time zone ----------
 
@@ -265,6 +286,7 @@ export async function handleFeatures(req, res, path, send, readJson) {
     const ok = await push(row, { title: 'Notifications are on ✓', body: `${d.title}. ${d.body.split('\n')[0]}`, tag: 'test', url: './' });
     return send(res, ok ? 200 : 502, ok ? { ok: true } : { error: 'the push service refused it; try turning notifications off and on' }), true;
   }
+  if (path === '/api/pulse' && req.method === 'GET') return send(res, 200, await pulse()), true;
   if (path === '/api/nova/briefing' && req.method === 'GET') {
     const date = localNow().date;
     const saved = await kv.get(`brief|${date}`);
@@ -278,11 +300,14 @@ export async function handleFeatures(req, res, path, send, readJson) {
     const d = daySummary(s, date);
     const items = d.items.map((x) => ({ text: x.t ? x.t.rest || x.text : x.text, time: x.t?.label ?? null, status: x.status }));
     const brief = await kv.get(`brief|${date}`);
+    const p = await pulse().catch(() => ({ mail: null, apps: null }));
     return send(res, 200, {
       date, title: d.title, lines: d.lines, items,
       done: items.filter((x) => x.status === 'done').length, total: items.length,
       next: items.find((x) => x.status === 'pending') ?? null,
       briefing: brief ? { title: brief.title, text: brief.text } : null,
+      mail: p.mail ? { needs: p.mail.needs, unread: p.mail.unread } : null,
+      apps: p.apps ? { total: p.apps.total, live: p.apps.live, issues: p.apps.issues.map((i) => `${i.name}: ${i.status}`) } : null,
     }), true;
   }
   if (path === '/api/nova/ask' && req.method === 'POST') {
