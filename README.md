@@ -696,7 +696,7 @@ npm i --no-save hoodiecrow-imap
 TEST_DATABASE_URL=postgresql://postgres@localhost:5432/agenda_test npm test   # the agenda tables in that database are emptied
 ```
 
-**Browser checks** (`scripts/checks/`, with their own README) cover what only shows in a browser, against the demo world below: data saved by an older version opens with nothing lost, a device on the new version and one still on the old one share a server without either dropping what the other wrote, and a device that updates late doesn't undo what another device already chose.
+**Browser checks** (`scripts/checks/`, with their own README) cover what only shows in a browser, against the demo world below: data saved by an older version opens with nothing lost, a device on the new version and one still on the old one share a server without either dropping what the other wrote, a device that updates late doesn't undo what another device already chose, and an item typed one key at a time keeps its spaces.
 
 The tests and the demo below empty the database they are given. To make sure that can never be the real one, they refuse any database whose name doesn't end in `_test` (tests) or `_demo` / `_test` (demo), and neither is ever run by a deploy.
 
@@ -771,7 +771,7 @@ server/
 scripts/
   xlsx_to_import.py   Google Sheet (.xlsx) → import JSON
   demo_data.py        fake dataset for screenshots / trying it out
-  checks/             browser checks against the demo world (stored data, sync between devices and versions)
+  checks/             browser checks against the demo world (stored data, sync between devices and versions, typing)
   travel_to_import.py Travel Log sheet (.xlsx) → travel import JSON
   build_world_map.mjs @svg-maps/world → src/world-map.json
   make_icons.py       draws the app icon (5-slot ring) and exports favicon / home-screen PNGs

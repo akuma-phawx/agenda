@@ -33,7 +33,7 @@ The places: today · agenda · inbox · apps · life (habits, goals, money, trav
 | `server/mail.mjs`, `server/vault.mjs` | the mailbox over IMAP, and connections with their secrets encrypted |
 | `server/mcp.mjs` | the Claude connector, and the tools Nova shares with it |
 | `server/test/` | unit and end-to-end tests, and the demo world (`demo.mjs`) |
-| `scripts/checks/` | browser checks against the demo world: stored data, sync between devices and versions, Nova's chat switch |
+| `scripts/checks/` | browser checks against the demo world: stored data, sync between devices and versions, Nova's chat switch, typing an item |
 
 The roadmap is the doc `claude/agenda-roadmap.md` in the claude.ai Project, not a file in this repo. Read it before proposing features and update it when something ships. If you can't reach it from where you are, say so and don't guess what it says.
 
@@ -87,6 +87,11 @@ All of my data is one JSON object: on the phone in IndexedDB, on the server in o
   - `two_versions.py`: this version and the one that is live today share a server, and neither drops what the other wrote
   - `update.py`: a device that updates late doesn't undo what another device already chose
   When a change adds something the app fills in by itself, add it to `update.py` and `old_data.py`.
+
+## Boxes you type into
+
+- A box shows what was typed. When what is saved gets tidied (spaces trimmed, a time moved out of the words), the box must not read the tidied text back while someone is typing: that takes away the space they just typed. `SlotEditor` in `src/views/DayEditor.tsx` and `NumInput` in `src/ui.tsx` keep the typed text for that reason.
+- Check such a box by typing one key at a time, spaces included, the way `scripts/checks/item_text.py` does. Putting the whole text in at once hides this.
 
 ## Design rules
 

@@ -164,6 +164,8 @@ function CountryPicker({ current, onPick, onClose }: { current: string; onPick: 
 }
 
 const SLOT_STATUSES: SlotStatus[] = ['pending', 'done', 'missed'];
+/** The same words, however the spaces between and around them were typed. */
+const sameWords = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
 
 function SlotEditor({ label, slot, placeholder, onChange, presets, date, onMove, rule, onRepeat, meals }: {
   label: string; slot: Slot; placeholder: string; onChange: (s: Slot, undoLabel?: string) => void;
@@ -175,11 +177,15 @@ function SlotEditor({ label, slot, placeholder, onChange, presets, date, onMove,
   const filled = isFilled(slot);
   const t = timeOf(slot.text);
   const rest = t ? t.rest : slot.text;
+  // The box shows what you typed for as long as that says the same as what is saved. The saved words carry no
+  // space at the end, so reading them back after every key took each space away the moment it was typed.
+  const [typing, setTyping] = useState<string | null>(null);
+  const shown = typing !== null && sameWords(typing, rest) ? typing : rest;
   const meal = t && slot.status !== 'done' && slot.status !== 'missed' ? clash(meals, t.mins, t.rest) : null;
   /** Item text is stored as "19:30 haircut" (what reminders, cards and Nova read). */
   const write = (time: string, what: string) => {
-    const w = what.replace(/^\s+/, '');
-    if (!w.trim() && !time) return onChange({ text: '', status: 'free' });
+    const w = what.trim();
+    if (!w && !time) return onChange({ text: '', status: 'free' });
     const text = time ? `${time} ${w}` : w;
     onChange({ text, status: slot.status === 'free' ? 'pending' : slot.status });
   };
@@ -198,13 +204,16 @@ function SlotEditor({ label, slot, placeholder, onChange, presets, date, onMove,
         />
         <input
           className="input"
-          value={rest}
+          value={shown}
           placeholder={placeholder}
+          onBlur={() => setTyping(null)}
           onChange={(e) => {
+            const v = e.target.value;
+            setTyping(v);
             // typed a time into the text? move it to the time box
-            const typed = timeOf(e.target.value);
-            if (typed && !t) write(typed.label, typed.rest);
-            else write(t?.label ?? '', e.target.value);
+            const found = timeOf(v);
+            if (found && !t) write(found.label, found.rest);
+            else write(t?.label ?? '', v);
           }}
         />
       </div>
