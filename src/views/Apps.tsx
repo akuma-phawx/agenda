@@ -2,13 +2,16 @@
  * Apps: how your own apps are doing. Every App Platform app of a connected DigitalOcean account, plus any other
  * address you asked to have watched. The server does the looking (server/apps.mjs); this screen shows what it knows.
  */
-import { useEffect, useState } from 'react';
-import { CircleCheck, CircleDashed, CircleX, Database, ExternalLink, EyeOff, Eye, FileText, GitCommitHorizontal, LoaderCircle, Rocket } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Ban, CircleCheck, CircleDashed, CircleX, Database, ExternalLink, EyeOff, Eye, FileText, GitCommitHorizontal, History, KeyRound, LoaderCircle, Pin, Rocket, RotateCw, Undo2 } from 'lucide-react';
 import { Globe, Ic, Plus, RefreshCw, Sparkles, TriangleAlert } from '../icons';
 import { go } from '../nav';
 import { openNova } from '../nova/brain';
 import { unlockAudio } from '../nova/voice';
-import { ago, appDetail, appLogs, appsData, hideApps, took, type AppDetail, type AppInfo, type AppStatus, type Deploy } from '../remote';
+import {
+  ago, appAction, appActivity, appDetail, appLogs, appsData, hideApps, rollbackCheck, took, updateConnection,
+  type AppActionName, type AppActivity, type AppDetail, type AppInfo, type AppStatus, type Deploy, type RollbackCheck,
+} from '../remote';
 import { syncOn } from '../sync';
 import { Sheet, useToast } from '../ui';
 import { ConnectButton } from './Connections';
@@ -59,13 +62,21 @@ export function Spark({ values, max, className = '' }: { values: (number | null)
   );
 }
 
+/** "21 Dec, 14:02" */
+const stamp = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'earlier');
+const usd = (n: number) => `$${n % 1 ? n.toFixed(2) : n}`;
+
 const pct = (n: number | null | undefined) => (n == null ? '—' : n === 100 ? '100%' : `${n.toFixed(n >= 99.95 ? 2 : 1)}%`);
 
 /** What matters most about an app right now, in a line. */
-function headline(a: AppInfo): { text: string; tone?: 'bad' | 'warn' } {
+function headline(a: AppInfo, brief = false): { text: string; tone?: 'bad' | 'warn' } {
   if (a.status === 'down') return { text: a.health?.status ? `Answering with error ${a.health.status} since ${ago(a.downSince)}.` : `Not answering since ${ago(a.downSince)}${a.health?.error ? `: ${a.health.error}` : ''}.`, tone: 'bad' };
   if (a.status === 'deploying' && a.building) return { text: `${a.building.message || a.building.cause || 'A new version'}${a.building.steps ? ` · step ${Math.min(a.building.steps.done + 1, a.building.steps.total)} of ${a.building.steps.total}` : ''}`, tone: 'warn' };
-  if (a.status === 'failed' && a.latest) return { text: `${a.latest.message || 'The last deploy'} failed ${ago(a.latest.at)}${a.latest.failedAt ? `: ${a.latest.failedAt}` : ''}. The version before it is still running.`, tone: 'bad' };
+  if (a.status === 'failed' && a.latest) {
+    const why = brief ? '' : a.why?.cause || a.latest.failedAt || ''; // brief: the reason is shown in full right below
+    return { text: `${a.latest.message || 'The last deploy'} failed ${ago(a.latest.at)}${why ? `: ${why.replace(/\.$/, '')}` : ''}. The version before it is still running.`, tone: 'bad' };
+  }
+  if (a.pinned && !brief) return { text: `Held on an earlier version${a.active?.message ? ` (“${a.active.message}”)` : ''} after a rollback. New deploys wait until you keep or undo it.`, tone: 'warn' };
   if (a.source === 'monitor') return { text: a.health ? `Answered ${a.health.status} in ${a.health.ms} ms, ${ago(a.health.at)}.` : 'First check on its way.' };
   if (a.active) return { text: `${a.active.message || a.active.cause || 'Live'} · ${ago(a.active.at)}` };
   return { text: 'Never deployed.' };
@@ -82,6 +93,7 @@ function AppCard({ a, onOpen }: { a: AppInfo; onOpen: () => void }) {
         <span className={`state s-${a.status}`}><StatusDot status={a.status} />{STATUS_WORD[a.status]}</span>
       </span>
       <span className={`appcard-line${h.tone ? ` ${h.tone}` : ''}`}>{h.text}</span>
+      {a.building?.steps && <span className="progress" role="img" aria-label={`step ${Math.min(a.building.steps.done + 1, a.building.steps.total)} of ${a.building.steps.total}`}><i style={{ width: `${Math.max(6, (a.building.steps.done / a.building.steps.total) * 100)}%` }} /></span>}
       {a.url && (
         <span className="appcard-foot">
           <UptimeTicks bars={a.bars} />
@@ -97,7 +109,7 @@ function AppCard({ a, onOpen }: { a: AppInfo; onOpen: () => void }) {
 
 const DEPLOY_ICON = { live: CircleCheck, replaced: CircleCheck, failed: CircleX, canceled: CircleDashed } as const;
 
-function DeployRow({ d, current }: { d: Deploy; current: boolean }) {
+function DeployRow({ d, current, onBack }: { d: Deploy; current: boolean; onBack?: () => void }) {
   const running = !['live', 'replaced', 'failed', 'canceled'].includes(d.phase);
   const I = running ? LoaderCircle : DEPLOY_ICON[d.phase as keyof typeof DEPLOY_ICON] ?? CircleDashed;
   return (
@@ -111,7 +123,10 @@ function DeployRow({ d, current }: { d: Deploy; current: boolean }) {
         </span>
         {d.failedAt && <span className="deploy-fail">{d.failedAt}</span>}
       </span>
-      {d.commit && <code className="sha"><Ic i={GitCommitHorizontal} />{d.commit}</code>}
+      <span className="deploy-side">
+        {d.commit && <code className="sha"><Ic i={GitCommitHorizontal} />{d.commit}</code>}
+        {onBack && <button className="btn sm" onClick={onBack} aria-label={`Roll back to the version from ${stamp(d.at)}`}><Ic i={History} />go back</button>}
+      </span>
     </li>
   );
 }
@@ -130,17 +145,122 @@ function Meter({ label, series }: { label: string; series: AppDetail['cpu'] }) {
   );
 }
 
+type Act = { action: AppActionName; deployment?: string };
+
+const ACT_TITLE: Record<AppActionName, string> = { redeploy: 'redeploy', restart: 'restart', cancel: 'cancel the deploy', rollback: 'roll back', keep: 'keep this version', undo: 'undo the rollback' };
+
+/** Asks before anything happens: what the action does, in words, then one button to do it. */
+function ActSheet({ a, act, lastTook, onClose, onDone }: { a: AppInfo; act: Act; lastTook: number | null; onClose: () => void; onDone: (said: string) => void }) {
+  const [fresh, setFresh] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [check, setCheck] = useState<RollbackCheck | null>(null);
+  useEffect(() => {
+    if (act.action !== 'rollback') return;
+    let live = true;
+    rollbackCheck(a.id, act.deployment).then((c) => live && setCheck(c)).catch((e) => live && setError((e as Error).message));
+    return () => { live = false; };
+  }, [a.id, act.action, act.deployment]);
+  const branch = a.branch ? `on ${a.branch}` : 'in the repository';
+  const waiting = act.action === 'rollback' && !check && !error;
+  const blocked = act.action === 'rollback' && check != null && !check.valid;
+  const run = async () => {
+    setBusy(true); setError('');
+    try {
+      const r = await appAction(a.id, act.action, { ...(act.action === 'redeploy' && fresh ? { fresh: true } : {}), ...(act.action === 'rollback' && check?.to ? { deployment: check.to.id } : {}) });
+      onDone([r.did, ...(r.warnings ?? []).map((w) => `Note: ${w}.`)].join(' '));
+    } catch (e) { setError(e instanceof TypeError ? 'Can’t reach your server right now.' : (e as Error).message); setBusy(false); }
+  };
+  return (
+    <Sheet title={`${ACT_TITLE[act.action]}: ${a.name}`} onClose={onClose}>
+      <div className="stack act-sheet">
+        {act.action === 'redeploy' && (<>
+          <p className="lede">Builds the latest commit {branch} again and releases it. The version running now stays up until the new one is ready.</p>
+          {lastTook != null && <p className="hint">The last deploy took {took(lastTook)}.</p>}
+          <label className="switch-line">
+            <span><span className="switch-text">build from scratch</span><span className="hint">Without the build cache. Slower; for when a build acts strangely.</span></span>
+            <input type="checkbox" className="switch" checked={fresh} onChange={(e) => setFresh(e.target.checked)} />
+          </label>
+        </>)}
+        {act.action === 'restart' && <p className="lede">Restarts what is running, one instance at a time. Nothing is built, and the same version comes back up. Someone using it right then may notice a short hiccup.</p>}
+        {act.action === 'cancel' && <p className="lede">Stops the deploy that is running now. The version before it stays live, and nothing else changes.</p>}
+        {act.action === 'rollback' && (<>
+          {waiting && <p className="hint">checking that version…</p>}
+          {check?.to && (
+            <div className={`rb-to${check.valid ? '' : ' no'}`}>
+              <span className="rb-when">the version from {stamp(check.to.at)}</span>
+              <span className="rb-msg">{check.to.message || check.to.cause || 'deploy'}</span>
+              {check.to.commit && <code className="sha"><Ic i={GitCommitHorizontal} />{check.to.commit}</code>}
+            </div>
+          )}
+          {check?.valid && <p className="lede">{a.name} goes back to this version and is held there: new pushes {branch} won’t deploy until you keep the rollback or undo it.</p>}
+          {check?.valid && check.warnings.map((w, i) => <p key={i} className="hint">Note: {w}.</p>)}
+          {blocked && <p className="banner bad" role="alert"><Ic i={TriangleAlert} /><span className="grow">Can’t go back to it: {check?.error}.</span></p>}
+        </>)}
+        {act.action === 'keep' && <p className="lede">Makes the rollback permanent. New deploys can go out again, starting with the next push {branch}.</p>}
+        {act.action === 'undo' && <p className="lede">Leaves the rollback: the latest version is deployed again, and new deploys go out as before.</p>}
+        {error && <p className="banner bad" role="alert"><Ic i={TriangleAlert} /><span className="grow">{error}</span></p>}
+        <div className="row act-go">
+          <button className={`btn big-btn ${act.action === 'cancel' ? 'danger' : 'primary'}`} disabled={busy || waiting || blocked} onClick={run}>{busy ? 'on it…' : ACT_TITLE[act.action]}</button>
+          <button className="btn big-btn" onClick={onClose} disabled={busy}>not now</button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Acting is off until it's switched on for the connection: this explains it and flips the switch. */
+function TurnOnSheet({ a, onClose, onDone }: { a: AppInfo; onClose: () => void; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const on = async () => {
+    setBusy(true); setError('');
+    try { await updateConnection(a.conn, { actions: true }); onDone(); }
+    catch (e) { setError(e instanceof TypeError ? 'Can’t reach your server right now.' : (e as Error).message); setBusy(false); }
+  };
+  const fromEnv = a.conn.startsWith('env-');
+  return (
+    <Sheet title="let the app act" onClose={onClose}>
+      <div className="stack act-sheet">
+        <p className="lede">With this on, you can redeploy, restart, cancel a deploy and roll back the apps of {a.account || 'this account'} from here. So can Nova, who shows you a card to approve first.</p>
+        <ul className="plain">
+          <li>Every action asks before it happens, and is listed afterwards.</li>
+          <li>Nothing is ever deleted from here, and settings and sizes are never changed.</li>
+          <li>The token has to be allowed to update apps. A read-only one is refused by DigitalOcean.</li>
+        </ul>
+        {fromEnv && <p className="hint">This connection is set on the server: add DO_ACTIONS=on next to DO_API_TOKEN there.</p>}
+        {error && <p className="banner bad" role="alert"><Ic i={TriangleAlert} /><span className="grow">{error}</span></p>}
+        {!fromEnv && <button className="btn primary big-btn" disabled={busy} onClick={on}>{busy ? 'switching it on…' : 'switch it on'}</button>}
+      </div>
+    </Sheet>
+  );
+}
+
+const VIA: Record<AppActivity['via'], string> = { app: 'you', nova: 'Nova', claude: 'Claude' };
+
 function AppSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const snap = appsData.use();
   const a = snap.data?.apps.find((x) => x.id === id);
   const [d, setD] = useState<AppDetail | null>(null);
+  const [done, setDone] = useState<AppActivity[]>([]);
   const [err, setErr] = useState('');
   const [log, setLog] = useState<{ type: string; text: string } | null | 'loading'>(null);
+  const [act, setAct] = useState<Act | null>(null);
+  const [turnOn, setTurnOn] = useState(false);
   const [toast, show] = useToast();
-  useEffect(() => { let live = true; appDetail(id).then((x) => live && setD(x)).catch((e) => live && setErr((e as Error).message)); return () => { live = false; }; }, [id]);
+  const isDo = a?.source === 'do';
+  const load = useCallback(() => {
+    appDetail(id).then(setD).catch((e) => setErr((e as Error).message));
+    if (isDo) appActivity(id).then(setDone).catch(() => { /* the list just stays as it was */ });
+  }, [id, isDo]);
+  // again whenever the app's state moves (a deploy starts, ends, a rollback is kept)
+  const moved = a ? [a.status, a.active?.id, a.building?.id, a.pinned?.id, a.latest?.id].join('|') : '';
+  useEffect(() => { load(); }, [load, moved]);
   if (!a) return null;
-  const h = headline(a);
+  const h = headline(a, !!a.why || !!a.pinned);
   const failed = a.status === 'failed' || d?.deploys[0]?.phase === 'failed';
+  const canAct = isDo && !!a.canAct;
+  const idle = !a.building && !a.pinned;
   const showLog = async (type: string) => {
     setLog('loading');
     try { const l = await appLogs(id, type); setLog({ type, text: l.text || 'That log is empty, or no longer kept.' }); }
@@ -152,6 +272,9 @@ function AppSheet({ id, onClose }: { id: string; onClose: () => void }) {
     else openNova(`Why did the last deploy of ${a.name} fail? Read its build log and tell me the cause and the fix, shortly.`, undefined, `Why did ${a.name}’s last deploy fail?`);
   };
   const speed = a.speed ?? [];
+  const certDay = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(new Date(iso).getTime() - Date.now() > 300 * 86400_000 ? { year: 'numeric' } : {}) });
+  const certSoon = (iso: string | null) => iso != null && new Date(iso).getTime() - Date.now() < 21 * 86400_000;
+  const settings = a.envs ?? [];
   return (
     <Sheet title={a.name} onClose={onClose}>
       <div className="stack app-sheet">
@@ -160,10 +283,48 @@ function AppSheet({ id, onClose }: { id: string; onClose: () => void }) {
           <p className={h.tone ?? ''}>{h.text}</p>
         </div>
 
+        {a.why && a.status === 'failed' && (
+          <div className="why">
+            <span className="why-h">why it failed</span>
+            <p className="why-cause">{a.why.cause}</p>
+            {a.why.fix && <p className="why-fix"><b>Fix:</b> {a.why.fix}</p>}
+            <span className="why-by">{a.why.by === 'nova' ? 'Nova read the build log.' : a.why.by === 'log' ? 'Taken from the build log.' : 'The log didn’t say more.'}</span>
+          </div>
+        )}
+
+        {a.pinned && (
+          <div className="pin">
+            <Ic i={Pin} />
+            <span className="grow">
+              <b>Held on an earlier version.</b> Pushes {a.branch ? `to ${a.branch} ` : ''}won’t deploy until you decide.
+              {canAct && (
+                <span className="row pin-acts">
+                  <button className="btn sm primary" onClick={() => setAct({ action: 'keep' })}>keep this version</button>
+                  <button className="btn sm" onClick={() => setAct({ action: 'undo' })}><Ic i={Undo2} />undo the rollback</button>
+                </span>
+              )}
+            </span>
+          </div>
+        )}
+
+        {isDo && (canAct ? (
+          <div className="row acts">
+            {a.building && <button className="btn danger" onClick={() => setAct({ action: 'cancel' })}><Ic i={Ban} />cancel the deploy</button>}
+            {idle && <button className={`btn${failed ? ' primary' : ''}`} onClick={() => setAct({ action: 'redeploy' })}><Ic i={Rocket} />redeploy</button>}
+            {idle && a.active && <button className="btn" onClick={() => setAct({ action: 'restart' })}><Ic i={RotateCw} />restart</button>}
+            {idle && d?.lastGood && <button className="btn" onClick={() => setAct({ action: 'rollback' })}><Ic i={History} />roll back</button>}
+          </div>
+        ) : (
+          <div className="acts-off">
+            <span>Redeploy, restart and roll back from here are switched off.</span>
+            <button className="btn sm" onClick={() => setTurnOn(true)}>let the app act</button>
+          </div>
+        ))}
+
         <div className="row">
           {a.url && <a className="btn" href={a.url} target="_blank" rel="noreferrer"><Ic i={ExternalLink} />{host(a.url)}</a>}
           {a.console && <a className="btn" href={a.console} target="_blank" rel="noreferrer"><Ic i={Rocket} />DigitalOcean</a>}
-          {(failed || a.status === 'down') && <button className="btn primary" onClick={askNova}><Ic i={Sparkles} />ask Nova why</button>}
+          {(failed || a.status === 'down') && <button className={`btn${canAct ? '' : ' primary'}`} onClick={askNova}><Ic i={Sparkles} />ask Nova {a.why ? 'more' : 'why'}</button>}
         </div>
 
         {a.url && (
@@ -184,12 +345,36 @@ function AppSheet({ id, onClose }: { id: string; onClose: () => void }) {
           </section>
         )}
 
-        {a.source === 'do' && (
+        {isDo && (
           <>
+            {d && d.running.length > 0 && (
+              <section>
+                <h3 className="sub-h">running now</h3>
+                <ul className="parts running">
+                  {d.running.map((r) => (
+                    <li key={r.name}>
+                      <span className="ico-line"><span className={`sdot s-${r.state === 'healthy' ? 'live' : r.state === 'unhealthy' ? 'down' : 'checking'}`} aria-hidden="true" />{r.name}</span>
+                      <span className="faint">
+                        {r.state === 'unknown' ? 'no reading yet' : r.state}
+                        {r.ready != null && r.desired != null && <> · {r.ready} of {r.desired} up</>}
+                        {r.cpu != null && <> · cpu {Math.round(r.cpu)}%</>}
+                        {r.memory != null && <> · memory {Math.round(r.memory)}%</>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
             <section>
               <h3 className="sub-h">deploys</h3>
               {!d ? <p className="hint">{err || 'loading…'}</p> : d.deploys.length ? (
-                <ol className="deploys">{d.deploys.map((x) => <DeployRow key={x.id} d={x} current={x.id === a.active?.id} />)}</ol>
+                <ol className="deploys">
+                  {d.deploys.map((x) => (
+                    <DeployRow key={x.id} d={x} current={x.id === a.active?.id}
+                      onBack={canAct && idle && x.phase === 'replaced' && x.id !== a.active?.id ? () => setAct({ action: 'rollback', deployment: x.id }) : undefined} />
+                  ))}
+                </ol>
               ) : <p className="hint">No deploys yet.</p>}
               <div className="row" style={{ marginTop: 10 }}>
                 <button className="btn sm" onClick={() => showLog('build')}><Ic i={FileText} />build log</button>
@@ -210,11 +395,57 @@ function AppSheet({ id, onClose }: { id: string; onClose: () => void }) {
             <section>
               <h3 className="sub-h">made of</h3>
               <ul className="parts">
-                {a.components.map((c) => <li key={c.kind + c.name}><span>{c.name}</span><span className="faint">{c.kind}{c.size && <> · <code>{c.size.replace(/^apps-/, '')}</code></>}{c.count > 1 && ` ×${c.count}`}</span></li>)}
+                {a.components.map((c) => (
+                  <li key={c.kind + c.name}>
+                    <span>{c.name}</span>
+                    <span className="faint">{c.kind}{c.size && <> · <code>{c.size.replace(/^apps-/, '')}</code></>}{c.count > 1 && ` ×${c.count}`}{c.usd != null && <> · {usd(c.usd)} a month</>}</span>
+                  </li>
+                ))}
                 {a.databases.map((n) => <li key={n}><span>{n}</span><span className="faint">database</span></li>)}
               </ul>
+              {a.cost != null && <p className="hint">About <b>{usd(a.cost)} a month</b> for these parts. Databases and traffic are billed apart.</p>}
               {(a.repo || a.region) && <p className="hint">{[a.repo && `${a.repo}${a.branch ? ` (${a.branch})` : ''}`, a.region, a.account].filter(Boolean).join(' · ')}</p>}
             </section>
+
+            {(a.domains?.length ?? 0) > 0 && (
+              <section>
+                <h3 className="sub-h">domains</h3>
+                <ul className="parts">
+                  {a.domains!.map((x) => (
+                    <li key={x.name}>
+                      <span>{x.name}</span>
+                      <span className={`faint${x.phase === 'error' || certSoon(x.certExpires) ? ' warn' : ''}`}>
+                        {x.phase !== 'active' ? (x.phase === 'error' ? 'not working' : 'being set up') : x.certExpires ? `certificate until ${certDay(x.certExpires)}` : 'active'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {settings.length > 0 && (
+              <details className="envs">
+                <summary><Ic i={KeyRound} />{settings.length} setting{settings.length === 1 ? '' : 's'} (environment variables)</summary>
+                <p className="hint">Only the names are kept here, never a value.</p>
+                <ul className="parts">
+                  {settings.map((e) => <li key={e.where + e.key}><code>{e.key}</code><span className="faint">{e.where === 'app' ? 'whole app' : e.where}{e.secret && ' · encrypted'}</span></li>)}
+                </ul>
+              </details>
+            )}
+
+            {done.length > 0 && (
+              <section>
+                <h3 className="sub-h">done from here</h3>
+                <ul className="done-list">
+                  {done.slice(0, 6).map((x, i) => (
+                    <li key={i} className={x.ok ? '' : 'no'}>
+                      <span className="done-top"><b>{ACT_TITLE[x.action] ?? x.action}</b><span className="faint">{ago(x.at)} · by {VIA[x.via] ?? x.via}{!x.ok && ' · didn’t happen'}</span></span>
+                      <span className="done-msg">{x.message}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </>
         )}
 
@@ -224,6 +455,8 @@ function AppSheet({ id, onClose }: { id: string; onClose: () => void }) {
           onClose();
         }}><Ic i={a.hidden ? Eye : EyeOff} />{a.hidden ? 'show on the overview again' : 'hide from the overview (no alerts)'}</button>
       </div>
+      {act && <ActSheet a={a} act={act} lastTook={d?.deploys.find((x) => x.took != null)?.took ?? null} onClose={() => setAct(null)} onDone={(said) => { setAct(null); show(said); load(); }} />}
+      {turnOn && <TurnOnSheet a={a} onClose={() => setTurnOn(false)} onDone={() => { setTurnOn(false); show('The app can act on these apps now.'); }} />}
       {toast}
     </Sheet>
   );
@@ -240,6 +473,13 @@ export function Apps() {
   const hidden = all.filter((a) => a.hidden);
   const mine = shown.filter((a) => a.source === 'do'), other = shown.filter((a) => a.source === 'monitor');
   const refresh = async () => { setBusy(true); await appsData.refresh(true); setBusy(false); };
+  // while a deploy runs, look again every few seconds so its progress shows
+  const deploying = all.some((a) => a.status === 'deploying');
+  useEffect(() => {
+    if (!deploying) return;
+    const t = window.setInterval(() => { if (document.visibilityState === 'visible') void appsData.refresh(true); }, 12_000);
+    return () => clearInterval(t);
+  }, [deploying]);
 
   return (
     <>
@@ -292,9 +532,32 @@ export function Apps() {
             </div>
           </>)}
 
-          {data.balance.map((b) => (
-            <p key={b.account} className="hint spend">DigitalOcean so far this month{data.balance.length > 1 && ` (${b.account})`}: <b>${b.monthToDate.toFixed(2)}</b></p>
-          ))}
+          {data.balance.map((b) => {
+            const top = Math.max(...(b.products ?? []).map((x) => x.usd), 0.01);
+            return (
+              <section key={b.account} className="bill">
+                <div className="section-title">this month at DigitalOcean{data.balance.length > 1 && ` (${b.account})`}</div>
+                <div className="card stack">
+                  <div className="bill-nums">
+                    <span><b>{usd(b.monthToDate)}</b>so far</span>
+                    {b.forecast != null && <span><b>{usd(Math.round(b.forecast))}</b>by month end</span>}
+                    {b.lastMonth != null && <span><b>{usd(b.lastMonth)}</b>last month</span>}
+                  </div>
+                  {(b.products?.length ?? 0) > 0 && (
+                    <ul className="bill-bars">
+                      {b.products!.map((x) => (
+                        <li key={x.name}>
+                          <span className="bill-name">{x.name}</span>
+                          <span className="bill-bar" aria-hidden="true"><i style={{ width: `${Math.max(2, (x.usd / top) * 100)}%` }} /></span>
+                          <span className="bill-usd">{usd(x.usd)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </section>
+            );
+          })}
 
           <div className="row add-row">
             <ConnectButton kind="monitor" primary={false}><Ic i={Plus} />watch an address</ConnectButton>

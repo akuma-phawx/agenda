@@ -37,6 +37,7 @@ import { handleMcp, outsideTools, runOutsideTool, setupMcp } from './mcp.mjs';
 import { initKv } from './kv.mjs';
 import { handleConnections, setupVault } from './vault.mjs';
 import { appsSummary, handleApps, setupApps } from './apps.mjs';
+import { handleOps, setupOps } from './appops.mjs';
 import { handleMail, mailSummary, setupMail } from './mail.mjs';
 import { addContext } from './brief.mjs';
 
@@ -224,6 +225,7 @@ async function handle(req, res) {
   if (auth !== 'ok') return send(res, 401, { error: 'wrong sync key' });
 
   if (await handleConnections(req, res, path, send, readJson)) return;
+  if (await handleOps(req, res, path, send, readJson, url)) return; // acting on an app (before the reading routes)
   if (await handleApps(req, res, path, send, readJson, url)) return;
   if (await handleMail(req, res, path, send, readJson, url)) return;
   if (await handleFeatures(req, res, path, send, readJson)) return;
@@ -265,7 +267,7 @@ await initKv(pool);
 await setupVault(pool, TOKEN);
 await setupFeatures(pool);
 // the newer parts start on their own: a problem in one must never keep the agenda itself from syncing
-for (const [name, start] of [['mission control', () => setupApps(pool, notify)], ['the mailbox', () => setupMail(pool, notify)]]) {
+for (const [name, start] of [['mission control', async () => { await setupOps(pool); await setupApps(pool, notify); }], ['the mailbox', () => setupMail(pool, notify)]]) {
   try { await start(); } catch (e) { console.error(`${name} did not start:`, e.message); }
 }
 

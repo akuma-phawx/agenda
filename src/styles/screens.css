@@ -201,3 +201,65 @@
 .connect-form .steps { color: var(--text); }
 
 @media (prefers-reduced-motion: reduce) { .sdot.s-deploying { animation: none; } .tile, .appcard { transition: none; } }
+
+/* ---------- apps: acting on them ---------- */
+.progress { display: block; height: 4px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
+.progress i { display: block; height: 100%; border-radius: 2px; background: var(--accent-2); transition: width 0.6s var(--ease); }
+.deploy-side { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; }
+
+.why { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: var(--r-m); border-left: 3px solid var(--danger); background: color-mix(in srgb, var(--danger) 9%, transparent); }
+.why-h { font-size: 13px; font-weight: 600; color: color-mix(in srgb, var(--danger) 60%, var(--text)); }
+.why-cause { font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
+.why-fix { font-size: 15px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.why-fix b { color: var(--text); font-weight: 600; }
+.why-by { font-size: 12.5px; color: var(--faint); }
+
+.pin { display: flex; gap: 12px; padding: 14px 16px; border-radius: var(--r-m); background: color-mix(in srgb, var(--accent-2) 11%, transparent); font-size: 15px; line-height: 1.45; color: var(--muted); }
+.pin > .ic { flex: none; margin-top: 2px; font-size: 18px; color: var(--accent-2); }
+.pin b { color: var(--text); font-weight: 600; }
+.pin-acts { margin-top: 10px; }
+
+.acts .btn { flex: 1 1 auto; justify-content: center; }
+.acts-off { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px dashed var(--line-2); border-radius: var(--r-m); font-size: 14px; line-height: 1.4; color: var(--muted); }
+.acts-off .btn { flex: none; }
+
+.act-sheet .lede { color: var(--text); }
+.act-go { margin-top: 4px; }
+.act-go .btn { flex: 1 1 0; justify-content: center; }
+.rb-to { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 14px 16px; border-radius: var(--r-m); border: 1px solid var(--line-2); background: var(--surface-2); }
+.rb-to.no { border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+.rb-when { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
+.rb-msg { font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.plain { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 14.5px; line-height: 1.45; color: var(--muted); }
+
+.parts.running .ico-line { gap: 10px; }
+.parts .faint.warn { color: var(--accent-2); }
+.envs > summary { display: flex; align-items: center; gap: 9px; padding: 10px 0; font-size: 14.5px; color: var(--muted); cursor: pointer; list-style: none; }
+.envs > summary::-webkit-details-marker { display: none; }
+.envs[open] > summary { color: var(--text); }
+.envs code { font: 13px var(--code); overflow-wrap: anywhere; }
+
+.done-list { list-style: none; margin: 0; padding: 0; }
+.done-list li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.done-list li:last-child { border-bottom: 0; }
+.done-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 15px; }
+.done-top b { font-weight: 600; }
+.done-top .faint { font-size: 13px; text-align: right; }
+.done-msg { font-size: 13.5px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.done-list li.no b { color: var(--muted); font-weight: 500; }
+.done-list li.no .done-msg { color: color-mix(in srgb, var(--danger) 55%, var(--text)); }
+
+/* the month's bill */
+.bill-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.bill-nums span { display: flex; flex-direction: column; font-size: 12.5px; color: var(--muted); }
+.bill-nums b { font-size: 22px; font-weight: 650; color: var(--text); letter-spacing: -0.02em; font-variation-settings: var(--flair); font-variant-numeric: tabular-nums; }
+.bill-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.bill-bars li { display: grid; grid-template-columns: minmax(0, 9.5em) minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 13.5px; }
+.bill-name { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bill-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.bill-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.bill-usd { font-variant-numeric: tabular-nums; }
+
+/* a connection's switches */
+.conn-switches { grid-column: 2 / -1; display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+.conn-switches .switch-text { font-size: 14px; }
