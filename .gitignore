@@ -7,3 +7,4 @@ dev-dist
 agenda-backup-*.json
 *.tsbuildinfo
 demo-data.json
+__pycache__/

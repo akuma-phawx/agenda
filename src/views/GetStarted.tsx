@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, Mic, Trash2 } from 'lucide-react';
 import { Ic } from '../icons';
-import { useApp } from '../store';
+import { novaChat, useApp } from '../store';
 import { AREAS, areaProgress, removeFact, setAnswer, totalProgress, unanswered, type Area } from '../profile';
 import { openNova } from '../nova/brain';
 import { unlockAudio } from '../nova/voice';
@@ -51,6 +51,7 @@ export function GetStarted() {
   const [areaId, setAreaId] = useState<string | null>(null);
   const area = AREAS.find((a) => a.id === areaId);
   const t = totalProgress(p);
+  const chat = novaChat(s);
 
   if (area) return <AreaView area={area} p={p} back={() => setAreaId(null)} />;
 
@@ -64,12 +65,12 @@ export function GetStarted() {
         <Galaxy phase="idle" size={120} particles={500} />
         <div>
           <h2>Teach Nova about you</h2>
-          <p className="muted">The more Nova knows, the better it plans with you. Type your answers, or let Nova interview you out loud. Everything stays in your own data, on your devices and your server.</p>
+          <p className="muted">{chat ? 'The more Nova knows, the better it plans with you. Type your answers, or let Nova interview you out loud.' : 'What you write here goes into Nova’s morning briefing. Type your answers.'} Everything stays in your own data, on your devices and your server.</p>
           <div className="gs-bar" aria-label={`${t.pct}% complete`}><span style={{ width: `${t.pct}%` }} /></div>
           <p className="mono faint">{t.answered} of {t.total} answered · {p.facts.length} {p.facts.length === 1 ? 'thing' : 'things'} learned in conversation</p>
           <div className="row">
-            <button className="btn primary" onClick={() => interview(p)}><Ic i={Mic} /> let Nova interview me</button>
-            {p.facts.length > 0 && <button className="btn" onClick={() => sortFacts(p)}>🧭 sort {p.facts.length} learned {p.facts.length === 1 ? 'thing' : 'things'} into answers</button>}
+            {chat && <button className="btn primary" onClick={() => interview(p)}><Ic i={Mic} /> let Nova interview me</button>}
+            {chat && p.facts.length > 0 && <button className="btn" onClick={() => sortFacts(p)}>🧭 sort {p.facts.length} learned {p.facts.length === 1 ? 'thing' : 'things'} into answers</button>}
           </div>
         </div>
       </div>
@@ -93,6 +94,7 @@ export function GetStarted() {
 }
 
 function AreaView({ area, p, back }: { area: Area; p: Profile; back: () => void }) {
+  const chat = novaChat();
   const facts = p.facts.filter((f) => f.area === area.id);
   const pr = areaProgress(p, area);
   return (
@@ -103,7 +105,7 @@ function AreaView({ area, p, back }: { area: Area; p: Profile; back: () => void 
       </header>
       <p className="muted">{area.blurb}</p>
       <div className="row" style={{ margin: '10px 0 18px' }}>
-        <button className="btn primary" onClick={() => interview(p, area)}><Ic i={Mic} /> interview me about this</button>
+        {chat && <button className="btn primary" onClick={() => interview(p, area)}><Ic i={Mic} /> interview me about this</button>}
         <span className="mono faint">{pr.answered}/{pr.total} answered</span>
       </div>
 

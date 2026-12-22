@@ -33,6 +33,8 @@ const EMAIL = {
   at: process.env.EMAIL_AT || '07:00',
 };
 const emailOn = () => !!(EMAIL.key && EMAIL.to);
+/** Is Nova's chat shown in the app (settings)? With it off, notifications open the plain screens. */
+export const novaChatOn = (s) => s?.settings?.novaChat !== false;
 const hhmm = (t) => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 const short = (s) => crypto.createHash('sha256').update(s).digest('base64url').slice(0, 12);
 
@@ -165,12 +167,14 @@ export function jobsFor(s, prefs, now) {
     const open = items.filter((x) => x.status === 'pending');
     const habits = unanswered(s.habits, now.date).length;
     const habitsTxt = habits ? `${habits === 1 ? 'One habit is' : `${habits} habits are`} still to answer.` : '';
+    const chat = novaChatOn(s); // off: the same reminder, but it opens today's list instead of a conversation
+    const still = `Still open: ${open.slice(0, 3).map((x) => x.t ? x.t.rest || x.text : x.text).join(', ')}${open.length > 3 ? ` +${open.length - 3}` : ''}.`;
     if (items.length) jobs.push({
-      key: `evening|${now.date}`, kind: 'evening', tag: `evening-${now.date}`, url: './?nova=checkin',
+      key: `evening|${now.date}`, kind: 'evening', tag: `evening-${now.date}`, url: chat ? './?nova=checkin' : './',
       title: open.length ? '🌙 How did today go?' : '👑 Everything done today',
       body: (open.length
-        ? `Still open: ${open.slice(0, 3).map((x) => x.t ? x.t.rest || x.text : x.text).join(', ')}${open.length > 3 ? ` +${open.length - 3}` : ''}. Tap to check in with Nova.`
-        : 'Tap to tell Nova how it went.') + (habitsTxt ? ` ${habitsTxt}` : ''),
+        ? `${still} ${chat ? 'Tap to check in with Nova.' : 'Tap to tick them off.'}`
+        : chat ? 'Tap to tell Nova how it went.' : 'Nothing planned is left open.') + (habitsTxt ? ` ${habitsTxt}` : ''),
     });
     else if (habits) jobs.push({ key: `evening|${now.date}`, kind: 'evening', tag: `evening-${now.date}`, url: './?open=habits', title: '🌙 How did today go?', body: `${habitsTxt} Tap to answer.` });
   }
@@ -199,7 +203,7 @@ async function tick() {
       if (job.kind === 'morning' && novaWrites()) {
         // Nova's briefing (written once a day, shared by every device and the email); tapping opens it in the app
         const b = await briefingFor(s, now.date);
-        if (b) { await push(row, { title: b.title, body: teaser(b.text), tag: job.tag, url: './?nova=briefing' }); continue; }
+        if (b) { await push(row, { title: b.title, body: teaser(b.text), tag: job.tag, url: novaChatOn(s) ? './?nova=briefing' : './' }); continue; }
       }
       await push(row, { title: job.title, body: job.body, tag: job.tag, url: job.url || './' });
     }

@@ -3,7 +3,7 @@ import { Activity, CalendarRange, ChartNoAxesColumn, Mail } from 'lucide-react';
 import { BACKUP_EVERY, backupAge, exportBackup } from '../backup';
 import { backupNow, clientId, connect, driveBackupDue, driveEnabled, tokenValid, useDrive } from '../drive';
 import { addDays, addMonths, daysUntilMonthEnd, dow, fmtMonthShort, fmtShort, monthKey, parse, today } from '../dates';
-import { getDay, kgSeries, markMissed, setKg, setKgSkip, moveUnfinished, mutate, unfinished, useApp } from '../store';
+import { getDay, kgSeries, markMissed, novaChat, setKg, setKgSkip, moveUnfinished, mutate, unfinished, useApp } from '../store';
 import type { MarkKind, State } from '../types';
 import { NumInput, useToast, useWide } from '../ui';
 import { DayCard, KgRangeToggle, KgSpark, StreakTiles, useKgRange } from './Calendar';
@@ -84,7 +84,7 @@ export function Today() {
     <>
       <header className="top today-top">
         <h1>{WEEKDAY[date.getDay()]} <span className="soft">{date.getDate()} {MONTH[date.getMonth()]}</span></h1>
-        <button className="btn icon" onClick={() => dispatchEvent(new Event('open-command-bar'))} aria-label="Add something, search, or ask Nova"><Ic i={Plus} /></button>
+        <button className="btn icon" onClick={() => dispatchEvent(new Event('open-command-bar'))} aria-label={novaChat(s) ? 'Add something, search, or ask Nova' : 'Add something or search'}><Ic i={Plus} /></button>
       </header>
       <div className="today-cols">
         <div className="today-main">
@@ -103,7 +103,7 @@ export function Today() {
 
           <HabitsToday s={s} />
           <NeedsYou s={s} onOpenDay={setEditing} />
-          <NovaBrief />
+          <NovaBrief chat={novaChat(s)} />
           {wide && tomorrowBlock}
         </div>
 
@@ -293,8 +293,8 @@ function NeedsYou({ s, onOpenDay }: { s: State; onOpenDay: (d: string) => void }
     }
   }
 
-  // what Nova noticed
-  for (const h of hints(s)) {
+  // what Nova noticed (each one opens a conversation, so they go when Nova's chat is off)
+  for (const h of novaChat(s) ? hints(s) : []) {
     if (h.id.startsWith('bday-')) continue; // already listed above
     rows.push({ id: `hint-${h.id}`, tone: 'plain', icon: <Ic i={Sparkles} />, text: h.text, onClick: () => { unlockAudio(); openNova(h.prompt); }, onHide: () => hide(`hint-${h.id}`) });
   }
@@ -325,11 +325,19 @@ function NeedsYou({ s, onOpenDay }: { s: State; onOpenDay: (d: string) => void }
   );
 }
 
-/** Nova's morning briefing, in its own words. Tap it to hear it and answer. */
-function NovaBrief() {
+/** Nova's morning briefing, in its own words. Tap it to hear it and answer; with Nova's chat off it is simply there to read. */
+function NovaBrief({ chat }: { chat: boolean }) {
   const [brief, setBrief] = useState<Briefing | null>(null);
   useEffect(() => { let live = true; fetchBriefing().then((b) => live && setBrief(b)); return () => { live = false; }; }, []);
   if (!syncOn()) return null;
+  if (!chat) {
+    return brief ? (
+      <div className="brief">
+        <span className="brief-by"><Ic i={Sparkles} />Nova, this morning</span>
+        <span className="brief-title">{brief.title}</span><span className="brief-text">{brief.text}</span>
+      </div>
+    ) : null;
+  }
   return (
     <button className="brief" onClick={() => { unlockAudio(); void showBriefing(brief); }}>
       <span className="brief-by"><Ic i={Sparkles} />{brief ? 'Nova, this morning' : 'Nova'}</span>

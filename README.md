@@ -50,6 +50,7 @@ Nova is the assistant built into the app: a spinning galaxy orb on every screen.
 - **Voice:** push to talk with the mic button (Safari and Chrome speech recognition). Nova answers out loud with a premium voice if the server has an ElevenLabs or OpenAI key, otherwise with the device's own voice. The speaker button mutes it.
 - **Reads your mail and watches your apps** (once they're [connected](#connections)): "what in my inbox needs me?", "draft a reply to Maria", "why did puertodesk's deploy fail?". Nova reads the email or the build log before it answers. A reply is only ever **saved to your Drafts folder**, after you approve it: nothing is sent from here. With [acting switched on](#apps-mission-control), "redeploy puertodesk" or "roll the academy back to yesterday's version" work too: Nova looks up the versions, then shows a card saying exactly what will happen, and waits for you.
 - **Sees photos:** the picture button next to the text box sends a photo or a screenshot with your question (a ticket, a letter, an error on a screen). Photos are made smaller on the device first and live only in that conversation.
+- **Rather talk to Claude?** settings → Nova → switch off **Nova’s chat in the app**. The orb and every button that starts a conversation go, on all your devices, and notifications that used to open a conversation open Today instead. What Nova does on its own carries on: the morning briefing, the one-line mail summaries, the reason a deploy failed. The [Claude connector](#claude-connector) covers the talking, and can flip the switch too.
 - **Private by design:** your data stays offline-first on your devices and your server. Nova runs through your own sync server, which holds the API keys; the app sends Claude only what each answer needs.
 
 ### Turning Nova on
@@ -242,7 +243,7 @@ Both are part of your data like everything else: they sync, they are in every ba
 | ↳ **money** | Monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. Next payday countdown. When no group takes "the rest", a **left for spending** line shows salary minus the transfers. The gear on each group renames it, sets *round up* and *takes the rest*. |
 | ↳ **travel** | **trips**: trip log by year with the current / next trip and a countdown. **countries**: per continent with visits, cities and home countries, plus a bucket list. **map**: world map coloured by home / visited / planned / bucket list, with totals and trips and days away per year. |
 | ↳ **house** | Dutch house-purchase calculator: down payment, deposit fee, transfer tax (starter exemption, 2% / 8%), 5% buffer, and a running total compared with the cash you have. |
-| ↳ **settings** | [Connections](#connections), server sync, notifications, the look, export / import a JSON backup. Under **advanced**: history and disconnect, the calendar link, the daily email, Google Drive backup, device status, erase. |
+| ↳ **settings** | [Connections](#connections), server sync, notifications, Nova’s chat on or off, the look, export / import a JSON backup. Under **advanced**: history and disconnect, the calendar link, the daily email, Google Drive backup, device status, erase. |
 
 **Also:**
 - **Day arc:** at the top of Today, the day as a half circle from midnight to midnight. The part behind you is lit, an ember dot marks now, timed items sit on it as stars (filled once done), the meal windows are the wider stretches of the track, and the middle says how many are left and what's next, with a countdown. Tap it to edit the day.
@@ -436,7 +437,7 @@ One JSON object (`src/types.ts` has the full types):
   "budget": { "salary", "payday", "groups": [ { "name", "items": [ { "name", "amount", "note" } ], "roundUp"?, "remainder"? } ] },
   "transactions": [ { "date", "kind": "in|out", "amount", "category", "note" } ],
   "house":  { "price", "mortgage", "deedYear", "starter", "ownerOccupied", "myMoney", "items": [ … ] },
-  "settings": { "kgGoal": 71, "meals": [ { "id", "name": "lunch", "from": "12:00", "to": "14:00" } ] },
+  "settings": { "kgGoal": 71, "meals": [ { "id", "name": "lunch", "from": "12:00", "to": "14:00" } ], "novaChat"?: false },
   "gifts":     [ { "occasion": "Christmas 2026", "who", "kind": "main|fun|shared|gift", "note", "bought" } ],
   "birthdays": [ { "name", "month", "day", "year"?, "note", "group"?: "family|friend|colleague" } ],
   "profile":   { "answers": { "me.name": "…" }, "facts": [ { "id", "area", "text", "at" } ] },
@@ -632,7 +633,7 @@ Once a device is connected to your server (**settings → server sync**), the se
 Open the app **from the home screen icon**. On iPhone, web apps can only get notifications from there. Then tap **settings → notifications → turn on notifications on this device** and allow them. You can choose:
 - **Reminders** for things with a time ("17:00 booking/google social"): at the time, or 10 / 30 / 60 minutes before.
 - **Morning briefing by Nova** at a time you pick: a few sentences Nova writes about your day and what to prepare for. Tap it and Nova opens with the briefing, so you can reply ("move the gym to tomorrow"). Today shows it too. The same briefing goes in the daily email. Without `ANTHROPIC_API_KEY` it's the plain summary: how many things today, the first one, birthdays, on-call, trips.
-- **Evening check-in with Nova** at a time you pick (default 21:00), on days that had something planned or with a habit still to answer: what's still open, and how many habits (counted, never named). Tap it and Nova asks how the day went. Answer in your own words ("cleaned the flat, skipped the side project, move it to Thursday") and Nova ticks things done or missed and moves what's left, all in one approval card. It's also the **🌙 check-in** button in Nova after 17:00.
+- **Evening check-in with Nova** at a time you pick (default 21:00), on days that had something planned or with a habit still to answer: what's still open, and how many habits (counted, never named). Tap it and Nova asks how the day went. Answer in your own words ("cleaned the flat, skipped the side project, move it to Thursday") and Nova ticks things done or missed and moves what's left, all in one approval card. It's also the **🌙 check-in** button in Nova after 17:00. With Nova’s chat switched off, the same reminder opens today’s list for you to tick off.
 - **When a meal window opens** (off until you switch it on): "Time for lunch. Your window runs until 14:00."
 - **Weekly review**, Sunday at 19:00: how the week went and what's planned next week.
 - **Mail that can't wait:** a new message that needs a reply or has a deadline, an event or a security notice, with Nova's one-line summary. Never for the first look at a mailbox, and at most three at a time.
@@ -694,6 +695,8 @@ DATABASE_URL=postgresql://postgres@localhost:5432/agenda SYNC_TOKEN=dev-key-1234
 npm i --no-save hoodiecrow-imap
 TEST_DATABASE_URL=postgresql://postgres@localhost:5432/agenda_test npm test   # the agenda tables in that database are emptied
 ```
+
+**Browser checks** (`scripts/checks/`, with their own README) cover what only shows in a browser, against the demo world below: data saved by an older version opens with nothing lost, a device on the new version and one still on the old one share a server without either dropping what the other wrote, and a device that updates late doesn't undo what another device already chose.
 
 The tests and the demo below empty the database they are given. To make sure that can never be the real one, they refuse any database whose name doesn't end in `_test` (tests) or `_demo` / `_test` (demo), and neither is ever run by a deploy.
 
@@ -768,6 +771,7 @@ server/
 scripts/
   xlsx_to_import.py   Google Sheet (.xlsx) → import JSON
   demo_data.py        fake dataset for screenshots / trying it out
+  checks/             browser checks against the demo world (stored data, sync between devices and versions)
   travel_to_import.py Travel Log sheet (.xlsx) → travel import JSON
   build_world_map.mjs @svg-maps/world → src/world-map.json
   make_icons.py       draws the app icon (5-slot ring) and exports favicon / home-screen PNGs

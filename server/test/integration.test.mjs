@@ -674,6 +674,18 @@ test('the connector: habits and meal windows, and nothing else is touched', { sk
   assert.deepEqual((await stored()).settings.meals, []);
   assert.deepEqual((await call('agenda_overview')).data.mealWindows, []);
 
+  // Nova's chat in the app can be switched off and on from here, and only with a real yes or no
+  assert.equal((await call('update_fields', { section: 'settings', fields: { novaChat: 'off' } })).ok, false);
+  assert.equal((await call('update_fields', { section: 'settings', fields: { novaChat: false } })).data.now.novaChat, false);
+  assert.equal((await stored()).settings.novaChat, false);
+  // replacing the settings without mentioning it leaves it as it is
+  assert.equal((await call('replace_section', { section: 'settings', value: { kgGoal: 73 } })).ok, true);
+  assert.equal((await stored()).settings.novaChat, false);
+  assert.equal((await call('replace_section', { section: 'settings', value: { kgGoal: 73, novaChat: 'no' } })).ok, false);
+  assert.equal((await call('undo_last_change')).ok, true);
+  assert.equal((await call('undo_last_change')).ok, true);
+  assert.equal('novaChat' in (await stored()).settings, false);
+
   // deleting a habit goes, and comes back with undo
   assert.equal((await call('delete_item', { list: 'habits', id: added.id })).ok, true);
   assert.deepEqual((await stored()).habits, []);

@@ -209,6 +209,11 @@ export interface Settings {
   kgGoal: number | null;
   /** Meal windows, the same every day. An empty list switches them off. */
   meals: Meal[];
+  /**
+   * false hides Nova's chat in the app: the orb, the panel and every button that opens a conversation.
+   * Missing means shown. What Nova does on its own (the briefing, sorting mail, reading a failed deploy) carries on.
+   */
+  novaChat?: boolean;
 }
 
 /** Life areas for Get started and Nova's profile. */

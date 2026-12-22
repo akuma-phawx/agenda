@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { syncOn, syncServer, useSync } from '../sync';
+import { novaChat } from '../store';
 import {
   calendarLink, currentSubscription, DEFAULT_PREFS, disablePush, enablePush, getFeatures, pushBlocker, savedPrefs, savePrefs, testEmail, testPush,
   type Features, type PushPrefs,
@@ -50,7 +51,7 @@ function Notifications({ f }: { f: Features }) {
       <div className="section-title"><Ic i={Bell} />notifications</div>
       <div className="card stack">
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-          Your server sends them, so they arrive even when the app is closed: a reminder before each thing with a time, Nova’s morning briefing and evening check-in (tap them to talk with Nova), a review on Sunday evening, and a heads-up from your inbox and your apps.
+          Your server sends them, so they arrive even when the app is closed: a reminder before each thing with a time, Nova’s morning briefing and an evening check-in{novaChat() ? ' (tap them to talk with Nova)' : ''}, a review on Sunday evening, and a heads-up from your inbox and your apps.
         </p>
         {blocker && !on ? <p className="banner info" style={{ margin: 0 }}>{blocker}</p> : on === false ? (
           <button className="btn primary" disabled={busy} onClick={() => run(async () => { await enablePush(f.push.publicKey, prefs); setOn(true); }, 'notifications on ✓')}>
@@ -80,7 +81,7 @@ function Notifications({ f }: { f: Features }) {
                 </div>
               )}
               <label className="line toggle-line">
-                <span className="nm">evening check-in with Nova, and habits still to answer</span>
+                <span className="nm">{novaChat() ? 'evening check-in with Nova, and habits still to answer' : 'in the evening: what’s still open, and habits still to answer'}</span>
                 <input type="checkbox" checked={!!prefs.evening} onChange={(e) => update({ ...prefs, evening: e.target.checked ? DEFAULT_PREFS.evening : null })} />
               </label>
               {prefs.evening && (

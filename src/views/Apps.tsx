@@ -7,6 +7,7 @@ import { Ban, CircleCheck, CircleDashed, CircleX, Database, ExternalLink, EyeOff
 import { Globe, Ic, Plus, RefreshCw, Sparkles, TriangleAlert } from '../icons';
 import { go } from '../nav';
 import { openNova } from '../nova/brain';
+import { novaChat } from '../store';
 import { unlockAudio } from '../nova/voice';
 import {
   ago, appAction, appActivity, appDetail, appLogs, appsData, hideApps, rollbackCheck, took, updateConnection,
@@ -324,7 +325,7 @@ function AppSheet({ id, onClose }: { id: string; onClose: () => void }) {
         <div className="row">
           {a.url && <a className="btn" href={a.url} target="_blank" rel="noreferrer"><Ic i={ExternalLink} />{host(a.url)}</a>}
           {a.console && <a className="btn" href={a.console} target="_blank" rel="noreferrer"><Ic i={Rocket} />DigitalOcean</a>}
-          {(failed || a.status === 'down') && <button className={`btn${canAct ? '' : ' primary'}`} onClick={askNova}><Ic i={Sparkles} />ask Nova {a.why ? 'more' : 'why'}</button>}
+          {(failed || a.status === 'down') && novaChat() && <button className={`btn${canAct ? '' : ' primary'}`} onClick={askNova}><Ic i={Sparkles} />ask Nova {a.why ? 'more' : 'why'}</button>}
         </div>
 
         {a.url && (

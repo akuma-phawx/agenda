@@ -9,7 +9,7 @@ import { diagnose, errorLines, parseWhy } from '../why.mjs';
 import { dbName, throwaway } from './safe.mjs';
 import { buildMessage, cleanText, encodeHeader, guess, htmlToText, needsYou, parseTriage, partsOf, serverOf, snippetOf, withQuote } from '../mail.mjs';
 import { answer, best, DEFAULT_MEALS, habitView, mark, MAX_MEALS, mealAt, mealsOf, mins, openDays, run, shift, unanswered, validMeal } from '../habits.mjs';
-import { jobsFor } from '../features.mjs';
+import { jobsFor, novaChatOn } from '../features.mjs';
 
 test('vault: a secret survives sealing, and only with the same key', () => {
   const key = crypto.randomBytes(32), other = crypto.randomBytes(32);
@@ -468,4 +468,65 @@ test('the app: a planned thing inside a meal window is noticed, unless it is tha
   assert.deepEqual([7 * 60, 12 * 60, 13 * 60 + 59, 14 * 60].map((t) => mealState(d()[1], t)), ['later', 'now', 'now', 'past']);
   assert.deepEqual(byTime([d()[2], d()[0], d()[1]]).map((m) => m.name), ['breakfast', 'lunch', 'dinner']);
   assert.equal(windowText(d()[1]), '12:00–14:00');
+});
+
+test('with Nova\'s chat switched off, the evening reminder opens the day\'s list, not a conversation', () => {
+  const t = '2026-12-22';
+  const day = (...slots) => ({ [t]: { slots: [...slots, slot(''), slot(''), slot(''), slot(''), slot('')].slice(0, 5) } });
+  const off = { settings: { novaChat: false } };
+  assert.deepEqual([novaChatOn(undefined), novaChatOn({}), novaChatOn({ settings: {} }), novaChatOn({ settings: { novaChat: true } }), novaChatOn(off)], [true, true, true, true, false]);
+
+  // things still open: the same list, with something to do about it that needs no chat
+  const open = jobsFor({ ...off, days: day(slot('18:00 gym'), slot('call mum', 'done')) }, evening, at('21:01'));
+  assert.deepEqual([open[0].title, open[0].body, open[0].url], ['🌙 How did today go?', 'Still open: gym. Tap to tick them off.', './']);
+  // everything done
+  const done = jobsFor({ ...off, days: day(slot('call mum', 'done')) }, evening, at('21:01'));
+  assert.deepEqual([done[0].title, done[0].body, done[0].url], ['👑 Everything done today', 'Nothing planned is left open.', './']);
+  // habits are counted as before, and a day with only habits still opens the habits page
+  const both = jobsFor({ ...off, days: day(slot('18:00 gym')), habits: [H('2026-12-01', {})] }, evening, at('21:01'));
+  assert.equal(both[0].body, 'Still open: gym. Tap to tick them off. One habit is still to answer.');
+  const only = jobsFor({ ...off, days: {}, habits: [H('2026-12-01', {})] }, evening, at('21:01'));
+  assert.deepEqual([only[0].body, only[0].url], ['One habit is still to answer. Tap to answer.', './?open=habits']);
+  for (const j of [open, done, both, only]) assert.doesNotMatch(j[0].title + j[0].body + j[0].url, /nova/i);
+
+  // switched on, or never touched: exactly as it was
+  for (const settings of [{ novaChat: true }, {}, undefined]) {
+    const j = jobsFor({ settings, days: day(slot('18:00 gym')) }, evening, at('21:01'));
+    assert.deepEqual([j[0].body, j[0].url], ['Still open: gym. Tap to check in with Nova.', './?nova=checkin']);
+  }
+});
+
+// The app's three-way merge (src/merge.ts), loaded as it is where Node can.
+const merging = await import('../../src/merge.ts').catch(() => null);
+
+test('sync: what a new version fills in by itself never beats what another device chose', { skip: merging ? false : 'this Node cannot load the app\'s TypeScript' }, () => {
+  const { merge3 } = merging;
+  const standard = DEFAULT_MEALS();
+  // another device, already on the new version, moved dinner and dropped breakfast
+  const chosen = [{ id: 'lunch', name: 'lunch', from: '12:00', to: '14:00' }, { id: 'dinner', name: 'dinner', from: '19:30', to: '20:30' }];
+  const here = { settings: { kgGoal: 74, meals: standard }, habits: [] }; // this device, just updated: the new version filled these in
+
+  // The trap: with the copy both sides last agreed on left as the old version wrote it, the standard windows look
+  // like changes made on this device, and would win.
+  const trap = merge3({ settings: { kgGoal: 74 } }, here, { settings: { kgGoal: 74, meals: chosen }, habits: [] });
+  assert.notDeepEqual(trap.settings.meals, chosen);
+  // So the app reads that agreed copy the way it reads any data (src/sync.ts), which puts the standard windows in
+  // it too. Then nothing changed here, and the other device's choice comes through whole.
+  const right = merge3({ settings: { kgGoal: 74, meals: standard }, habits: [] }, here, { settings: { kgGoal: 74, meals: chosen }, habits: [] });
+  assert.deepEqual(right.settings.meals, chosen);
+
+  // a real change on this device still merges with the other one's: lunch shortened here, dinner moved and breakfast dropped there
+  const mine = standard.map((m) => (m.id === 'lunch' ? { ...m, to: '13:30' } : m));
+  const both = merge3({ settings: { meals: standard } }, { settings: { meals: mine } }, { settings: { meals: chosen } });
+  assert.deepEqual(both.settings.meals, [{ id: 'lunch', name: 'lunch', from: '12:00', to: '13:30' }, chosen[1]]);
+
+  // a switch this device has never heard of arrives as the other device set it, and its own untouched settings stay
+  assert.deepEqual(merge3({ settings: { kgGoal: 74 } }, { settings: { kgGoal: 74 } }, { settings: { kgGoal: 74, novaChat: false } }).settings, { kgGoal: 74, novaChat: false });
+  // an empty list of habits here never removes the habits made elsewhere, with or without it in the agreed copy
+  const h = H('2026-12-01', { '2026-12-21': 1 });
+  assert.deepEqual(merge3({}, { habits: [] }, { habits: [h] }).habits, [h]);
+  assert.deepEqual(merge3({ habits: [] }, { habits: [] }, { habits: [h] }).habits, [h]);
+  // two devices answering different days of the same habit keep both answers
+  const a = { habits: [{ ...h, log: { ...h.log, '2026-12-22': 1 } }] }, b2 = { habits: [{ ...h, log: { ...h.log, '2026-12-20': 0 } }] };
+  assert.deepEqual(merge3({ habits: [h] }, a, b2).habits[0].log, { '2026-12-20': 0, '2026-12-21': 1, '2026-12-22': 1 });
 });
