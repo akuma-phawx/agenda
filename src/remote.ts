@@ -17,7 +17,16 @@ export type AppStatus = 'live' | 'deploying' | 'down' | 'failed' | 'idle' | 'che
 export type AppInfo = {
   id: string; source: 'do' | 'monitor'; conn: string; account: string; name: string; url: string; domain?: string; region?: string;
   repo?: string; branch?: string; console?: string;
-  components: { name: string; kind: string; size: string; count: number }[]; databases: string[];
+  components: { name: string; kind: string; size: string; count: number; usd?: number }[]; databases: string[];
+  tier?: string; domains?: { name: string; phase: string; certExpires: string | null }[]; envs?: { key: string; where: string; secret: boolean }[];
+  /** May the app act on it (redeploy, restart, roll back)? Switched on per connection. */
+  canAct?: boolean;
+  /** Set while the app is held on an earlier version after a rollback. */
+  pinned?: Deploy | null;
+  /** What its parts cost a month, in dollars (databases and traffic are billed apart). */
+  cost?: number | null;
+  /** Why the last deploy failed, read from its log. */
+  why?: { cause: string; fix: string; by: 'nova' | 'log' | 'step' } | null;
   active: Deploy | null; building: Deploy | null; latest: Deploy | null;
   status: AppStatus; health: { ok: boolean; status: number; ms: number; error: string | null; at: string } | null;
   downSince: string | null; uptime: { d1: number | null; d7: number | null; d30: number | null; checks: number } | null;
@@ -27,14 +36,22 @@ export type AppsSnap = {
   at: string | null; apps: AppInfo[];
   accounts: { id: string; label: string; ok: boolean; apps?: number; error?: string }[];
   databases: { id: string; account: string; name: string; engine: string; version: string; status: string; size: string; region: string; nodes: number }[];
-  balance: { account: string; monthToDate: number; at: string | null }[];
+  balance: { account: string; monthToDate: number; at: string | null; forecast?: number | null; lastMonth?: number | null; products?: { name: string; usd: number }[] }[];
 };
 export type AppDetail = {
   app: AppInfo; deploys: Deploy[]; notes: string[];
   cpu: { component: string; points: [number, number][]; now: number | null; peak: number | null }[];
   memory: { component: string; points: [number, number][]; now: number | null; peak: number | null }[];
   checks: { at: string; ok: boolean; status: number; ms: number }[];
+  /** How each part is running right now. */
+  running: { name: string; state: string; cpu: number | null; memory: number | null; ready: number | null; desired: number | null }[];
+  /** The newest earlier version that was live once: where a rollback goes unless another is picked. */
+  lastGood: string | null;
 };
+export type AppActionName = 'redeploy' | 'restart' | 'cancel' | 'rollback' | 'keep' | 'undo';
+export type AppActionResult = { ok: true; app: string; action: AppActionName; did: string; deployment?: Deploy; warnings?: string[] };
+export type RollbackCheck = { valid: boolean; to: Deploy | null; error: string; warnings: string[] };
+export type AppActivity = { at: string; app: string; name: string; action: AppActionName; ok: boolean; message: string; via: 'app' | 'nova' | 'claude' };
 
 export type Triage = { cat: string; pri: 1 | 2 | 3; sum: string; todo?: string; when?: string; time?: string };
 export type MailItem = {
@@ -136,10 +153,22 @@ async function call<T>(path: string, method: string, body?: unknown): Promise<T>
 export const addConnection = (kind: string, config: Record<string, unknown>, secret: Record<string, string>) =>
   call<{ item: Connection }>('/connections', 'POST', { kind, config, secret }).then(async (r) => { await refreshAll(); return r.item; });
 export const removeConnection = (id: string) => call(`/connections/${id}`, 'DELETE').then(refreshAll);
+/** Change a connection's switches (its token stays as it is). It's checked again before it's saved. */
+export const updateConnection = (id: string, config: Record<string, unknown>) =>
+  call<{ item: Connection }>(`/connections/${id}`, 'PUT', { config }).then(async (r) => { await refreshAll(); return r.item; });
 export const testConnection = (id: string) => call<{ item: Connection }>(`/connections/${id}/test`, 'POST').then(async (r) => { await connectionsData.refresh(); return r.item; });
 
 export const appDetail = (id: string) => call<AppDetail>(`/apps/${encodeURIComponent(id)}`, 'GET');
 export const appLogs = (id: string, type: string) => call<{ app: string; type: string; deployment: string; text: string }>(`/apps/${encodeURIComponent(id)}/logs?type=${type}`, 'GET');
+/** Act on an app. The server refuses unless acting is switched on for its connection. */
+export const appAction = (id: string, action: AppActionName, opts: { fresh?: boolean; deployment?: string } = {}) =>
+  call<AppActionResult>(`/apps/${encodeURIComponent(id)}/action`, 'POST', { action, ...opts }).then((r) => {
+    // the server looks again right after; so does the screen, a few times while the change settles
+    for (const ms of [1500, 6000, 15000]) window.setTimeout(() => void appsData.refresh(true).then(() => pulse.refresh()), ms);
+    return r;
+  });
+export const rollbackCheck = (id: string, to = '') => call<RollbackCheck>(`/apps/${encodeURIComponent(id)}/rollback${to ? `?to=${encodeURIComponent(to)}` : ''}`, 'GET');
+export const appActivity = (id = '') => call<{ items: AppActivity[] }>(`/apps/activity${id ? `?app=${encodeURIComponent(id)}` : ''}`, 'GET').then((r) => r.items);
 export const hideApps = (hidden: string[]) => call('/apps/prefs', 'PUT', { hidden }).then(() => appsData.refresh());
 
 export const readMail = (id: string) => call<MailMessage>(`/mail/m/${encodeURIComponent(id)}`, 'GET');

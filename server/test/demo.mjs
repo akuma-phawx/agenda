@@ -49,6 +49,7 @@ const dep = (id, phase, mins, took, message, extra = {}) => ({
   progress: { success_steps: 6, total_steps: 6, steps: [] }, ...extra,
 });
 const failedSteps = { total_steps: 6, success_steps: 1, steps: [{ name: 'build', status: 'ERROR', steps: [{ name: 'components', status: 'ERROR', component_name: 'api', reason: { message: 'build failed: exit code 1' } }] }] };
+const DOMAINS = { a1: [['academy.puertoink.example', 61]], a2: [['desk.puertoink.example', 12]] }; // domain, days until its certificate runs out
 const APPS = [
   { id: 'a1', name: 'puerto-ink-academy', path: '/academy', repo: 'Puert-Ink-Academy/puerto-ink-academy', comps: { services: [{ name: 'web', instance_size_slug: 'apps-s-1vcpu-1gb', instance_count: 1 }], databases: [{ name: 'db', cluster_name: 'academy-db' }] },
     deploys: [dep('d1a7f3e21', 'ACTIVE', 190, 168, 'Lesson progress on the course page'), dep('d1b2c9d04', 'SUPERSEDED', 1500, 171, 'Fix invite email copy'), dep('d1c88aa10', 'SUPERSEDED', 4300, 165, 'Booking calendar: week view')] },
@@ -65,10 +66,69 @@ const doApi = http.createServer((req, res) => {
   if (u.pathname === '/log') return res.end('› api: installing dependencies\nadded 212 packages in 9s\n› api: npm run build\n\n> puertodesk-api@1.4.0 build\n> tsc -p .\n\nsrc/reports/query.ts(42,18): error TS2339: Property \'groupByDay\' does not exist on type \'QueryBuilder<Taking>\'.\nsrc/reports/query.ts(57,9): error TS2554: Expected 2 arguments, but got 1.\n\nFound 2 errors in the same file, starting at: src/reports/query.ts:42\n\nERROR: failed to build: exit status 2\n');
   if (req.headers.authorization !== `Bearer ${TOKEN}`) return json(401, { message: 'Unable to authenticate you' });
   const shape = (a) => ({
-    id: a.id, spec: { name: a.name, ...Object.fromEntries(Object.entries(a.comps).map(([k, list]) => [k, list.map((c) => ({ ...c, github: { repo: a.repo, branch: 'main' } }))])) },
-    live_url: site(a.path), region: { slug: 'ams', label: 'Amsterdam' }, updated_at: (a.building || a.deploys[0]).created_at,
-    active_deployment: a.deploys.find((d) => d.phase === 'ACTIVE'), in_progress_deployment: a.building || undefined,
+    id: a.id, spec: { name: a.name, envs: [{ key: 'NODE_ENV', value: 'production' }, { key: 'DATABASE_URL', value: 'EV[1:demo]', type: 'SECRET' }, { key: 'SESSION_SECRET', value: 'EV[1:demo]', type: 'SECRET' }, { key: 'RESEND_API_KEY', value: 'EV[1:demo]', type: 'SECRET' }], ...Object.fromEntries(Object.entries(a.comps).map(([k, list]) => [k, list.map((c) => ({ ...c, github: { repo: a.repo, branch: 'main' } }))])) },
+    live_url: site(a.path), region: { slug: 'ams', label: 'Amsterdam' }, updated_at: (a.building || a.deploys[0]).created_at, tier_slug: 'basic',
+    active_deployment: a.deploys.find((d) => d.phase === 'ACTIVE'), in_progress_deployment: a.building || undefined, pinned_deployment: a.pinned || undefined,
+    domains: (DOMAINS[a.id] || []).map(([domain, days]) => ({ spec: { domain }, phase: 'ACTIVE', certificate_expires_at: new Date(Date.now() + days * 864e5).toISOString() })),
   });
+  if (req.method === 'POST') {
+    let raw = '';
+    req.on('data', (c) => { raw += c; });
+    req.on('end', () => {
+      const body = raw ? JSON.parse(raw) : {};
+      let m = /^\/v2\/apps\/(\w+)\/(deployments|restart|rollback|rollback\/validate|rollback\/commit|rollback\/revert)$/.exec(u.pathname);
+      const a = m && APPS.find((x) => x.id === m[1]);
+      if (m && !a) return json(404, { message: 'app not found' });
+      const start = (message, secs = 45) => { // a deploy that finishes by itself after a while
+        const live = a.deploys.find((d) => d.phase === 'ACTIVE');
+        const d = dep(`d${a.id.slice(1)}${Math.random().toString(16).slice(2, 9)}`, 'BUILDING', 0, 0, message, { progress: { success_steps: 1, total_steps: 6, steps: [{ name: 'build', status: 'RUNNING' }] } });
+        a.building = d;
+        setTimeout(() => { if (a.building === d) d.progress = { success_steps: 4, total_steps: 6, steps: [{ name: 'deploy', status: 'RUNNING' }] }; }, secs * 500).unref();
+        setTimeout(() => {
+          if (a.building !== d) return;
+          if (live) live.phase = 'SUPERSEDED';
+          Object.assign(d, { phase: 'ACTIVE', updated_at: new Date().toISOString(), progress: { success_steps: 6, total_steps: 6, steps: [] } });
+          a.deploys.unshift(d); a.building = null;
+        }, secs * 1000).unref();
+        return d;
+      };
+      if (m && m[2] === 'deployments') return json(200, { deployment: start(body.force_build ? 'Manual deploy, built from scratch' : (a.deploys.find((d) => d.phase === 'ERROR') || a.deploys[0]).cause_details.git_push.commit_message) });
+      if (m && m[2] === 'restart') return json(200, { deployment: start('Restart', 20) });
+      if (m && m[2] === 'rollback/validate') {
+        const to = a.deploys.find((d) => d.id === body.deployment_id);
+        if (!to || to.phase !== 'SUPERSEDED') return json(200, { valid: false, error: { code: 'incompatible_result', message: 'deployment result is unsuitable for rollback' } });
+        return json(200, { valid: true, warnings: (a.comps.static_sites || []).length ? [{ code: 'static_site_requires_rebuild', message: 'static sites need a rebuild' }] : [] });
+      }
+      if (m && m[2] === 'rollback') {
+        const to = a.deploys.find((d) => d.id === body.deployment_id);
+        const live = a.deploys.find((d) => d.phase === 'ACTIVE');
+        if (live) live.phase = 'SUPERSEDED';
+        const d = dep(`d${a.id.slice(1)}${Math.random().toString(16).slice(2, 9)}`, 'ACTIVE', 0, 30, to.cause_details.git_push.commit_message, { cloned_from: to.id });
+        a.deploys.unshift(d); a.pinned = d;
+        return json(200, { deployment: d });
+      }
+      if (m && m[2] === 'rollback/commit') { a.pinned = null; return json(200, {}); }
+      if (m && m[2] === 'rollback/revert') { a.pinned = null; return json(200, { deployment: start('Back to the latest version', 30) }); }
+      m = /^\/v2\/apps\/(\w+)\/deployments\/(\w+)\/cancel$/.exec(u.pathname);
+      const x = m && APPS.find((y) => y.id === m[1]);
+      if (x?.building?.id === m[2]) { const d = x.building; d.phase = 'CANCELED'; d.updated_at = new Date().toISOString(); x.deploys.unshift(d); x.building = null; return json(200, { deployment: d }); }
+      json(409, { message: 'deployment is not in progress' });
+    });
+    return;
+  }
+  if (u.pathname === '/v2/apps/tiers/instance_sizes') return json(200, { instance_sizes: [{ slug: 'apps-s-1vcpu-0.5gb', usd_per_month: '5.00' }, { slug: 'apps-s-1vcpu-1gb', usd_per_month: '12.00' }] });
+  if (u.pathname === '/v2/billing/my/costs') {
+    const d = new Date(), month = d.toISOString().slice(0, 7), prev = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+    return json(200, { periods: [
+      { period_start: `${prev}-01`, period_end: `${prev}-30`, status: 'final', gross_total: '58.12', net_total: '58.12', items: [] },
+      { period_start: `${month}-01`, period_end: d.toISOString().slice(0, 10), status: 'estimated', gross_total: '41.87', net_total: '41.87', items: [
+        { name: 'Managed Databases', gross: '22.40', net: '22.40' }, { name: 'App Platform', gross: '16.13', net: '16.13' }, { name: 'Spaces Object Storage', gross: '3.34', net: '3.34' }] }] });
+  }
+  let hm = /^\/v2\/apps\/(\w+)\/health$/.exec(u.pathname);
+  if (hm) {
+    const a = APPS.find((x) => x.id === hm[1]);
+    return json(200, { app_health: { components: [...(a.comps.services || [])].map((c, i) => ({ name: c.name, cpu_usage_percent: 4 + hm[1].charCodeAt(1) % 7 + i, memory_usage_percent: 36 + hm[1].charCodeAt(1) % 11, replicas_desired: 1, replicas_ready: 1, state: 'HEALTHY' })) } });
+  }
   if (u.pathname === '/v2/apps') return json(200, { apps: APPS.map(shape) });
   if (u.pathname === '/v2/account') return json(200, { account: { email: 'alex@example.com', team: { name: 'Puerto Ink' } } });
   if (u.pathname === '/v2/databases') return json(200, { databases: [
@@ -76,7 +136,7 @@ const doApi = http.createServer((req, res) => {
     { id: 'db2', name: 'academy-db', engine: 'pg', version: '16', status: 'online', size: 'db-s-1vcpu-2gb', region: 'ams3', num_nodes: 1 }] });
   if (u.pathname === '/v2/customers/my/balance') return json(200, { month_to_date_usage: '41.87', generated_at: iso(60) });
   let m = /^\/v2\/apps\/(\w+)\/deployments$/.exec(u.pathname);
-  if (m) { const a = APPS.find((x) => x.id === m[1]); return json(200, { deployments: [a.building, ...a.deploys].filter(Boolean) }); }
+  if (m) { const a = APPS.find((x) => x.id === m[1]); return json(200, { deployments: [a.building, ...a.deploys].filter(Boolean).sort((x, y) => new Date(y.created_at) - new Date(x.created_at)) }); }
   m = /^\/v2\/apps\/(\w+)\/deployments\/(\w+)\/logs$/.exec(u.pathname);
   if (m) return json(200, { historic_urls: [`http://127.0.0.1:${doPort}/log`] });
   if (u.pathname.startsWith('/v2/monitoring/metrics/apps/')) {
@@ -130,6 +190,14 @@ function chat(j, res) {
     if (!used.includes('read_email')) use('read_email', { id });
     else if (!used.includes('draft_reply')) use('draft_reply', { id, text: 'Hi Maria,\n\nFriday at 20:00 works, see you at Nikos. I have the tickets.\n\nAlex' });
     else say(/skipped/.test(JSON.stringify(last.content)) ? 'Left as it is. Say the word if you want another version.' : 'Saved in your Drafts, ready for you to send.');
+  } else if (/roll.?back|go back/i.test(q) && has('app_action')) {
+    if (!used.includes('app_history')) use('app_history', { app: 'academy' });
+    else if (!used.includes('app_action')) use('app_action', { app: 'puerto-ink-academy', action: 'rollback' });
+    else say(/skipped/.test(JSON.stringify(last.content)) ? 'Left as it is: the Academy stays on the current version.' : 'Done. The Academy is back on “Fix invite email copy” and held there, so new pushes wait. Keep it once you are sure, or undo it to return to the latest version.');
+  } else if (/redeploy|deploy again|restart/i.test(q) && has('app_action')) {
+    const action = /restart/i.test(q) ? 'restart' : 'redeploy';
+    if (!used.includes('app_action')) use('app_action', { app: 'puertodesk', action });
+    else say(/skipped/.test(JSON.stringify(last.content)) ? 'Left as it is.' : action === 'restart' ? 'PuertoDesk is restarting, one instance at a time.' : 'A new deploy of PuertoDesk has started. I will not know if the type error is fixed until the build gets there, so keep an eye on it.');
   } else if (/why|\blogs?\b|build/i.test(q) && has('app_logs')) {
     if (!used.includes('app_logs')) use('app_logs', { app: 'puertodesk', type: 'build' });
     else say('The build stopped on a type error: groupByDay does not exist on QueryBuilder<Taking>, in src/reports/query.ts line 42, and the call on line 57 is one argument short. The new query builder renamed that method, so update those two calls and push again. The version from two days ago is still serving, so nobody noticed.');
@@ -159,6 +227,7 @@ const ai = http.createServer((req, res) => {
     if (j.stream) return chat(j, res);
     const text = typeof j.messages[0].content === 'string' ? j.messages[0].content : '';
     res.setHeader('content-type', 'application/json');
+    if (text.includes('<log>')) return res.end(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify({ cause: 'The build stops in src/reports/query.ts: groupByDay does not exist on QueryBuilder (TS2339).', fix: 'Rename the call to the new method, or add groupByDay to the query builder, then deploy again.' }) }] }));
     if (/<email id=/.test(text)) {
       const out = [...text.matchAll(/<email id="(\d+)">[\s\S]*?Subject: (.*)/g)].map(([, id, subject]) => ({ id, ...(Object.entries(SORTED).find(([k]) => subject.toLowerCase().includes(k.toLowerCase()))?.[1] || { cat: 'info', pri: 3, sum: 'General update' }) }));
       return res.end(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(out) }] }));
@@ -193,7 +262,7 @@ const imapPort = await new Promise((ok) => imap.listen(0, () => ok(imap.address(
 
 // ---------- the server ----------
 const db = new pg.Pool({ connectionString: DB });
-await db.query('drop table if exists agenda_state, agenda_snapshots, agenda_kv, agenda_push, agenda_sent, agenda_connections, agenda_checks, agenda_mail, mcp_clients, mcp_tokens, mcp_undo');
+await db.query('drop table if exists agenda_state, agenda_snapshots, agenda_kv, agenda_push, agenda_sent, agenda_connections, agenda_checks, agenda_mail, agenda_actions, mcp_clients, mcp_tokens, mcp_undo');
 const server = spawn(process.execPath, [fileURLToPath(new URL('../server.mjs', import.meta.url))], {
   env: { ...process.env, DATABASE_URL: DB, SYNC_TOKEN: KEY, PORT: String(PORT), DO_API_URL: `http://127.0.0.1:${doPort}`, ANTHROPIC_API_URL: `http://127.0.0.1:${aiPort}`, ANTHROPIC_API_KEY: 'demo', MONITOR_ALLOW_PRIVATE: '1', APPS_CHECK_EVERY_MS: '4000', APPS_LIST_EVERY_MS: '5000' },
   stdio: 'inherit',
@@ -209,7 +278,7 @@ const api = async (path, method = 'GET', body) => {
 
 const file = process.argv.slice(2).find((a) => !a.startsWith('--'));
 if (file) await api('/api/state', 'PUT', { base: 0, state: JSON.parse(fs.readFileSync(file, 'utf8')) });
-await api('/api/connections', 'POST', { kind: 'digitalocean', secret: { token: TOKEN } });
+await api('/api/connections', 'POST', { kind: 'digitalocean', config: { actions: !process.argv.includes('--read-only') }, secret: { token: TOKEN } });
 await api('/api/connections', 'POST', { kind: 'monitor', config: { name: 'Portfolio', url: site('/portfolio') } });
 await api('/api/connections', 'POST', { kind: 'monitor', config: { name: 'VPP Yachting', url: site('/yachting') } });
 await api('/api/connections', 'POST', { kind: 'imap', config: { user: 'alex@example.com', host: `localhost:${imapPort}`, ai: true }, secret: { password: 'demo-app-password' } });

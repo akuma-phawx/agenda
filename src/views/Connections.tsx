@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { ExternalLink, Globe, Mail, Plug, Rocket, type LucideIcon } from 'lucide-react';
 import { Ic, Plus, RefreshCw, Trash2, TriangleAlert } from '../icons';
-import { addConnection, connectionsData, removeConnection, testConnection, type Connection, type Kind } from '../remote';
+import { addConnection, connectionsData, removeConnection, testConnection, updateConnection, type Connection, type Kind } from '../remote';
 import { syncOn } from '../sync';
 import { Sheet, useToast } from '../ui';
 
@@ -75,6 +75,7 @@ function Row({ c, kind }: { c: Connection; kind?: Kind }) {
   const ok = c.status?.ok !== false && !c.locked;
   const detail = c.locked ? 'the sync key changed: remove this and connect it again' : c.status?.detail || '';
   const sub = c.kind === 'monitor' ? String(c.config.url ?? '') : kind?.title ?? c.kind;
+  const toggles = (kind?.fields ?? []).filter((f) => f.type === 'toggle');
   const run = async (fn: () => Promise<unknown>, done: string) => {
     setBusy(true);
     try { await fn(); show(done); } catch (e) { show((e as Error).message); } finally { setBusy(false); }
@@ -94,6 +95,17 @@ function Row({ c, kind }: { c: Connection; kind?: Kind }) {
             onClick={() => { if (confirm(`Remove “${c.label}”?\n\nIts token is deleted from your server${c.kind === 'imap' ? ', and so is what was kept of this mailbox' : ''}.`)) void run(() => removeConnection(c.id), 'removed'); }}>
             <Ic i={Trash2} />
           </button>
+        </span>
+      )}
+      {!c.env && !c.locked && toggles.length > 0 && (
+        <span className="conn-switches">
+          {toggles.map((f) => (
+            <label key={f.key} className="switch-line">
+              <span><span className="switch-text">{f.label}</span>{f.help && <span className="hint">{f.help}</span>}</span>
+              <input type="checkbox" className="switch" checked={!!c.config[f.key]} disabled={busy}
+                onChange={(e) => { const on = e.target.checked; void run(() => updateConnection(c.id, { [f.key]: on }), on ? `${f.label}: on` : `${f.label}: off`); }} />
+            </label>
+          ))}
         </span>
       )}
       {toast}

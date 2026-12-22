@@ -7,13 +7,14 @@
 //   GET  /api/apps[?fresh=1]         → { at, apps, accounts, databases, balance }
 //   GET  /api/apps/:id               → one app in detail: recent deploys, CPU / memory, a day of checks
 //   GET  /api/apps/:id/logs?type=    → the end of the build / deploy / run log (for Nova: "why did it fail?")
+//   (acting on an app, redeploy / restart / cancel / roll back, lives in appops.mjs)
 //   PUT  /api/apps/prefs             ← { hidden: [ids] }
 //
 // The server looks at DigitalOcean every 2 minutes and pings every app's address every 5 minutes. It sends a
 // notification (to devices that want them) when a deploy fails or goes live, and when an app goes down or comes back.
 //
 // Environment (all optional):
-//   DO_API_TOKEN            a DigitalOcean token, instead of adding it in the app
+//   DO_API_TOKEN            a DigitalOcean token, instead of adding it in the app (DO_ACTIONS=on lets the app act with it)
 //   DO_API_URL              another API address (tests)
 //   MONITOR_ALLOW_PRIVATE   '1' lets monitors point at private addresses (tests, a home network)
 
@@ -21,8 +22,9 @@ import dns from 'node:dns/promises';
 import net from 'node:net';
 import { kv } from './kv.mjs';
 import { connectionsOf, noteStatus, onConnectionsChanged, registerKind } from './vault.mjs';
+import { doGet } from './do.mjs';
+import { diagnose } from './why.mjs';
 
-const DO_API = (process.env.DO_API_URL || 'https://api.digitalocean.com').replace(/\/+$/, '');
 const ALLOW_PRIVATE = process.env.MONITOR_ALLOW_PRIVATE === '1';
 const LIST_EVERY = Number(process.env.APPS_LIST_EVERY_MS) || 2 * 60_000; // (the two _MS settings are for tests)
 const CHECK_EVERY = Number(process.env.APPS_CHECK_EVERY_MS) || 5 * 60_000;
@@ -34,25 +36,6 @@ let pool;
 let notify = async () => 0; // set in setupApps (features.mjs → push notifications)
 
 // ---------- DigitalOcean ----------
-
-class DoError extends Error { constructor(status, message) { super(message); this.status = status; } }
-
-async function doGet(token, path, params = {}) {
-  const u = new URL(DO_API + path);
-  for (const [k, v] of Object.entries(params)) if (v != null) u.searchParams.set(k, String(v));
-  let r;
-  try { r = await fetch(u, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, signal: AbortSignal.timeout(20_000) }); }
-  catch (e) { throw new DoError(0, e.name === 'TimeoutError' ? 'DigitalOcean took too long to answer' : "can't reach DigitalOcean"); }
-  if (!r.ok) {
-    let msg = '';
-    try { msg = (await r.json()).message || ''; } catch { /* not json */ }
-    if (r.status === 401) msg = 'DigitalOcean did not accept this token';
-    else if (r.status === 403) msg = `this token is not allowed to read ${path.split('/').slice(2, 4).join(' ')}${msg ? ` (${msg})` : ''}`;
-    else if (r.status === 429) msg = 'DigitalOcean says: too many requests, slow down';
-    throw new DoError(r.status, msg || `DigitalOcean answered ${r.status}`);
-  }
-  return r.json();
-}
 
 const PHASE = {
   ACTIVE: 'live', ERROR: 'failed', CANCELED: 'canceled', SUPERSEDED: 'replaced',
@@ -89,12 +72,19 @@ export function deployOf(d) {
 
 const KINDS = [['services', 'service'], ['static_sites', 'static site'], ['workers', 'worker'], ['jobs', 'job'], ['functions', 'functions']];
 
-/** An App Platform app as the app shows it. Environment variables and other spec details are left out on purpose. */
+/**
+ * An App Platform app as the app shows it. Of its environment variables only the names are kept, never a value
+ * (a plain one can hold a secret just as well as an encrypted one).
+ */
 export function appOf(a, conn) {
   const spec = a.spec || {};
   const comps = KINDS.flatMap(([k, kind]) => (spec[k] || []).map((c) => ({ c, kind })));
   const src = (c) => c.github || c.gitlab || c.bitbucket || null;
   const repo = comps.map(({ c }) => src(c)?.repo || c.git?.repo_clone_url || c.image?.repository || '').find(Boolean) || '';
+  const envs = [
+    ...(spec.envs || []).map((e) => ({ key: e.key, where: 'app', secret: e.type === 'SECRET' })),
+    ...comps.flatMap(({ c }) => (c.envs || []).map((e) => ({ key: e.key, where: c.name, secret: e.type === 'SECRET' }))),
+  ].filter((e) => typeof e.key === 'string' && e.key).slice(0, 80).map((e) => ({ ...e, key: e.key.slice(0, 80) }));
   return {
     id: `do:${a.id}`, source: 'do', conn: conn.id, account: conn.label, doId: a.id,
     name: spec.name || a.id,
@@ -104,11 +94,16 @@ export function appOf(a, conn) {
     repo, branch: comps.map(({ c }) => src(c)?.branch).find(Boolean) || '',
     components: comps.map(({ c, kind }) => ({ name: c.name, kind, size: c.instance_size_slug || '', count: c.instance_count || (kind === 'service' || kind === 'worker' ? 1 : 0) })),
     databases: (spec.databases || []).map((d) => d.cluster_name || d.name).filter(Boolean),
+    tier: a.tier_slug || '',
+    domains: (a.domains || []).map((d) => ({ name: d.spec?.domain || '', phase: String(d.phase || 'unknown').toLowerCase(), certExpires: d.certificate_expires_at || null })).filter((d) => d.name).slice(0, 20),
+    envs,
+    canAct: !!conn.config?.actions,
+    pinned: deployOf(a.pinned_deployment),
     active: deployOf(a.active_deployment),
     building: deployOf(a.in_progress_deployment) || deployOf(a.pending_deployment),
     createdAt: a.created_at || null,
     console: `https://cloud.digitalocean.com/apps/${a.id}`,
-    _stamp: [a.updated_at, a.last_deployment_created_at, a.active_deployment?.id, a.in_progress_deployment?.id, a.pending_deployment?.id].join('|'),
+    _stamp: [a.updated_at, a.last_deployment_created_at, a.active_deployment?.id, a.in_progress_deployment?.id, a.pending_deployment?.id, a.pinned_deployment?.id].join('|'),
   };
 }
 
@@ -160,14 +155,18 @@ registerKind({
   kind: 'digitalocean',
   title: 'DigitalOcean',
   about: 'Every App Platform app in the account: live or not, deploys, CPU and memory, with a heads-up when something breaks.',
-  fields: [{ key: 'token', label: 'API token', secret: true, placeholder: 'dop_v1_…' }],
+  fields: [
+    { key: 'token', label: 'API token', secret: true, placeholder: 'dop_v1_…' },
+    { key: 'actions', type: 'toggle', def: false, label: 'let the app act', help: 'Redeploy, restart, cancel a deploy and roll back from here. Nova always asks first. Nothing is ever deleted.' },
+  ],
   steps: [
     'In DigitalOcean, open API → Tokens → Generate New Token.',
     'Pick Custom Scopes, then tick read for “app” and for “monitoring”. Add read for “database” and “billing” if you want those shown too.',
+    'To also redeploy, restart and roll back from here, tick update for “app” as well (a full access token works too), and switch on “let the app act” below.',
     'Copy the token (it starts with dop_v1_) and paste it here. A team’s apps need a token made inside that team.',
   ],
   link: { label: 'DigitalOcean tokens', url: 'https://cloud.digitalocean.com/account/api/tokens' },
-  fromEnv: () => (process.env.DO_API_TOKEN ? [{ label: 'DigitalOcean', config: {}, secret: { token: process.env.DO_API_TOKEN } }] : []),
+  fromEnv: () => (process.env.DO_API_TOKEN ? [{ label: 'DigitalOcean', config: { actions: process.env.DO_ACTIONS === 'on' }, secret: { token: process.env.DO_API_TOKEN } }] : []),
   test: async ({ secret }) => {
     const n = ((await doGet(secret.token, '/v2/apps', { per_page: 200 })).apps || []).length;
     let who = '';
@@ -203,6 +202,68 @@ const saveState = () => kv.set('apps|state', state).catch(() => {});
 const fmtDur = (s) => (s == null ? '' : s < 90 ? `${s}s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
 const isHidden = (id) => prefs.hidden.includes(id);
 
+// ---------- what things cost ----------
+
+const sizeCache = new Map(); // connection id → { at, sizes: Map slug → { usd } }
+/** App Platform instance sizes with their monthly price (looked up once a day). */
+async function sizesOf(conn) {
+  const hit = sizeCache.get(conn.id);
+  if (hit && Date.now() - hit.at < 24 * 3600_000) return hit.sizes;
+  const sizes = new Map();
+  try {
+    for (const z of (await doGet(conn.secret.token, '/v2/apps/tiers/instance_sizes')).instance_sizes || []) {
+      const usd = Number(z.usd_per_month);
+      if (z.slug && Number.isFinite(usd)) sizes.set(z.slug, { usd });
+    }
+  } catch { /* shown without prices */ }
+  if (sizes.size) sizeCache.set(conn.id, { at: Date.now(), sizes });
+  return sizes;
+}
+
+const money = (n) => Math.round(n * 100) / 100;
+
+/** Put a monthly price on an app's parts (what their sizes cost; databases and traffic are billed apart). */
+export function priceApp(app, sizes) {
+  let total = 0, priced = false;
+  for (const c of app.components) {
+    const z = sizes.get(c.size);
+    if (z && c.count) { c.usd = money(z.usd * c.count); total += c.usd; priced = true; }
+  }
+  app.cost = priced ? money(total) : null;
+  return app;
+}
+
+/** Where the month would end if it went on like this. Null in the first two days, when one day says too little. */
+export function forecast(monthToDate, now = new Date()) {
+  const days = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
+  const gone = now.getUTCDate() - 1 + now.getUTCHours() / 24;
+  return gone >= 2 && monthToDate > 0 ? money((monthToDate / gone) * days) : null;
+}
+
+const costCache = new Map(); // connection id → { at, data }
+const ymd = (d) => d.toISOString().slice(0, 10);
+/** This month's bill by product, and last month's total (asked a few times a day at most). */
+async function costsOf(conn) {
+  const hit = costCache.get(conn.id);
+  if (hit && Date.now() - hit.at < 6 * 3600_000) return hit.data;
+  const now = new Date();
+  let data = null;
+  try {
+    const j = await doGet(conn.secret.token, '/v2/billing/my/costs', {
+      start_date: ymd(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))), end_date: ymd(now), granularity: 'monthly', group_by: 'product',
+    });
+    const month = ymd(now).slice(0, 7);
+    const cur = (j.periods || []).find((x) => String(x.period_start).startsWith(month));
+    const prev = (j.periods || []).filter((x) => !String(x.period_start).startsWith(month)).pop();
+    data = {
+      lastMonth: prev && Number.isFinite(Number(prev.net_total)) ? money(Number(prev.net_total)) : null,
+      products: (cur?.items || []).map((i) => ({ name: cut(i.name, 60), usd: money(Number(i.net) || 0) })).filter((i) => i.usd >= 0.01).sort((a, b) => b.usd - a.usd).slice(0, 8),
+    };
+  } catch { /* not allowed, or not there: remembered too, so it isn't asked every two minutes */ }
+  costCache.set(conn.id, { at: Date.now(), data });
+  return data;
+}
+
 /** Look at every DigitalOcean account and monitor again. */
 async function refreshList() {
   if (listing) return listing;
@@ -217,8 +278,9 @@ async function refreshList() {
           list.push(...(j.apps || []));
           if ((j.apps || []).length < 100) break;
         }
+        const sizes = list.length ? await sizesOf(conn) : new Map();
         for (const raw of list) {
-          const app = appOf(raw, conn);
+          const app = priceApp(appOf(raw, conn), sizes);
           const st = (state[app.id] ||= {});
           // the newest deploy (it may have failed, which the app list doesn't show): asked again only when something moved
           if (st.stamp !== app._stamp || !st.latestAt || Date.now() - st.latestAt > 30 * 60_000) {
@@ -229,7 +291,7 @@ async function refreshList() {
               st.latestAt = Date.now();
             } catch (e) { if (e.status !== 403) console.error(`apps: ${app.name} deployments:`, e.message); }
           }
-          await deployAlerts(app, st);
+          await deployAlerts(app, st, token);
           delete app._stamp;
           apps.push(app);
         }
@@ -243,7 +305,9 @@ async function refreshList() {
         } catch { /* no database scope */ }
         try {
           const b = await doGet(token, '/v2/customers/my/balance');
-          balance.push({ account: conn.label, monthToDate: Number(b.month_to_date_usage) || 0, at: b.generated_at || null });
+          const monthToDate = Number(b.month_to_date_usage) || 0;
+          const costs = await costsOf(conn);
+          balance.push({ account: conn.label, monthToDate, at: b.generated_at || null, forecast: forecast(monthToDate), lastMonth: costs?.lastMonth ?? null, products: costs?.products || [] });
         } catch { /* no billing scope */ }
       } catch (e) {
         accounts.push({ id: conn.id, label: conn.label, ok: false, error: e.message });
@@ -265,18 +329,49 @@ async function refreshList() {
   return listing;
 }
 
+const looking = new Set(); // failed deploys being read right now
+
+/**
+ * A deploy failed: read its log once to say why, then tell the phone (one notification, with the cause in it).
+ * Runs beside the listing, so looking again never waits for it.
+ */
+function deployFailed(app, st, token, tell) {
+  const dep = st.latest;
+  if (!dep || looking.has(dep.id)) return;
+  looking.add(dep.id);
+  (async () => {
+    try {
+      if (st.why?.id !== dep.id) {
+        let log = '';
+        for (const kind of ['BUILD', 'DEPLOY']) {
+          try { log = await fetchLog(token, app.doId, dep.id, kind); } catch { /* that log isn't there */ }
+          if (log.trim()) break;
+        }
+        const why = await Promise.race([diagnose({ app: app.name, deploy: dep, log }), new Promise((ok) => setTimeout(() => ok(null), 50_000).unref?.())]);
+        st.why = { id: dep.id, ...(why || { cause: dep.failedAt || 'The deploy failed.', fix: '', by: 'step' }), at: new Date().toISOString() };
+      }
+      if (tell) {
+        await notify('apps', `deployfail|${app.id}|${dep.id}`, {
+          title: `🚨 ${app.name}: deploy failed`,
+          body: cut(st.why.by !== 'step' && st.why.cause ? st.why.cause : dep.failedAt || dep.message || dep.cause || 'Tap to see what happened.', 170),
+          tag: `app-${app.id}`, url: './?open=apps',
+        });
+      }
+      st.failedId = dep.id;
+      await saveState();
+    } catch (e) { console.error(`apps: ${app.name}:`, e.message); }
+    finally { looking.delete(dep.id); }
+  })();
+}
+
 /** Tell the phone about a deploy that failed or went live. The first look at an app never notifies. */
-async function deployAlerts(app, st) {
+async function deployAlerts(app, st, token) {
   const known = 'activeId' in st;
   const latest = st.latest;
+  if (latest?.phase === 'failed') {
+    if (latest.id !== st.failedId || st.why?.id !== latest.id) deployFailed(app, st, token, known && !isHidden(app.id) && latest.id !== st.failedId);
+  } else if (st.why) delete st.why;
   if (known && !isHidden(app.id)) {
-    if (latest?.phase === 'failed' && latest.id !== st.failedId) {
-      await notify('apps', `deployfail|${app.id}|${latest.id}`, {
-        title: `🚨 ${app.name}: deploy failed`,
-        body: cut(latest.failedAt || latest.message || latest.cause || 'Tap to see what happened.', 170),
-        tag: `app-${app.id}`, url: './?open=apps',
-      });
-    }
     if (app.active?.id && st.activeId && app.active.id !== st.activeId) {
       await notify('deploys', `deployed|${app.id}|${app.active.id}`, {
         title: `🚀 ${app.name} is live`,
@@ -285,7 +380,6 @@ async function deployAlerts(app, st) {
       });
     }
   }
-  if (latest?.phase === 'failed') st.failedId = latest.id;
   st.activeId = app.active?.id || null;
 }
 
@@ -364,6 +458,7 @@ export async function snapshot({ fresh = false } = {}) {
       ...a,
       status: statusOf(a, st),
       latest: st.latest && st.latest.id !== a.active?.id && st.latest.id !== a.building?.id ? st.latest : null,
+      why: st.why && st.latest?.phase === 'failed' && st.why.id === st.latest.id ? { cause: st.why.cause, fix: st.why.fix || '', by: st.why.by } : null,
       health: st.last || null,
       downSince: st.down ? st.downSince : null,
       uptime: up.get(a.id) || null,
@@ -384,7 +479,7 @@ export async function appsSummary() {
   if (!apps.length) return null;
   const issues = apps.filter((a) => a.status === 'down' || a.status === 'failed').map((a) => ({
     name: a.name, status: a.status,
-    detail: a.status === 'down' ? (a.health?.status ? `answers with error ${a.health.status}` : a.health?.error || 'not answering') : a.latest?.failedAt || a.latest?.message || 'the last deploy failed',
+    detail: a.status === 'down' ? (a.health?.status ? `answers with error ${a.health.status}` : a.health?.error || 'not answering') : a.why?.cause || a.latest?.failedAt || a.latest?.message || 'the last deploy failed',
   }));
   const deploying = apps.filter((a) => a.status === 'deploying').map((a) => a.name);
   const recent = apps.filter((a) => a.active?.at && Date.now() - new Date(a.active.at) < 24 * 3600_000).map((a) => ({ name: a.name, message: a.active.message || a.active.cause, at: a.active.at }));
@@ -393,7 +488,7 @@ export async function appsSummary() {
 
 // ---------- one app in detail ----------
 
-async function tokenFor(app) {
+export async function tokenFor(app) {
   return (await connectionsOf('digitalocean')).find((c) => c.id === app.conn)?.secret.token || null;
 }
 
@@ -419,25 +514,54 @@ async function metric(token, name, doId, hours) {
   });
 }
 
+const pctNum = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 10) / 10 : null);
+
+/** How each part of an app is running right now, from DigitalOcean's health answer. */
+export function runningOf(j) {
+  const h = j?.app_health || j || {};
+  return (h.components || []).map((c) => ({
+    name: String(c.name || ''), state: String(c.state || 'unknown').toLowerCase(),
+    cpu: pctNum(c.cpu_usage_percent), memory: pctNum(c.memory_usage_percent),
+    ready: Number.isFinite(Number(c.replicas_ready)) ? Number(c.replicas_ready) : null,
+    desired: Number.isFinite(Number(c.replicas_desired)) ? Number(c.replicas_desired) : null,
+  })).filter((c) => c.name);
+}
+
+/** The newest deploys of an app, as the app shows them. */
+export async function deploysOf(app, token, n = 12) {
+  return ((await doGet(token, `/v2/apps/${app.doId}/deployments`, { per_page: n })).deployments || []).map(deployOf).filter(Boolean);
+}
+
+/** Look at DigitalOcean again very soon (after the app changed something there). */
+export function nudge(id) {
+  if (state[id]) state[id].latestAt = 0;
+  lastList = 0; // whoever asks next gets a fresh look, not what was true before the change
+  for (const ms of [1_200, 7_000, 20_000]) setTimeout(() => { if (state[id]) state[id].latestAt = 0; refreshList().catch(() => {}); }, ms).unref?.();
+}
+
 async function detail(id) {
   const snap = await snapshot();
   const app = snap.apps.find((a) => a.id === id);
   if (!app) return null;
-  const out = { app, deploys: [], cpu: [], memory: [], checks: [], notes: [] };
+  const out = { app, deploys: [], cpu: [], memory: [], checks: [], notes: [], running: [], lastGood: null };
   out.checks = (await pool.query("select at, ok, status, ms from agenda_checks where target = $1 and at > now() - interval '24 hours' order by at", [id])).rows
     .map((r) => ({ at: r.at, ok: r.ok, status: r.status, ms: r.ms }));
   if (app.source !== 'do') return out;
   const token = await tokenFor(app);
   if (!token) { out.notes.push('The DigitalOcean connection for this app is gone.'); return out; }
-  const [deps, cpu, mem] = await Promise.allSettled([
-    doGet(token, `/v2/apps/${app.doId}/deployments`, { per_page: 8 }),
+  const [deps, cpu, mem, health] = await Promise.allSettled([
+    doGet(token, `/v2/apps/${app.doId}/deployments`, { per_page: 12 }),
     metric(token, 'cpu_percentage', app.doId, 6),
     metric(token, 'memory_percentage', app.doId, 6),
+    doGet(token, `/v2/apps/${app.doId}/health`),
   ]);
   if (deps.status === 'fulfilled') out.deploys = (deps.value.deployments || []).map(deployOf).filter(Boolean);
   else out.notes.push(`Deploy history: ${deps.reason.message}`);
   if (cpu.status === 'fulfilled') out.cpu = cpu.value; else if (cpu.reason.status === 403) out.notes.push('CPU and memory need the “monitoring: read” scope on the token.');
   if (mem.status === 'fulfilled') out.memory = mem.value;
+  if (health.status === 'fulfilled') out.running = runningOf(health.value);
+  // the newest earlier version that was live once: where "roll back" goes unless another is picked
+  out.lastGood = out.deploys.find((d) => d.phase === 'replaced' && d.id !== app.active?.id)?.id || null;
   return out;
 }
 
@@ -475,14 +599,19 @@ export async function appLogs(id, type = 'build', deploymentId = '') {
   const kind = LOG_TYPES[type] || 'BUILD';
   const dep = deploymentId || (kind === 'RUN' || kind === 'RUN_RESTARTED' ? app.active?.id : app.latest?.id || app.building?.id || app.active?.id);
   if (!dep) throw Object.assign(new Error('this app has no deployment yet'), { status: 400 });
-  const j = await doGet(token, `/v2/apps/${app.doId}/deployments/${dep}/logs`, { type: kind, follow: false, pod_connection_timeout: '10s' });
+  return { app: app.name, type, deployment: dep, text: await fetchLog(token, app.doId, dep, kind) };
+}
+
+/** The end of one deployment's log of one kind (BUILD, DEPLOY, RUN, RUN_RESTARTED). Empty when there is none. */
+async function fetchLog(token, doId, dep, kind) {
+  const j = await doGet(token, `/v2/apps/${doId}/deployments/${dep}/logs`, { type: kind, follow: false, pod_connection_timeout: '10s' });
   const ok = process.env.DO_API_URL ? /^https?:\/\// : /^https:\/\//; // plain http only against a stand-in API (tests)
   const urls = [...(j.historic_urls || []), ...(j.historic_logs || []), j.url, j.live_url].filter((u) => typeof u === 'string' && ok.test(u));
   for (const u of [...new Set(urls)]) {
     const text = await tail(u);
-    if (text.trim()) return { app: app.name, type, deployment: dep, text };
+    if (text.trim()) return text;
   }
-  return { app: app.name, type, deployment: dep, text: '' };
+  return '';
 }
 
 /** Find an app by (part of) its name, for Nova and the Claude connector. */
@@ -506,6 +635,10 @@ export async function appsText() {
     if (a.building) bits.push(`deploying now (${a.building.steps ? `${a.building.steps.done}/${a.building.steps.total} steps` : a.building.phase}): ${a.building.message || a.building.cause}`);
     if (a.active) bits.push(`live version from ${ago(a.active.at)}${a.active.commit ? ` (${a.active.commit})` : ''}: ${a.active.message || a.active.cause}`);
     if (a.latest?.phase === 'failed') bits.push(`LAST DEPLOY FAILED ${ago(a.latest.at)}: ${a.latest.failedAt || a.latest.message || a.latest.cause}`);
+    if (a.why) bits.push(`why it failed: ${a.why.cause}${a.why.fix ? ` Fix: ${a.why.fix}` : ''}`);
+    if (a.pinned) bits.push('PINNED to an earlier version after a rollback: new deploys wait until the rollback is kept or undone');
+    if (a.cost != null) bits.push(`about $${a.cost} a month`);
+    if (a.source === 'do') bits.push(a.canAct ? 'the app may act on it (redeploy, restart, cancel, roll back): always ask first' : 'read-only: acting on it is switched off');
     if (a.components?.length) bits.push(a.components.map((c) => `${c.kind} ${c.name}${c.size ? ` (${c.size}${c.count > 1 ? ` ×${c.count}` : ''})` : ''}`).join(', '));
     return '- ' + bits.join(' · ');
   });

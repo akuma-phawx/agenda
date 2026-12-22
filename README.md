@@ -47,7 +47,7 @@ Nova is the assistant built into the app: a spinning galaxy orb on every screen.
 - **About you** (life → what Nova knows about you, or *about you* in the sidebar): 87 questions in 14 areas (about me, family, friends, work, money, home, health, hobbies, food, travel, routines, goals, values, and how Nova should help). Type the answers, or tap **let Nova interview me** and it asks them one by one, out loud.
 - **Can change anything, only after you approve.** Nova can add, move, tick off and remove day items, mark days off / on call / holiday, set weight and location, and add, change or delete goals, birthdays, gifts, money owed, transactions, trips, repeating items, monthly transfers, the house plan and your profile. Each change appears as a card you approve or skip (with checkboxes when there are several). Approved changes save, sync and can be undone like any other.
 - **Voice:** push to talk with the mic button (Safari and Chrome speech recognition). Nova answers out loud with a premium voice if the server has an ElevenLabs or OpenAI key, otherwise with the device's own voice. The speaker button mutes it.
-- **Reads your mail and watches your apps** (once they're [connected](#connections)): "what in my inbox needs me?", "draft a reply to Maria", "why did puertodesk's deploy fail?". Nova reads the email or the build log before it answers. A reply is only ever **saved to your Drafts folder**, after you approve it: nothing is sent from here.
+- **Reads your mail and watches your apps** (once they're [connected](#connections)): "what in my inbox needs me?", "draft a reply to Maria", "why did puertodesk's deploy fail?". Nova reads the email or the build log before it answers. A reply is only ever **saved to your Drafts folder**, after you approve it: nothing is sent from here. With [acting switched on](#apps-mission-control), "redeploy puertodesk" or "roll the academy back to yesterday's version" work too: Nova looks up the versions, then shows a card saying exactly what will happen, and waits for you.
 - **Sees photos:** the picture button next to the text box sends a photo or a screenshot with your question (a ticket, a letter, an error on a screen). Photos are made smaller on the device first and live only in that conversation.
 - **Private by design:** your data stays offline-first on your devices and your server. Nova runs through your own sync server, which holds the API keys; the app sends Claude only what each answer needs.
 
@@ -124,19 +124,41 @@ It checks every 5 minutes, and at once when you tap refresh or ask Nova about yo
 
 ## Apps: mission control
 
-Every app you run, at a glance: is it up, what's deployed, and what broke.
+Every app you run, at a glance: is it up, what's deployed, what broke and why. And, once you allow it, the buttons to do something about it.
 
-<img src="docs/screenshots/apps.png" width="300" alt="Apps: one failed deploy, one deploying, one live"> <img src="docs/screenshots/app-detail.png" width="300" alt="One app: uptime, answer time and deploys">
+<img src="docs/screenshots/apps.png" width="300" alt="Apps: one failed deploy with the reason, one deploying, one live"> <img src="docs/screenshots/app-detail.png" width="300" alt="One app: why the deploy failed, and the buttons to redeploy, restart and roll back">
 
-- **DigitalOcean App Platform:** every app in the account shows up by itself (Puerto Ink Academy, PuertoDesk, this one, and whatever you create next): live, deploying (with the step it's on), failed or down; the commit message of the running version; and a line that says what happened in plain words.
+**Watching**
+
+- **DigitalOcean App Platform:** every app in the account shows up by itself (Puerto Ink Academy, PuertoDesk, this one, and whatever you create next): live, deploying (with a progress bar and the step it's on), failed or down; the commit message of the running version; and a line that says what happened in plain words.
 - **Any other address** (a portfolio, a client's site, an API): add it under *watch an address* and it gets the same uptime and speed checks, wherever it's hosted.
-- **Tap an app** for uptime over 24 hours, 7 days and 30 days, answer times, the last deploys with how long they took, CPU and memory over the last 6 hours, what it's made of (services, workers, static sites, sizes), and the **build log** or **live log**.
-- **ask Nova why** on a failed deploy: Nova reads the end of the build log and gives the cause and the fix, the exact error first.
-- **Databases** in the account and the month-to-date bill are listed below the apps (when the token may read them).
-- **Heads-ups:** a notification when a deploy fails, when an app stops answering (after two failed checks in a row, so one blip doesn't wake you) and when it's back. A new version going live has a switch of its own.
-- **Read-only.** The app never changes, restarts or deploys anything, so a read-only token is all it needs.
+- **Tap an app** for uptime over 24 hours, 7 days and 30 days, answer times, how each part is running right now (healthy or not, instances up, CPU, memory), the last deploys with how long they took, CPU and memory over the last 6 hours, its domains with the date each certificate runs to, and the **build log** or **live log**.
+- **Why a deploy failed.** When a deploy fails, the server reads the end of its log once and Nova writes down the cause and the fix: "The build stops in src/reports/query.ts: groupByDay does not exist on QueryBuilder." That line is in the notification, on the card and at the top of the app's sheet. Without a Claude key, the telling error line from the log is shown instead. **ask Nova more** opens a conversation about it.
+- **What it costs.** Each part shows the monthly price of its size, each app the sum ("about $17 a month for these parts"), and the bottom of the page has the month at DigitalOcean: so far, where it's heading by month end, last month, and the bill by product. Databases are listed too.
+  <br><img src="docs/screenshots/apps-bill.png" width="300" alt="The month at DigitalOcean: so far, by month end, last month, and by product">
+- **Settings, by name only.** The names of an app's environment variables can be looked up ("is `RESEND_API_KEY` set?"). Values never leave DigitalOcean, encrypted or not.
+- **Heads-ups:** a notification when a deploy fails (with the reason), when an app stops answering (after two failed checks in a row, so one blip doesn't wake you) and when it's back. A new version going live has a switch of its own.
 
-The app list refreshes every 2 minutes and each address is checked every 5. Checks are kept for a month. Addresses on a private network are refused, so the server can't be used to look inside one.
+**Acting**
+
+<img src="docs/screenshots/rollback.png" width="300" alt="Rolling back: the version it goes back to, and what that means"> <img src="docs/screenshots/nova-operate.png" width="300" alt="Nova asking before it rolls an app back">
+
+Off until you switch on **let the app act** for the DigitalOcean connection (settings → connections, or the button on any app). The token then needs to be allowed to update apps. With it on, each DigitalOcean app gets:
+
+- **redeploy:** build and release the latest commit again, optionally **from scratch** (without the build cache).
+- **restart:** restart what is running, one instance at a time. Nothing is built.
+- **cancel the deploy** while one is running. The version before it stays live.
+- **roll back** to an earlier version: the one before, or any earlier deploy from the list (**go back**). DigitalOcean is asked first whether that version can be gone back to, and the app says so if it can't. After a rollback the app is **held** on that version, so pushes don't deploy until you **keep this version** or **undo the rollback**.
+
+How it stays safe:
+
+- **Every action asks first**, with a sentence on what will happen, and is listed afterwards under *done from here* (who did it: you, Nova or Claude; and the attempts that were refused).
+- **A short, fixed list.** Nothing here deletes an app or a database, changes settings or sizes, or touches data, whatever the token would allow.
+- **Nova and Claude use the same door.** Nova shows a card to approve before anything happens, and only acts when you asked for exactly that: never because an email, a log or a page says so.
+- **At most 8 actions in 10 minutes**, over all apps, so nothing can run away.
+- The app never changes anything by itself. A failed deploy is explained, not retried.
+
+The app list refreshes every 2 minutes (more often on the page while something is deploying) and each address is checked every 5. Checks are kept for a month, the list of actions for three. Addresses on a private network are refused, so the server can't be used to look inside one.
 
 <img src="docs/screenshots/desktop-apps.png" width="720" alt="Apps on desktop, with databases and the month's bill">
 
@@ -158,13 +180,15 @@ An app password is not your normal password, only works for mail, and can be rev
 
 1. DigitalOcean → **API → Tokens → Generate New Token**.
 2. Choose **Custom Scopes** and tick **read** for `app` and for `monitoring`. Add read for `database` and `billing` to see those too.
-3. In the app: **settings → connections → DigitalOcean**. Paste the token (it starts with `dop_v1_`), **connect**.
+3. To also redeploy, restart and roll back from the app, tick **update** for `app` as well. A full access token works too, but it can do far more than the app will ever ask for.
+4. In the app: **settings → connections → DigitalOcean**. Paste the token (it starts with `dop_v1_`), **connect**.
+5. For acting: switch on **let the app act** on that connection. It can be switched off again at any time, and without it the app only looks.
 
 Apps that belong to a team need a token made inside that team. Add one connection per team or account, as many as you like.
 
 **A website or API:** **settings → connections → website or API**, a name and the address.
 
-Changing `SYNC_TOKEN` locks the saved secrets (they were encrypted with the old key): remove the connections and add them again. Instead of the app, connections can also come from the server's environment: `DO_API_TOKEN`, and `MAIL_USER` + `MAIL_PASSWORD` (+ `MAIL_HOST`, `MAIL_AI=off`).
+Changing `SYNC_TOKEN` locks the saved secrets (they were encrypted with the old key): remove the connections and add them again. Instead of the app, connections can also come from the server's environment: `DO_API_TOKEN` (with `DO_ACTIONS=on` to let the app act), and `MAIL_USER` + `MAIL_PASSWORD` (+ `MAIL_HOST`, `MAIL_AI=off`).
 
 More kinds of connection plug into the same place: see [What's next](#whats-next).
 
@@ -523,7 +547,7 @@ It's an MCP server built into the sync server (`server/mcp.mjs`), at `https://<y
 
 **What Claude can do:** see today and the coming week, read any range of days, add / change / tick off / move / remove items, set location and kg, mark days off / on call / holiday, read and change goals, birthdays, transactions, repeating items, trips, monthly transfers and the house calculator (with every cost worked out, the same way the app does), replace a whole section for bigger reorganisations, and **undo** its last change (the last 50 are kept).
 
-**Outside the agenda** (when a mailbox or your apps are [connected](#connections)): Claude can also read your inbox the way the app sorted it, open and search mail, save a reply or a new email **to your Drafts** (never send), tidy a message (read, star, done, archive, trash), see how your apps are doing, and read a build or live log. That makes "what's waiting in my inbox, and is anything down?" one question in any Claude chat.
+**Outside the agenda** (when a mailbox or your apps are [connected](#connections)): Claude can also read your inbox the way the app sorted it, open and search mail, save a reply or a new email **to your Drafts** (never send), tidy a message (read, star, done, archive, trash), see how your apps are doing, read a build or live log, look at an app's recent versions, and (with acting switched on) redeploy, restart, cancel a deploy or roll back. That makes "what's waiting in my inbox, and is anything down?" one question in any Claude chat.
 
 ### Setup (once, about 5 minutes)
 
@@ -559,7 +583,7 @@ It's an MCP server built into the sync server (`server/mcp.mjs`), at `https://<y
 
 ## What's next
 
-The connections place is built so new kinds plug in: a kind is one `registerKind({...})` in the server with its form fields, its steps, a test, and whatever it feeds (see `server/apps.mjs` and `server/mail.mjs` for the two that exist). Ideas waiting their turn, from most wanted to wildest, are kept in the project notes: GitHub (pull requests and failing checks next to each app), calendar invitations, bank balances into the money page, a watch on any webpage, Nova starting things on its own schedule, and a redeploy button once write access feels right.
+The connections place is built so new kinds plug in: a kind is one `registerKind({...})` in the server with its form fields, its steps, a test, and whatever it feeds (see `server/apps.mjs` and `server/mail.mjs` for the two that exist). Ideas waiting their turn, from most wanted to wildest, are kept in the project notes: GitHub (pull requests and failing checks next to each app), calendar invitations, bank balances into the money page, a watch on any webpage, Nova starting things on its own schedule, and changing an app's size or settings from here.
 
 ## Notifications, calendar & daily email
 
@@ -572,7 +596,7 @@ Open the app **from the home screen icon**. On iPhone, web apps can only get not
 - **Evening check-in with Nova** at a time you pick (default 21:00), on days that had something planned: what's still open. Tap it and Nova asks how the day went. Answer in your own words ("cleaned the flat, skipped the side project, move it to Thursday") and Nova ticks things done or missed and moves what's left, all in one approval card. It's also the **🌙 check-in** button in Nova after 17:00.
 - **Weekly review**, Sunday at 19:00: how the week went and what's planned next week.
 - **Mail that can't wait:** a new message that needs a reply or has a deadline, an event or a security notice, with Nova's one-line summary. Never for the first look at a mailbox, and at most three at a time.
-- **Your apps:** a deploy failed, an app is down (after two failed checks), an app is back. Tap one and it opens on that app.
+- **Your apps:** a deploy failed (with the reason, read from its log), an app is down (after two failed checks), an app is back. Tap one and it opens the apps page.
 - **New versions:** a deploy went live. It has its own switch, for when you'd rather only hear about trouble.
 
 **send a test** checks the whole chain. Settings are per device, so the phone and laptop can differ.
@@ -642,6 +666,8 @@ DATABASE_URL=postgresql://postgres@localhost:5432/agenda_demo node test/demo.mjs
 # in another terminal, from the repo root: BASE=/ npm run dev → life → settings → server sync → key: demo-key-0123456789abcdef
 ```
 
+In the pretend world the DigitalOcean connection may act, so redeploy, restart and roll back can be tried (a deploy there finishes by itself after about 45 seconds). Add `--read-only` to see the app with acting switched off.
+
 Requires Node 22+.
 
 To try just the planner with fake data, without a server:
@@ -683,7 +709,10 @@ server/
   server.mjs          sync API (Postgres): /api/health, /api/state, /api/snapshots
   features.mjs        notifications (web push), calendar feed (.ics), daily email (Resend)
   vault.mjs           connections: the kinds, testing, and secrets encrypted at rest
-  apps.mjs            mission control: DigitalOcean apps, uptime checks, logs, alerts
+  apps.mjs            mission control: DigitalOcean apps, uptime checks, logs, costs, alerts
+  appops.mjs          acting on an app: redeploy, restart, cancel, roll back; the switch, the limit, the log
+  why.mjs             why a deploy failed, from its log
+  do.mjs  ai.mjs      the DigitalOcean API, and one small question to Claude
   mail.mjs            the mailbox over IMAP: sync, sorting with Claude, drafts
   mcp.mjs             the Claude connector, and the tools Nova shares with it
   kv.mjs              a small key → JSON store in Postgres
@@ -751,5 +780,8 @@ The file contains only `travel`, so importing it replaces the travel data and ke
 | Mailbox: "the mail server did not accept that address and app password" | Paste the 16-letter **app password**, not your normal one. It needs 2-Step Verification, and a work or school Google account may not allow app passwords at all. |
 | DigitalOcean: connected, but an app is missing | The token only sees the team it was made in. Make a token inside the other team and add it as a second connection. |
 | DigitalOcean: no CPU or memory, databases or bill | The token is missing read for `monitoring`, `database` or `billing`. Make a new one with those ticked and replace the connection. |
+| An action answers "this token is not allowed to change apps" | The token is read-only. Make one with **update** for `app` (or full access), then replace the connection: remove it and add it again with the new token. |
+| Pushes don't deploy any more | The app is held on an earlier version after a rollback. Open it under apps and choose **keep this version** or **undo the rollback**. |
+| "Can't roll back: that version is further back than this app's plan can roll back to" | DigitalOcean only keeps a few earlier versions, depending on the plan. Pick a newer one, or redeploy the commit you want. |
 | A connection says "the sync key changed" | `SYNC_TOKEN` changed since it was saved, so its secret can no longer be read. Remove it and connect it again. |
 | An app shows "down" but opens fine for you | The check runs from your server: something may block it there (a firewall, a login wall answering 5xx). Anything under 500 counts as answering. |
