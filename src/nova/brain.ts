@@ -295,6 +295,7 @@ export async function showBriefing(b?: Briefing | null) {
 const CHECKIN = `EVENING CHECK-IN.
 Open warmly and briefly: name today's items that are still "to do" (from the agenda data, today's line) and ask how the day went. If everything is done, celebrate it in one line and ask how the day felt.
 When the user answers, turn it into changes in ONE turn, so it's one approval card: edit_item to mark each of today's items done or missed as they described, and for unfinished things they still want to do, move_item to tomorrow (or the day they name). Don't mark anything they didn't mention; ask about it instead.
+If the data lists HABITS with "today: no answer", ask about them in the same opening, in one short question for all of them, and record what the user says with mark_habit in that same turn (kept or slipped, exactly as they said; leave out any they didn't mention).
 If they share something worth remembering about themselves (a habit, a feeling about work, a person), add it with save_profile in the same turn.
 Finish with one short, kind line about tomorrow.`;
 

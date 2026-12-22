@@ -1,8 +1,8 @@
 /** Notifications, calendar feed and daily email: all served by your sync server (server/features.mjs). */
 import { api, syncServer } from './sync';
 
-export type PushPrefs = { items: boolean; lead: number; morning: string | null; evening: string | null; weekly: boolean; apps: boolean; deploys: boolean; mail: boolean };
-export const DEFAULT_PREFS: PushPrefs = { items: true, lead: 10, morning: '07:30', evening: '21:00', weekly: true, apps: true, deploys: true, mail: true };
+export type PushPrefs = { items: boolean; lead: number; morning: string | null; evening: string | null; weekly: boolean; apps: boolean; deploys: boolean; mail: boolean; meals: boolean };
+export const DEFAULT_PREFS: PushPrefs = { items: true, lead: 10, morning: '07:30', evening: '21:00', weekly: true, apps: true, deploys: true, mail: true, meals: false };
 export type Features = {
   push: { publicKey: string; devices: number };
   calendar: boolean;

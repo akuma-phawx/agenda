@@ -567,3 +567,121 @@ test('actions: Nova and Claude go through the same door, and too many are stoppe
   const done = Number((await db.query('select count(*) from agenda_actions where ok')).rows[0].count);
   assert.equal(done, 8);
 });
+
+// ---------- the Claude connector, through its real sign-in ----------
+
+const form = (o) => new URLSearchParams(o).toString();
+/** Sign in the way Claude does (register, allow with the sync key, swap the code for a token) and return a way to call tools. */
+async function connectClaude() {
+  const redirect = 'https://claude.ai/api/mcp/auth_callback';
+  const client = await (await fetch(`${base}/api/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Claude', redirect_uris: [redirect] }) })).json();
+  const verifier = 'v'.repeat(50);
+  const challenge = (await import('node:crypto')).createHash('sha256').update(verifier).digest('base64url');
+  const ask = { client_id: client.client_id, redirect_uri: redirect, response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256', state: 's1' };
+  const allow = await fetch(`${base}/api/oauth/authorize`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form({ ...ask, decision: 'allow', key: KEY }) });
+  assert.equal(allow.status, 302);
+  const code = new URL(allow.headers.get('location')).searchParams.get('code');
+  const tok = await (await fetch(`${base}/api/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form({ grant_type: 'authorization_code', code, code_verifier: verifier, client_id: client.client_id, redirect_uri: redirect }) })).json();
+  assert.ok(tok.access_token, JSON.stringify(tok));
+  let n = 0;
+  const rpc = async (method, params) => (await (await fetch(`${base}/api/mcp`, { method: 'POST', headers: { authorization: `Bearer ${tok.access_token}`, 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++n, method, params }) })).json()).result;
+  /** Call a tool: { ok, data } where data is what the tool answered (parsed when it is JSON). */
+  const call = async (name, args = {}) => {
+    const r = await rpc('tools/call', { name, arguments: args });
+    const text = r.content[0].text;
+    let data = text; try { data = JSON.parse(text); } catch { /* a sentence */ }
+    return { ok: !r.isError, data };
+  };
+  return { rpc, call };
+}
+
+test('the connector: habits and meal windows, and nothing else is touched', { skip }, async () => {
+  // what the app had saved before habits and meal windows existed: no habits, and settings without meals
+  const before = {
+    version: 2,
+    days: { '2026-12-22': { loc: '🇳🇱', kg: 76.2, slots: [{ text: '07:00 🏃 5k run', status: 'done' }, { text: '💻 side project', status: 'pending' }, { text: '', status: 'free' }, { text: '', status: 'free' }, { text: '', status: 'free' }] } },
+    marks: { off: ['2026-12-24'], oncall: [], holiday: ['2026-12-25'] },
+    goals: [{ id: 'g1', category: 'Life', title: 'Run a half marathon', target: '2027-04', priority: 'medium', status: 'progress', notes: '' }],
+    budget: { salary: 4200, payday: 25, groups: [] }, transactions: [], house: { price: 0, mortgage: 0, deedYear: 2027, starter: false, ownerOccupied: true, myMoney: 0, items: [] },
+    settings: { kgGoal: 74 }, gifts: [], birthdays: [], travel: { trips: [], countries: {} }, owed: [], recurring: [], templates: [], profile: { answers: {}, facts: [] },
+  };
+  const v0 = (await api('/api/state')).body?.version ?? 0;
+  assert.equal((await api('/api/state', { method: 'PUT', body: { base: v0, state: before } })).status, 200);
+  const stored = async () => (await api('/api/state')).body.state;
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(new Date()); // the server's day
+  const dayBefore = new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
+  const { rpc, call } = await connectClaude();
+  const tools = (await rpc('tools/list')).tools;
+  for (const name of ['mark_habit', 'set_meal_window']) assert.equal(tools.find((t) => t.name === name)?.annotations.readOnlyHint, false, name);
+
+  // old data: the standard windows show, no habits yet
+  const over = (await call('agenda_overview')).data;
+  assert.deepEqual(over.mealWindows, ['breakfast 08:00–09:00', 'lunch 12:00–14:00', 'dinner 20:00–21:00']);
+  assert.deepEqual(over.habits, []);
+  assert.ok(over.sections.includes('habits'));
+  assert.deepEqual((await call('get_section', { section: 'settings' })).data.meals.map((m) => m.name), ['breakfast', 'lunch', 'dinner']);
+  assert.deepEqual(await stored(), before, 'reading changes nothing');
+
+  // a habit: added, answered day by day, and its history cannot be overwritten in one go
+  const added = (await call('save_item', { list: 'habits', item: { name: 'no alcohol' } })).data.now;
+  assert.deepEqual({ ...added, id: 'x' }, { id: 'x', name: 'no alcohol', since: today, log: {} });
+  assert.equal((await call('save_item', { list: 'habits', item: { id: added.id, log: {} } })).ok, false);
+  assert.equal((await call('save_item', { list: 'habits', item: { name: '  ' } })).ok, false);
+  assert.match((await call('mark_habit', { habit: 'wine', state: 'kept' })).data, /no habit "wine". There are: no alcohol/);
+
+  let h = (await call('mark_habit', { habit: 'alcohol', state: 'kept' })).data.now;
+  assert.deepEqual([h.daysInARow, h.today], [1, 'kept']);
+  assert.match((await call('mark_habit', { habit: added.id, state: 'kept' })).data, /already kept/);
+  h = (await call('mark_habit', { habit: added.id, state: 'kept', date: dayBefore })).data.now;
+  assert.deepEqual([h.daysInARow, h.since], [2, dayBefore], 'answering an earlier day moves the start back');
+  assert.equal((await call('mark_habit', { habit: added.id, state: 'kept', date: '2099-01-01' })).ok, false);
+  assert.equal((await call('mark_habit', { habit: added.id, state: 'maybe' })).ok, false);
+  h = (await call('mark_habit', { habit: added.id, state: 'slipped' })).data.now;
+  assert.deepEqual([h.daysInARow, h.longestRun, h.today], [0, 1, 'slipped']);
+  h = (await call('mark_habit', { habit: added.id, state: 'clear' })).data.now;
+  assert.deepEqual([h.daysInARow, h.today], [1, 'open']);
+  assert.deepEqual((await stored()).habits, [{ id: added.id, name: 'no alcohol', since: dayBefore, log: { [dayBefore]: 1 } }]);
+
+  // renaming keeps the answers; undo brings back the last thing
+  assert.equal((await call('save_item', { list: 'habits', item: { id: added.id, name: 'alcohol-free' } })).data.now.log[dayBefore], 1);
+  assert.equal((await call('undo_last_change')).ok, true);
+  assert.equal((await stored()).habits[0].name, 'no alcohol');
+  const view = (await call('get_section', { section: 'habits' })).data;
+  assert.deepEqual(view.map((x) => [x.name, x.daysInARow, x.last14Days[dayBefore]]), [['no alcohol', 1, 'kept']]);
+
+  // meal windows: moving one writes the full list, starting from the standard ones
+  let meals = (await call('set_meal_window', { name: 'Dinner', from: '19:30', to: '20:30' })).data.now;
+  assert.deepEqual(meals.map((m) => `${m.name} ${m.from}-${m.to}`), ['breakfast 08:00-09:00', 'lunch 12:00-14:00', 'dinner 19:30-20:30']);
+  assert.equal((await call('set_meal_window', { name: 'lunch', from: '14:00', to: '12:00' })).ok, false);
+  assert.equal((await call('set_meal_window', { name: 'lunch', to: '25:00' })).ok, false);
+  assert.equal((await call('set_meal_window', { name: 'tea' })).ok, false, 'a new window needs its times');
+  meals = (await call('set_meal_window', { name: 'lunch', to: '13:30' })).data.now;
+  assert.equal(meals[1].to, '13:30', 'only the end given: the start stays');
+  meals = (await call('set_meal_window', { name: 'snack', from: '16:00', to: '16:30' })).data.now;
+  assert.deepEqual(meals.map((m) => m.name), ['breakfast', 'lunch', 'snack', 'dinner'], 'shown in the order of the day');
+  meals = (await call('set_meal_window', { name: 'snack', remove: true })).data.now;
+  assert.deepEqual(meals.map((m) => m.name), ['breakfast', 'lunch', 'dinner']);
+  assert.equal((await call('set_meal_window', { name: 'snack', remove: true })).ok, false);
+
+  // replacing the settings without mentioning the windows keeps them; nonsense windows are refused
+  assert.equal((await call('replace_section', { section: 'settings', value: { kgGoal: 73 } })).ok, true);
+  let now = await stored();
+  assert.equal(now.settings.kgGoal, 73);
+  assert.deepEqual(now.settings.meals.map((m) => `${m.name} ${m.from}-${m.to}`), ['breakfast 08:00-09:00', 'lunch 12:00-13:30', 'dinner 19:30-20:30']);
+  assert.equal((await call('replace_section', { section: 'settings', value: { kgGoal: 73, meals: [{ id: 'x', name: 'lunch', from: '13:00', to: '12:00' }] } })).ok, false);
+  assert.equal((await call('replace_section', { section: 'settings', value: { kgGoal: 73, meals: [] } })).ok, true, 'an empty list is a real answer: no windows');
+  assert.deepEqual((await stored()).settings.meals, []);
+  assert.deepEqual((await call('agenda_overview')).data.mealWindows, []);
+
+  // deleting a habit goes, and comes back with undo
+  assert.equal((await call('delete_item', { list: 'habits', id: added.id })).ok, true);
+  assert.deepEqual((await stored()).habits, []);
+  assert.equal((await call('undo_last_change')).ok, true);
+
+  // after all of that, every other part of the data is exactly what the app had saved
+  now = await stored();
+  for (const k of Object.keys(before)) if (k !== 'settings') assert.deepEqual(now[k], before[k], `${k} was touched`);
+  assert.deepEqual(Object.keys(now).sort(), [...Object.keys(before), 'habits'].sort());
+  assert.deepEqual(now.habits, [{ id: added.id, name: 'no alcohol', since: dayBefore, log: { [dayBefore]: 1 } }]);
+});

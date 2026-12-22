@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import { del, get, set } from 'idb-keyval';
 import { addDays, parse, START, today } from './dates';
-import { SLOTS, type Day, type MarkKind, type Slot, type State, type Status } from './types';
+import { mark as markDay, openDays, type Answer } from './habits';
+import { DEFAULT_MEALS, validMeal } from './meals';
+import { SLOTS, type Day, type Habit, type MarkKind, type Meal, type Slot, type State, type Status } from './types';
 
 /** v2 = 5 simple slots per day. v1 (goal / workout / plans A–D) is kept untouched under its own key. */
 const KEY = 'agenda-state-v2';
@@ -20,7 +22,7 @@ export const emptyState = (): State => ({
   budget: { salary: 0, payday: 25, groups: [] },
   transactions: [],
   house: { price: 0, mortgage: 0, deedYear: new Date().getFullYear(), starter: false, ownerOccupied: true, myMoney: 0, items: [] },
-  settings: { kgGoal: null },
+  settings: { kgGoal: null, meals: DEFAULT_MEALS() },
   gifts: [],
   birthdays: [],
   travel: { trips: [], countries: {} },
@@ -28,6 +30,7 @@ export const emptyState = (): State => ({
   recurring: [],
   templates: [],
   profile: { answers: {}, facts: [] },
+  habits: [],
 });
 
 let state: State = emptyState();
@@ -164,8 +167,18 @@ export const normalize = (raw: Partial<State>): State => {
     if (d.kg != null || d.kgSkip !== true) delete d.kgSkip;
     s.days[k] = d;
   }
+  // Habits and meal windows. Data from before they existed gets no habits and the standard windows. What is well
+  // formed is kept exactly as it is, unknown fields and values included, so something a newer version adds survives
+  // a round trip through this one; only what the app could not draw at all is left out.
+  s.habits = (Array.isArray(s.habits) ? s.habits : []).filter((h) => isRec(h) && typeof h.id === 'string' && !!h.id).map((h) => {
+    const log = isRec(h.log) ? h.log : {};
+    return { ...h, name: typeof h.name === 'string' ? h.name : '', log, since: DATE_RE.test(h.since) ? h.since : Object.keys(log).sort()[0] ?? today() } as Habit;
+  });
+  s.settings.meals = Array.isArray(s.settings.meals) ? s.settings.meals.filter(validMeal) : DEFAULT_MEALS();
   return s;
 };
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const isRec = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 
 /** Is this a backup from the old (goal / workout / plans) version? */
 const isV1 = (raw: Record<string, unknown>) =>
@@ -184,7 +197,7 @@ const fromV1 = (raw: Record<string, unknown>): State => {
 };
 
 /** Parts of the data a file can carry. Import replaces only the parts present in the file. */
-export const SECTIONS = ['days', 'marks', 'goals', 'gifts', 'birthdays', 'budget', 'house', 'settings', 'transactions', 'travel', 'owed', 'recurring', 'templates', 'profile'] as const;
+export const SECTIONS = ['days', 'marks', 'goals', 'gifts', 'birthdays', 'budget', 'house', 'settings', 'transactions', 'travel', 'owed', 'recurring', 'templates', 'profile', 'habits'] as const;
 export const sectionsIn = (raw: Record<string, unknown>) => SECTIONS.filter((k) => k in raw);
 
 export const importState = (raw: unknown) => {
@@ -194,6 +207,9 @@ export const importState = (raw: unknown) => {
   // A full backup has every section; a partial file (e.g. only the agenda) leaves the rest as it is.
   const merged = { ...state } as Record<string, unknown>;
   for (const k of sectionsIn(r)) merged[k] = (incoming as unknown as Record<string, unknown>)[k];
+  // A file from before meal windows existed says nothing about them: that is not the same as having none, so the
+  // ones in the app stay.
+  if ('settings' in r && !Array.isArray((r.settings as { meals?: unknown } | null)?.meals)) merged.settings = { ...incoming.settings, meals: state.settings.meals };
   state = normalize(merged as Partial<State>);
   emit();
   changedHere();
@@ -516,3 +532,53 @@ export const moveItemTo = (from: string, i: number, to: string, before: number |
   }, label);
   return true;
 };
+
+// ---------------------------------------------------------------- habits
+
+export const MAX_HABITS = 12;
+
+/** Start tracking something. Returns its id, or null when the list is full or the name is empty. */
+export const addHabit = (name: string, since = today()): string | null => {
+  const n = name.trim().slice(0, 60);
+  if (!n || state.habits.length >= MAX_HABITS) return null;
+  const id = uid();
+  mutate((s) => { s.habits.push({ id, name: n, since, log: {} }); }, `tracking “${n}”`);
+  return id;
+};
+
+/** Answer one day of a habit, change the answer, or clear it. */
+export const markHabit = (id: string, date: string, to: Answer, label?: string) =>
+  mutate((s) => { const i = s.habits.findIndex((h) => h.id === id); if (i >= 0) s.habits[i] = markDay(s.habits[i], date, to); }, label);
+
+/** Rename a habit or move the day it starts counting from. Answers from before a later start are kept, just not counted. */
+export const saveHabit = (id: string, patch: { name?: string; since?: string }) =>
+  mutate((s) => {
+    const h = s.habits.find((x) => x.id === id);
+    if (!h) return;
+    if (patch.name?.trim()) h.name = patch.name.trim().slice(0, 60);
+    if (patch.since && DATE_RE.test(patch.since)) h.since = patch.since;
+  });
+
+/** Stop tracking a habit and drop its history (the undo toast brings it back). */
+export const removeHabit = (id: string) => {
+  const h = state.habits.find((x) => x.id === id);
+  if (h) mutate((s) => { s.habits = s.habits.filter((x) => x.id !== id); }, `“${h.name}” and its history deleted`);
+};
+
+/** Every day before today that has no answer becomes a kept day. Returns how many. */
+export const keepOpenDays = (id: string, t = today()) => {
+  const h = state.habits.find((x) => x.id === id);
+  const days = h ? openDays(h, t) : [];
+  if (days.length) mutate((s) => { const x = s.habits.find((y) => y.id === id); if (x) for (const d of days) x.log[d] = 1; }, `${days.length} open day${days.length === 1 ? '' : 's'} marked as kept`);
+  return days.length;
+};
+
+// ---------------------------------------------------------------- meal windows
+
+/**
+ * Replace the meal windows. They stay in the order given (so a row doesn't jump while its time is being typed);
+ * whoever shows them puts them in the order of the day. Windows that end before they start are left out.
+ */
+export const setMeals = (meals: Meal[], label?: string) =>
+  mutate((s) => { s.settings.meals = meals.filter(validMeal); }, label);
+

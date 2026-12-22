@@ -3,11 +3,12 @@
  * where it stands, plus the way into reviews, routines, your profile and the settings.
  */
 import { useState } from 'react';
-import { Repeat, UserRound } from 'lucide-react';
+import { Repeat, Sprout, UserRound } from 'lucide-react';
 import { daysUntil, turns, upcomingBirthdays } from '../birthdays';
 import { addMonths, daysUntilMonthEnd, dow, fmtMonth, fmtMonthShort, fmtShort, monthKey, today } from '../dates';
 import { FlagCode, placeName } from '../flags';
 import { Cake, ChartColumn, ChevronRight, House as HouseIcon, Ic, Plane, Settings, Target, Trophy, Wallet } from '../icons';
+import { answer, run, unanswered } from '../habits';
 import { goTo } from '../nav';
 import { totalProgress } from '../profile';
 import { computeStats, pct } from '../stats';
@@ -52,6 +53,12 @@ export function Life() {
   const need = h.items.reduce((a, it) => a + (it.calc ? calcAmount(h, it.calc) : it.amount ?? 0), 0);
   const have = Math.min(1, need ? h.myMoney / need : 0);
 
+  // habits
+  const habits = s.habits.filter((x) => t >= x.since);
+  const lead = habits[0];
+  const leadRun = lead ? run(lead, t) : 0;
+  const stillOpen = unanswered(s.habits, t).length;
+
   // people
   const bdays = upcomingBirthdays(s, 60, t);
 
@@ -67,6 +74,17 @@ export function Life() {
       <header className="top"><h1>life</h1></header>
 
       <div className="life-grid">
+        <button className="tile wide" onClick={() => goTo('habits')}>
+          <span className="tile-name"><Ic i={Sprout} />habits</span>
+          {lead ? (
+            <>
+              <span className="tile-big">{leadRun}<small> day{leadRun === 1 ? '' : 's'} in a row</small></span>
+              <span className="tile-sub">{lead.name}{answer(lead, t) === 'slipped' && <span className="bad"> · slipped today</span>}</span>
+              {stillOpen > 0 && <span className="tile-sub"><span className="warm">{stillOpen === 1 && habits.length === 1 ? 'today is still to answer' : `${stillOpen} still to answer today`}</span></span>}
+              {habits.length > 1 && <span className="tile-foot">{habits.slice(1, 4).map((x) => `${x.name}: ${run(x, t)}`).join(' · ')}{habits.length > 4 && ` · and ${habits.length - 4} more`}</span>}
+            </>
+          ) : <span className="tile-sub">{s.habits.length ? `Counting starts ${fmtShort(s.habits[0].since).toLowerCase()}.` : 'One answer a day, and the days in a row add up. Start with no alcohol, or anything you name.'}</span>}
+        </button>
         <button className="tile" onClick={() => goTo('goals', 'goals')}>
           <span className="tile-name"><Ic i={Target} />goals</span>
           {s.goals.length ? (
@@ -137,7 +155,7 @@ export function Life() {
         <button className="line" onClick={() => setSheet('routines')}>
           <span className="nm ico-line"><Ic i={Repeat} />routines</span>
           <span className="amt"><Ic i={ChevronRight} /></span>
-          <span className="nt">{s.recurring.length ? `${s.recurring.filter((r) => !r.paused).length} things repeat on their own` : 'things that repeat every week'}</span>
+          <span className="nt">{s.recurring.length ? `${s.recurring.filter((r) => !r.paused).length} things repeat on their own` : 'things that repeat every week'}{s.settings.meals.length > 0 && ` · ${s.settings.meals.length} meal window${s.settings.meals.length === 1 ? '' : 's'}`}</span>
         </button>
         <button className="line" onClick={() => goTo('me')}>
           <span className="nm ico-line"><Ic i={UserRound} />what Nova knows about you</span>

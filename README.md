@@ -4,7 +4,7 @@ My one app for running my life. It began as a planner rebuilt from my **Life Pla
 
 ![Overview: today, agenda, inbox, apps, life and Nova](docs/screenshots/overview.png)
 
-**Five places:** **today** (the day and what needs you), **agenda** (week, month, year), **inbox**, **apps**, and **life** (goals, money, travel, house, birthdays, stats and settings).
+**Five places:** **today** (the day and what needs you), **agenda** (week, month, year), **inbox**, **apps**, and **life** (habits, goals, money, travel, house, birthdays, stats and settings).
 
 **The look** is black space with a slow starfield, and each colour means one thing: **violet** is yours and done, **ember orange** is now and whatever needs you, **green** is healthy, **red** is broken or missed. Text is set in Commissioner with numbers that line up in columns, and only things you can touch sit on a surface. Today opens on the **day arc**: the 24 hours as a half circle, the time moving along it and each timed item as a star. Prefer it quieter? **settings → look → astral mono** gives the same starry look in black, white and greys (per device).
 
@@ -22,6 +22,7 @@ It's built mobile-first and also works as a **desktop web app**: from 900 px wid
 - [Inbox](#inbox)
 - [Apps: mission control](#apps-mission-control)
 - [Connections](#connections)
+- [Habits and meal windows](#habits-and-meal-windows)
 - [Features](#features)
 - [How a day works](#how-a-day-works)
 - [Your data](#your-data)
@@ -45,7 +46,7 @@ Nova is the assistant built into the app: a spinning galaxy orb on every screen.
 
 - **Knows your life.** Every question goes with your agenda (last 7 days and the next two weeks), open goals, upcoming birthdays, money flow, the house plan, trips, gifts and routines, plus your **profile** from Get started.
 - **About you** (life → what Nova knows about you, or *about you* in the sidebar): 87 questions in 14 areas (about me, family, friends, work, money, home, health, hobbies, food, travel, routines, goals, values, and how Nova should help). Type the answers, or tap **let Nova interview me** and it asks them one by one, out loud.
-- **Can change anything, only after you approve.** Nova can add, move, tick off and remove day items, mark days off / on call / holiday, set weight and location, and add, change or delete goals, birthdays, gifts, money owed, transactions, trips, repeating items, monthly transfers, the house plan and your profile. Each change appears as a card you approve or skip (with checkboxes when there are several). Approved changes save, sync and can be undone like any other.
+- **Can change anything, only after you approve.** Nova can add, move, tick off and remove day items, mark days off / on call / holiday, set weight and location, and add, change or delete goals, birthdays, gifts, money owed, transactions, trips, repeating items, habits (and a day's answer), meal windows, monthly transfers, the house plan and your profile. Each change appears as a card you approve or skip (with checkboxes when there are several). Approved changes save, sync and can be undone like any other.
 - **Voice:** push to talk with the mic button (Safari and Chrome speech recognition). Nova answers out loud with a premium voice if the server has an ElevenLabs or OpenAI key, otherwise with the device's own voice. The speaker button mutes it.
 - **Reads your mail and watches your apps** (once they're [connected](#connections)): "what in my inbox needs me?", "draft a reply to Maria", "why did puertodesk's deploy fail?". Nova reads the email or the build log before it answers. A reply is only ever **saved to your Drafts folder**, after you approve it: nothing is sent from here. With [acting switched on](#apps-mission-control), "redeploy puertodesk" or "roll the academy back to yesterday's version" work too: Nova looks up the versions, then shows a card saying exactly what will happen, and waits for you.
 - **Sees photos:** the picture button next to the text box sends a photo or a screenshot with your question (a ticket, a letter, an error on a screen). Photos are made smaller on the device first and live only in that conversation.
@@ -194,15 +195,49 @@ More kinds of connection plug into the same place: see [What's next](#whats-next
 
 ---
 
+## Habits and meal windows
+
+<img src="docs/screenshots/habits.png" width="300" alt="Habits: days in a row, today's answer and the month"> <img src="docs/screenshots/habits-today.png" width="300" alt="Today: the habits check-in under the day's list">
+
+### Habits
+
+A habit is something you answer once a day: **kept it**, or **slipped**. "No alcohol" is one tap to start, and anything else gets whatever name you give it.
+
+- **Where:** life → **habits**. Today asks the same question under the day's list, one row per habit, answered in one tap. Tap the answer to take it back.
+- **Days in a row** counts kept days up to today. Today without an answer doesn't break the run, because the day isn't over. A slip does, and so does an earlier day that was never answered.
+- **The month** shows every day: violet for kept, red for slipped, a dashed ring for no answer. **Tap a day to change it** (no answer → kept → slipped → no answer).
+- **Filling in the past:** tap any earlier day and counting starts from there. **Mark them as kept** fills every day in between that has no answer.
+- **The pencil** renames a habit, moves the day it counts from, or deletes it with its history (the undo bar brings it back for a few seconds). Answers from before a later start stay saved; they just stop counting.
+- **In the evening** the check-in notification says how many habits are still to answer. It comes on days with nothing planned too, and then opens the habits page.
+- **Names stay private.** A habit's name shows in the app, and Nova and the Claude connector can read it. It never appears in a notification, the morning briefing or the daily email: those count habits, they don't name them.
+- **Nova and Claude** can record a day ("no alcohol today", "I slipped yesterday") behind the usual approval. They record what you tell them about a day, never a guess.
+
+<img src="docs/screenshots/nova-habit.png" width="300" alt="Nova asking to record today's answer for a habit">
+
+### Meal windows
+
+The parts of every day set aside for eating. They start as **breakfast 08:00–09:00, lunch 12:00–14:00 and dinner 20:00–21:00**.
+
+<img src="docs/screenshots/today.png" width="300" alt="Today: the meal windows on the day arc, lunch open now"> <img src="docs/screenshots/meals.png" width="300" alt="Meal windows: a name, a start and an end for each">
+
+- **On today's arc** the track is wider where a window sits, and lit ember while one is open. Under the arc the windows are listed by name with their times.
+- **Change them** by tapping that list, or under life → routines: rename, move, remove, or add a window (six at most). A window has to end after it starts.
+- **A planned thing inside a window** gets a small fork-and-knife mark on its row, and a line in the day editor ("inside your lunch window, 12:00 to 14:00"). Not when the thing is the meal itself: "20:00 dinner with Sam" is what the window is for.
+- **Nova is told to keep them free** when it plans, and to say so when you ask for a time inside one. "Move dinner half an hour earlier" changes the window, behind an approval.
+- **A reminder when a window opens** is off until you switch it on: settings → notifications → *when a meal window opens*.
+
+Both are part of your data like everything else: they sync, they are in every backup, and data from before they existed opens unchanged, with no habits and the standard windows.
+
 ## Features
 
 | Place | What it does |
 | --- | --- |
-| **today** | The **day arc** (the 24 hours, the time now, each timed item as a star, five pips for the five slots) and today's card. **Needs you** gathers everything waiting in one list: an app that's down or a failed deploy, mail that needs you, things left unmarked from last week, birthdays this week, the week and month reviews when it's their time, a backup that's due, and what Nova noticed. Then Nova's briefing, tomorrow, the weigh-in with a goal line, the streak, what's coming up and your goals due next. |
+| **today** | The **day arc** (the 24 hours, the time now, each timed item as a star, the meal windows, five pips for the five slots), the meal windows by name, today's card and the **habits** check-in. **Needs you** gathers everything waiting in one list: an app that's down or a failed deploy, mail that needs you, things left unmarked from last week, birthdays this week, the week and month reviews when it's their time, a backup that's due, and what Nova noticed. Then Nova's briefing, tomorrow, the weigh-in with a goal line, the streak, what's coming up and your goals due next. |
 | **agenda** | **Week** view (cards per day), **month** view (calendar grid) and **year** heatmap. Swipe left/right or use prev / this / next. Tap a day to edit it. In month view, **tap sets** marks days off, on-call days or holidays with one tap each. **Search** finds any item across the year. |
 | **inbox** | Your mail, sorted by what needs you. See [Inbox](#inbox). |
 | **apps** | Your apps: live or not, deploys, uptime, logs. See [Apps: mission control](#apps-mission-control). |
-| **life** | One tile each for goals, money, travel, the house and birthdays, each showing its headline number, and below them: how you're doing (stats), the month in review, routines, what Nova knows about you, and settings. |
+| **life** | One tile each for habits, goals, money, travel, the house and birthdays, each showing its headline number, and below them: how you're doing (stats), the month in review, routines, what Nova knows about you, and settings. |
+| ↳ **habits** | One answer a day per habit (kept it or slipped), the days in a row, and a month to fill in by tapping. See [Habits and meal windows](#habits-and-meal-windows). |
 | ↳ **goals** | Life goals grouped **by area** or **by date**, with priority, status (preparing → in progress → completed, tap to advance) and time left. Switch at the top to birthdays. |
 | ↳ **money** | Monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. Next payday countdown. When no group takes "the rest", a **left for spending** line shows salary minus the transfers. The gear on each group renames it, sets *round up* and *takes the rest*. |
 | ↳ **travel** | **trips**: trip log by year with the current / next trip and a countdown. **countries**: per continent with visits, cities and home countries, plus a bucket list. **map**: world map coloured by home / visited / planned / bucket list, with totals and trips and days away per year. |
@@ -210,11 +245,12 @@ More kinds of connection plug into the same place: see [What's next](#whats-next
 | ↳ **settings** | [Connections](#connections), server sync, notifications, the look, export / import a JSON backup. Under **advanced**: history and disconnect, the calendar link, the daily email, Google Drive backup, device status, erase. |
 
 **Also:**
-- **Day arc:** at the top of Today, the day as a half circle from midnight to midnight. The part behind you is lit, an ember dot marks now, timed items sit on it as stars (filled once done), and the middle says how many are left and what's next, with a countdown. Tap it to edit the day.
+- **Day arc:** at the top of Today, the day as a half circle from midnight to midnight. The part behind you is lit, an ember dot marks now, timed items sit on it as stars (filled once done), the meal windows are the wider stretches of the track, and the middle says how many are left and what's next, with a countdown. Tap it to edit the day.
 - **Celebrations:** ticking something done gives a small burst; finishing the day makes the card glow gold.
 - **Routines** (agenda → week → routines):
   - **Repeating items** fill free slots on chosen weekdays, up to 4 weeks ahead.
   - Any item can be made to repeat from the day editor.
+  - The **meal windows** are edited here too.
 - **Reviews:**
   - A **weekly review** on Sunday and Monday, which can move unfinished items to next week.
   - The **month review** has a **play wrapped** story mode.
@@ -260,6 +296,7 @@ Each day has:
 - **5 slots**: up to five things to do, in any order. Times inside the text (`19:30 haircut`) are picked up automatically.
 - **Weight**: kg for the day, or **skip** when you didn't weigh in. A skipped day shows ⊘ skipped on the week card, and is counted in the week stats and on the stats page (days weighed / skipped in the last 30 days). Typing a weight replaces the skip. A skip isn't a weigh-in, so it still breaks the 7-days-in-a-row badge.
 - **Day type**: 🏖 day off, 🚨 on call, 🎉 public holiday.
+- **Meal windows**: the same every day (breakfast, lunch, dinner, or your own). A timed thing that lands inside one is marked. See [Habits and meal windows](#habits-and-meal-windows).
 
 Empty slots show as one dashed **N free · tap to add** row, so you can see how much room the day has left.
 
@@ -381,7 +418,7 @@ Each colour has one meaning: **violet** = done (and yours), **ember** = now and 
   - **data → export backup** saves a dated `agenda-backup-YYYY-MM-DD.json` through the iPhone share sheet (Save to Files / AirDrop).
   - **Google Drive backup** (optional) does this automatically once a day. See below.
   - The **data** page shows what matters first: your data (export / import), server sync, notifications, calendar, email and look. Rarely used things (Google Drive backup, device status, the old agenda, erase) are folded under **more** at the bottom.
-  - **import file** replaces **only the parts in the file**. A full backup replaces everything; an agenda-only file (from the sheet) replaces the agenda and day tags and keeps goals, gifts, birthdays, money and house. **restore from drive** restores a full backup.
+  - **import file** replaces **only the parts in the file**. A full backup replaces everything; an agenda-only file (from the sheet) replaces the agenda and day tags and keeps goals, gifts, birthdays, money and house. A backup from before habits and meal windows existed says nothing about them, so the ones in the app stay. **restore from drive** restores a full backup.
 - If there is no backup at all, Today shows a reminder every 14 days.
 
 ### File format
@@ -399,10 +436,12 @@ One JSON object (`src/types.ts` has the full types):
   "budget": { "salary", "payday", "groups": [ { "name", "items": [ { "name", "amount", "note" } ], "roundUp"?, "remainder"? } ] },
   "transactions": [ { "date", "kind": "in|out", "amount", "category", "note" } ],
   "house":  { "price", "mortgage", "deedYear", "starter", "ownerOccupied", "myMoney", "items": [ … ] },
-  "settings": { "kgGoal": 71 },
+  "settings": { "kgGoal": 71, "meals": [ { "id", "name": "lunch", "from": "12:00", "to": "14:00" } ] },
   "gifts":     [ { "occasion": "Christmas 2026", "who", "kind": "main|fun|shared|gift", "note", "bought" } ],
   "birthdays": [ { "name", "month", "day", "year"?, "note", "group"?: "family|friend|colleague" } ],
-  "profile":   { "answers": { "me.name": "…" }, "facts": [ { "id", "area", "text", "at" } ] }
+  "profile":   { "answers": { "me.name": "…" }, "facts": [ { "id", "area", "text", "at" } ] },
+  "habits":    [ { "id", "name": "no alcohol", "since": "2026-12-22", "log": { "2026-12-22": 1 } } ]
+                              // log: one entry per answered day, 1 = kept it, 0 = slipped
 }
 ```
 
@@ -545,7 +584,7 @@ Talk to Claude (claude.ai or the Claude app) and it reads and changes the agenda
 
 It's an MCP server built into the sync server (`server/mcp.mjs`), at `https://<your-app>.ondigitalocean.app/api/mcp`, protected by an OAuth sign-in where you type your **sync key**. Nothing extra to pay for.
 
-**What Claude can do:** see today and the coming week, read any range of days, add / change / tick off / move / remove items, set location and kg, mark days off / on call / holiday, read and change goals, birthdays, transactions, repeating items, trips, monthly transfers and the house calculator (with every cost worked out, the same way the app does), replace a whole section for bigger reorganisations, and **undo** its last change (the last 50 are kept).
+**What Claude can do:** see today and the coming week, read any range of days, add / change / tick off / move / remove items, set location and kg, mark days off / on call / holiday, read and change goals, birthdays, transactions, repeating items, trips, monthly transfers and the house calculator, add a habit and record a day of it (kept or slipped), move a meal window (with every cost worked out, the same way the app does), replace a whole section for bigger reorganisations, and **undo** its last change (the last 50 are kept).
 
 **Outside the agenda** (when a mailbox or your apps are [connected](#connections)): Claude can also read your inbox the way the app sorted it, open and search mail, save a reply or a new email **to your Drafts** (never send), tidy a message (read, star, done, archive, trash), see how your apps are doing, read a build or live log, look at an app's recent versions, and (with acting switched on) redeploy, restart, cancel a deploy or roll back. That makes "what's waiting in my inbox, and is anything down?" one question in any Claude chat.
 
@@ -593,7 +632,8 @@ Once a device is connected to your server (**settings → server sync**), the se
 Open the app **from the home screen icon**. On iPhone, web apps can only get notifications from there. Then tap **settings → notifications → turn on notifications on this device** and allow them. You can choose:
 - **Reminders** for things with a time ("17:00 booking/google social"): at the time, or 10 / 30 / 60 minutes before.
 - **Morning briefing by Nova** at a time you pick: a few sentences Nova writes about your day and what to prepare for. Tap it and Nova opens with the briefing, so you can reply ("move the gym to tomorrow"). Today shows it too. The same briefing goes in the daily email. Without `ANTHROPIC_API_KEY` it's the plain summary: how many things today, the first one, birthdays, on-call, trips.
-- **Evening check-in with Nova** at a time you pick (default 21:00), on days that had something planned: what's still open. Tap it and Nova asks how the day went. Answer in your own words ("cleaned the flat, skipped the side project, move it to Thursday") and Nova ticks things done or missed and moves what's left, all in one approval card. It's also the **🌙 check-in** button in Nova after 17:00.
+- **Evening check-in with Nova** at a time you pick (default 21:00), on days that had something planned or with a habit still to answer: what's still open, and how many habits (counted, never named). Tap it and Nova asks how the day went. Answer in your own words ("cleaned the flat, skipped the side project, move it to Thursday") and Nova ticks things done or missed and moves what's left, all in one approval card. It's also the **🌙 check-in** button in Nova after 17:00.
+- **When a meal window opens** (off until you switch it on): "Time for lunch. Your window runs until 14:00."
 - **Weekly review**, Sunday at 19:00: how the week went and what's planned next week.
 - **Mail that can't wait:** a new message that needs a reply or has a deadline, an event or a security notice, with Nova's one-line summary. Never for the first look at a mailbox, and at most three at a time.
 - **Your apps:** a deploy failed (with the reason, read from its log), an app is down (after two failed checks), an app is back. Tap one and it opens the apps page.
@@ -668,7 +708,7 @@ DATABASE_URL=postgresql://postgres@localhost:5432/agenda_demo node test/demo.mjs
 
 In the pretend world the DigitalOcean connection may act, so redeploy, restart and roll back can be tried (a deploy there finishes by itself after about 45 seconds). Add `--read-only` to see the app with acting switched off.
 
-Requires Node 22+.
+Requires Node 22+. One test loads the app's own habit and meal-window code to hold it against the server's copy; that needs Node 22.18 or later, and older versions skip it.
 
 To try just the planner with fake data, without a server:
 
@@ -692,6 +732,7 @@ src/
   merge.ts            three-way merge used when two devices changed things
   icons.tsx           interface icons (lucide) + the drawn status rings
   stats.ts            numbers for the stats page
+  habits.ts  meals.ts habits (days in a row, the month) and meal windows, as plain arithmetic
   drive.ts            Google Drive backup (OAuth redirect, upload, prune, restore)
   ui.tsx              Sheet, NumInput, toast, undo bar, swipe hook
   flags.tsx           flag-icons SVG flags, country list, emoji ↔ code, travel places
@@ -705,6 +746,7 @@ src/
     Today.tsx  Calendar.tsx (week, month, day card, kg chart)  DayEditor.tsx
     Goals.tsx  Money.tsx  House.tsx  Travel.tsx  Data.tsx  Sync.tsx
     Inbox.tsx  Apps.tsx  Connections.tsx  Life.tsx  Hero.tsx (the day arc)
+    Habits.tsx (the page and Today's check-in)  Meals.tsx (the strip under the arc, the editor)
 server/
   server.mjs          sync API (Postgres): /api/health, /api/state, /api/snapshots
   features.mjs        notifications (web push), calendar feed (.ics), daily email (Resend)
@@ -719,6 +761,7 @@ server/
   test/               unit and end-to-end tests, and the pretend world (demo.mjs)
   brief.mjs           Nova writing on its own: the morning briefing
   agenda.mjs          reading the data on the server: day items, summaries, iCalendar
+  habits.mjs          habits and meal windows on the server (the same arithmetic as the app; a test holds the two together)
   quickadd.mjs        plain-language quick add + emoji learning (used by the ⌘K command bar)
 .do/
   app.yaml            DigitalOcean App Platform spec (web + api + database)

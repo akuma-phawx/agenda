@@ -77,7 +77,16 @@ travel = {'trips': [trip(10, 14, 'es', 'Valencia', 'with Sam'), trip(-130, -122,
                         'id': {'bucket': True}, 'is': {'bucket': True}}}
 profile = {'answers': {'me.name': 'Alex', 'me.home': 'Amsterdam, since 2023', 'nova.tone': ''}, 'facts': []}
 
+# Habits: one answer a day (1 = kept it, 0 = slipped). Today is left open, and so is one day last week.
+def habit(name, since, slips=(), unanswered=()):
+    return {'id': gid(), 'name': name, 'since': D(since), 'log': {D(n): (0 if n in slips else 1) for n in range(since, 0) if n not in unanswered}}
+habits = [habit('no alcohol', -33, slips=(-27, -13), unanswered=(-5,)), habit('read 20 minutes', -9, slips=(-4,))]
+# One thing planned inside the lunch window, so the mark for that shows somewhere.
+days[D(1)]['slots'][4] = S('📦 12:30 pick up parcel')
+
+# 'settings' carries no meal windows on purpose: the app then shows its standard ones, as it does for data from before they existed.
 out = {'app': 'agenda', 'version': 2, 'days': days, 'marks': marks, 'goals': goals, 'budget': budget,
-       'transactions': [], 'house': house, 'settings': {'kgGoal': 74}, 'gifts': [], 'birthdays': birthdays, 'travel': travel, 'profile': profile}
+       'transactions': [], 'house': house, 'settings': {'kgGoal': 74}, 'gifts': [], 'birthdays': birthdays, 'travel': travel, 'profile': profile,
+       'habits': habits}
 json.dump(out, open(sys.argv[1], 'w'), ensure_ascii=False, indent=1)
 print('wrote', sys.argv[1])

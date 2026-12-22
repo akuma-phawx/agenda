@@ -1,5 +1,5 @@
 import { Fragment, useEffect } from 'react';
-import { Activity, CalendarDays, Inbox as InboxIcon, Map as MapIcon, Orbit, Sparkles, Sun, Target, Wallet, type LucideIcon } from 'lucide-react';
+import { Activity, CalendarDays, Inbox as InboxIcon, Map as MapIcon, Orbit, Sparkles, Sprout, Sun, Target, Wallet, type LucideIcon } from 'lucide-react';
 import { useReady } from './store';
 import { useSync } from './sync';
 import { UndoBar } from './ui';
@@ -8,6 +8,7 @@ import { DOCK, UNDER_LIFE, dockOf, go, useTab, type Tab } from './nav';
 import { pulse } from './remote';
 import { Calendar } from './views/Calendar';
 import { Goals } from './views/Goals';
+import { Habits } from './views/Habits';
 import { Money } from './views/Money';
 import { Data } from './views/Data';
 import { Today } from './views/Today';
@@ -27,6 +28,7 @@ const META: Record<Tab, { ico: LucideIcon; label: string }> = {
   inbox: { ico: InboxIcon, label: 'inbox' },
   apps: { ico: Activity, label: 'apps' },
   life: { ico: Orbit, label: 'life' },
+  habits: { ico: Sprout, label: 'habits' },
   goals: { ico: Target, label: 'goals' },
   money: { ico: Wallet, label: 'money' },
   plans: { ico: MapIcon, label: 'travel & house' },
@@ -78,6 +80,7 @@ export function App() {
             {tab === 'inbox' && <Inbox />}
             {tab === 'apps' && <Apps />}
             {tab === 'life' && <Life />}
+            {tab === 'habits' && <Habits />}
             {tab === 'goals' && <Goals />}
             {tab === 'money' && <Money />}
             {tab === 'plans' && <Plans />}
@@ -101,7 +104,7 @@ export function App() {
               </button>
               {t === 'life' && (
                 <div className="nav-sub">
-                  {(['goals', 'money', 'plans'] as Tab[]).map((s) => (
+                  {(['habits', 'goals', 'money', 'plans'] as Tab[]).map((s) => (
                     <button key={s} className={tab === s ? 'on' : ''} onClick={() => go(s)} aria-current={tab === s ? 'page' : undefined}>{META[s].label}</button>
                   ))}
                 </div>

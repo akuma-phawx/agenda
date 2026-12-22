@@ -80,7 +80,7 @@ function Notifications({ f }: { f: Features }) {
                 </div>
               )}
               <label className="line toggle-line">
-                <span className="nm">evening check-in with Nova</span>
+                <span className="nm">evening check-in with Nova, and habits still to answer</span>
                 <input type="checkbox" checked={!!prefs.evening} onChange={(e) => update({ ...prefs, evening: e.target.checked ? DEFAULT_PREFS.evening : null })} />
               </label>
               {prefs.evening && (
@@ -88,6 +88,10 @@ function Notifications({ f }: { f: Features }) {
                   <input className="input sm" type="time" value={prefs.evening} onChange={(e) => e.target.value && update({ ...prefs, evening: e.target.value })} style={{ width: 120 }} />
                 </div>
               )}
+              <label className="line toggle-line">
+                <span className="nm">when a meal window opens</span>
+                <input type="checkbox" checked={!!prefs.meals} onChange={(e) => update({ ...prefs, meals: e.target.checked })} />
+              </label>
               <label className="line toggle-line">
                 <span className="nm">weekly review, Sunday 19:00</span>
                 <input type="checkbox" checked={prefs.weekly} onChange={(e) => update({ ...prefs, weekly: e.target.checked })} />

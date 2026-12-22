@@ -19,11 +19,13 @@
 import crypto from 'node:crypto';
 import * as webpush from 'web-push';
 import { addDays, buildIcs, dayItems, daySummary, localNow, TZ, weekSummary } from './agenda.mjs';
+import { mealsOf, mins as mealMins, unanswered } from './habits.mjs';
 import { morningBriefing, novaWrites, quickAnswer } from './brief.mjs';
 import { allowed as novaAllowed } from './nova.mjs';
 
 // apps: an app went down / came back / a deploy failed · deploys: a new version went live · mail: mail that can't wait
-export const DEFAULT_PREFS = { items: true, lead: 10, morning: '07:30', evening: '21:00', weekly: true, apps: true, deploys: true, mail: true };
+// meals: a meal window opens (off unless switched on)
+export const DEFAULT_PREFS = { items: true, lead: 10, morning: '07:30', evening: '21:00', weekly: true, apps: true, deploys: true, mail: true, meals: false };
 const EMAIL = {
   key: process.env.RESEND_API_KEY || '',
   to: process.env.EMAIL_TO || '',
@@ -156,16 +158,27 @@ export function jobsFor(s, prefs, now) {
     jobs.push({ key: `morning|${now.date}`, kind: 'morning', title: d.title, body: d.body, tag: `morning-${now.date}` });
   }
   if (p.evening && due(now.mins, hhmm(p.evening))) {
-    // the evening check-in: only on days that had something planned; tapping opens Nova to tick things off together
+    // the evening check-in: on days that had something planned, or with a habit still to answer.
+    // Tapping opens Nova to tick things off together (or, with only habits open, the habits themselves).
+    // Habits are counted, never named: a name could say more on a lock screen than the user wants.
     const items = dayItems(s, now.date);
     const open = items.filter((x) => x.status === 'pending');
+    const habits = unanswered(s.habits, now.date).length;
+    const habitsTxt = habits ? `${habits === 1 ? 'One habit is' : `${habits} habits are`} still to answer.` : '';
     if (items.length) jobs.push({
       key: `evening|${now.date}`, kind: 'evening', tag: `evening-${now.date}`, url: './?nova=checkin',
       title: open.length ? '🌙 How did today go?' : '👑 Everything done today',
-      body: open.length
+      body: (open.length
         ? `Still open: ${open.slice(0, 3).map((x) => x.t ? x.t.rest || x.text : x.text).join(', ')}${open.length > 3 ? ` +${open.length - 3}` : ''}. Tap to check in with Nova.`
-        : 'Tap to tell Nova how it went.',
+        : 'Tap to tell Nova how it went.') + (habitsTxt ? ` ${habitsTxt}` : ''),
     });
+    else if (habits) jobs.push({ key: `evening|${now.date}`, kind: 'evening', tag: `evening-${now.date}`, url: './?open=habits', title: '🌙 How did today go?', body: `${habitsTxt} Tap to answer.` });
+  }
+  if (p.meals) {
+    for (const m of mealsOf(s)) {
+      if (!due(now.mins, mealMins(m.from))) continue;
+      jobs.push({ key: `meal|${now.date}|${m.id}`, title: `Time for ${m.name}`, body: `Your window runs until ${m.to}.`, tag: `meal-${now.date}-${m.id}` });
+    }
   }
   if (p.weekly && now.weekday === 6 && due(now.mins, 19 * 60)) {
     const w = weekSummary(s, now.date);

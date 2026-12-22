@@ -8,6 +8,7 @@ import type { MarkKind, State } from '../types';
 import { NumInput, useToast, useWide } from '../ui';
 import { DayCard, KgRangeToggle, KgSpark, StreakTiles, useKgRange } from './Calendar';
 import { DayEditor } from './DayEditor';
+import { HabitsToday } from './Habits';
 import { payDate } from './Money';
 import { MonthReview, monthReview, reviewMonthForToday } from './Review';
 import { daysUntil, nextDate, turns, upcomingBirthdays } from '../birthdays';
@@ -100,6 +101,7 @@ export function Today() {
             </div>
           )}
 
+          <HabitsToday s={s} />
           <NeedsYou s={s} onOpenDay={setEditing} />
           <NovaBrief />
           {wide && tomorrowBlock}
