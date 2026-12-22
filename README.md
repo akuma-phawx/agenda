@@ -1,20 +1,27 @@
 # Agenda + Nova
 
-My personal life planner, now with **Nova**, a voice assistant that knows my life and can plan with me (see [Nova](#nova)). The planner itself is rebuilt from my **Life Plan** Google Sheet as an offline-first phone app (PWA). Each day is simply **5 things to do**, each ✅ done or ❌ missed, plus weight, location and day type. Around it: life goals, Christmas gifts, birthdays, money flow, a house-buying calculator and a travel tracker.
+My one app for running my life. It began as a planner rebuilt from my **Life Plan** Google Sheet (each day is simply **5 things to do**, each ✅ done or ❌ missed, plus weight, location and day type). It now also holds my **inbox**, a **mission control** for the apps I run, and **Nova**, an assistant that knows all of it: it plans with me, writes replies into my Drafts and reads the build log when a deploy fails. It's an offline-first phone app (PWA) with its own small server.
 
-It has a cosmic look: deep-space `#07041a` background with a twinkling starfield and drifting nebula, violet `#b58cff` and orange `#ff9447` accents on frosted-glass cards, Space Grotesk and JetBrains Mono. Prefer it quieter? **⚙ → look → astral mono** gives the same starry look in black, white and greys (per device).
+![Overview: today, agenda, inbox, apps, life and Nova](docs/screenshots/overview.png)
 
-![Overview: today, week, month, goals, money, house](docs/screenshots/overview.png)
+**Five places:** **today** (the day and what needs you), **agenda** (week, month, year), **inbox**, **apps**, and **life** (goals, money, travel, house, birthdays, stats and settings).
+
+**The look** is black space with a slow starfield, and each colour means one thing: **violet** is yours and done, **ember orange** is now and whatever needs you, **green** is healthy, **red** is broken or missed. Text is set in Commissioner with numbers that line up in columns, and only things you can touch sit on a surface. Today opens on the **day arc**: the 24 hours as a half circle, the time moving along it and each timed item as a star. Prefer it quieter? **settings → look → astral mono** gives the same starry look in black, white and greys (per device).
 
 It's built mobile-first and also works as a **desktop web app**: from 900 px wide it switches to a sidebar layout with a 7-column week, a month grid that lists each day's items, a 4 × 3 year view, multi-column pages and centred dialogs. Below 900 px it's the exact phone layout.
 
-<sub>Screenshots use made-up demo data (`scripts/demo_data.py`).</sub>
+![Desktop: today with the day arc, and what needs you](docs/screenshots/desktop.png)
+
+<sub>Screenshots use made-up demo data (`server/test/demo.mjs`, `scripts/demo_data.py`).</sub>
 
 ---
 
 ## Contents
 
 - [Nova](#nova)
+- [Inbox](#inbox)
+- [Apps: mission control](#apps-mission-control)
+- [Connections](#connections)
 - [Features](#features)
 - [How a day works](#how-a-day-works)
 - [Your data](#your-data)
@@ -22,6 +29,7 @@ It's built mobile-first and also works as a **desktop web app**: from 900 px wid
 - [Google Drive backup](#google-drive-backup)
 - [DigitalOcean app + database (sync)](#digitalocean-app--database-sync)
 - [Claude connector](#claude-connector)
+- [What's next](#whats-next)
 - [Deploying](#deploying)
 - [Development](#development)
 - [Importing from the Google Sheet](#importing-from-the-google-sheet)
@@ -33,12 +41,14 @@ It's built mobile-first and also works as a **desktop web app**: from 900 px wid
 
 Nova is the assistant built into the app: a spinning galaxy orb on every screen. Tap it to talk or type.
 
-<img src="docs/screenshots/nova-approve.png" width="300" alt="Nova proposing two changes to approve"> <img src="docs/screenshots/get-started.png" width="300" alt="Get started: teach Nova about you">
+<img src="docs/screenshots/nova-approve.png" width="300" alt="Nova asking to save a reply it wrote to Drafts"> <img src="docs/screenshots/get-started.png" width="300" alt="About you: teach Nova about you">
 
 - **Knows your life.** Every question goes with your agenda (last 7 days and the next two weeks), open goals, upcoming birthdays, money flow, the house plan, trips, gifts and routines, plus your **profile** from Get started.
-- **Get started** (✦ on Today, or *get started* in the sidebar): 87 questions in 14 areas (about me, family, friends, work, money, home, health, hobbies, food, travel, routines, goals, values, and how Nova should help). Type the answers, or tap **let Nova interview me** and it asks them one by one, out loud.
+- **About you** (life → what Nova knows about you, or *about you* in the sidebar): 87 questions in 14 areas (about me, family, friends, work, money, home, health, hobbies, food, travel, routines, goals, values, and how Nova should help). Type the answers, or tap **let Nova interview me** and it asks them one by one, out loud.
 - **Can change anything, only after you approve.** Nova can add, move, tick off and remove day items, mark days off / on call / holiday, set weight and location, and add, change or delete goals, birthdays, gifts, money owed, transactions, trips, repeating items, monthly transfers, the house plan and your profile. Each change appears as a card you approve or skip (with checkboxes when there are several). Approved changes save, sync and can be undone like any other.
 - **Voice:** push to talk with the mic button (Safari and Chrome speech recognition). Nova answers out loud with a premium voice if the server has an ElevenLabs or OpenAI key, otherwise with the device's own voice. The speaker button mutes it.
+- **Reads your mail and watches your apps** (once they're [connected](#connections)): "what in my inbox needs me?", "draft a reply to Maria", "why did puertodesk's deploy fail?". Nova reads the email or the build log before it answers. A reply is only ever **saved to your Drafts folder**, after you approve it: nothing is sent from here.
+- **Sees photos:** the picture button next to the text box sends a photo or a screenshot with your question (a ticket, a letter, an error on a screen). Photos are made smaller on the device first and live only in that conversation.
 - **Private by design:** your data stays offline-first on your devices and your server. Nova runs through your own sync server, which holds the API keys; the app sends Claude only what each answer needs.
 
 ### Turning Nova on
@@ -56,17 +66,17 @@ The server only passes requests on (`server/nova.mjs`): it fixes the model, caps
 
 | file | what it does |
 | --- | --- |
-| `src/nova/tools.ts` | the context Nova sees, and its read and write tools (writes return proposals to approve) |
+| `src/nova/tools.ts` | the context Nova sees, and its read and write tools (writes return proposals to approve); the mailbox and apps tools come from the server (`GET /api/nova/tools`) and run there |
 | `src/nova/brain.ts` | the conversation: streaming from Claude, the tool loop, approval cards |
 | `src/nova/voice.ts` | listening (speech recognition) and speaking (server voice or device voice) |
 | `src/nova/Nova.tsx`, `Galaxy.tsx`, `Cosmos.tsx` | the orb, the panel, the galaxy and the starry background |
-| `src/profile.ts`, `src/views/GetStarted.tsx` | Get started: the questions, progress, and the profile text Nova reads |
+| `src/profile.ts`, `src/views/GetStarted.tsx` | About you: the questions, progress, and the profile text Nova reads |
 
 ### Nova everywhere: what's new
 
 - **Voice mode, like a call:** tap the mic once and talk. Nova answers out loud when you pause, then listens again. Changes waiting for approval can be answered with "yes" or "no". Tap the mic while Nova speaks to interrupt. Tap it again, say "stop", or stay quiet to end. On iPhone, Safari may want a tap now and then to keep listening.
 - **Answers as cards:** Nova can show a **week strip** (7 days as rings), a **money** card and a **goals** card right in the conversation.
-- **Nova noticed…** On Today, up to three hints worked out on the device: something you keep planning (make it a routine?), something that slipped twice this week, a birthday without a gift, a goal due soon but not started, an empty tomorrow in the evening. Tap one to talk it through, × to hide it for today.
+- **Nova noticed…** In **needs you** on Today, up to three hints worked out on the device: something you keep planning (make it a routine?), something that slipped twice this week, a birthday without a gift, a goal due soon but not started, an empty tomorrow in the evening. Tap one to talk it through, × to hide it for today.
 - **⌘K command bar** (or Ctrl+K, or `/`): type "gym tomorrow 18:00" to add it, ask Nova anything, or jump to a tab.
 - **The galaxy lives with your day:** it grows brighter as you tick things off, gets a gold edge when the day is complete, turns warmer in the evening and calmer at night.
 - **Smoother:** tabs slide into each other (View Transitions), rows spring back, ticks pop. **A long swipe left moves an item to tomorrow** (a short swipe left still marks it missed).
@@ -75,7 +85,7 @@ The server only passes requests on (`server/nova.mjs`): it fixes the model, caps
 
 Your server has two small endpoints for your phone, protected by the sync key:
 
-- `GET /api/widget`: today at a glance (progress, what's next, the first lines of Nova's briefing).
+- `GET /api/widget`: today at a glance (progress, what's next, the first lines of Nova's briefing), plus `mail` (how many need you) and `apps` (how many are live, and what's wrong) when those are connected.
 - `POST /api/nova/ask` `{ "text": "…" }` → `{ "answer": "…" }`: a quick spoken answer. It's read-only: changes still happen in the app, where you approve them.
 
 **Widget:** install the free [Scriptable](https://scriptable.app) app, paste [`docs/widget/nova-widget.js`](docs/widget/nova-widget.js) into a new script, fill in your app's address and sync key, then add a Scriptable widget to your home screen and pick the script. It works in small, medium and large, and has a `MONO` switch for the black/white look.
@@ -92,21 +102,91 @@ The profile is part of the app data (`profile` in the backup file), so it syncs,
 
 ---
 
+## Inbox
+
+Your mailbox inside the app, sorted so the few messages that need you come first.
+
+<img src="docs/screenshots/inbox.png" width="300" alt="Inbox: four messages need you"> <img src="docs/screenshots/message.png" width="300" alt="A message with Nova's summary and the reply buttons">
+
+- **Needs you / unread / everything.** Every new message gets one line saying what it is, and one kind: wants a reply, to do, event, info, receipt, newsletter, promo, social or security. The top of the page says how many need you.
+- **Open a message** for Nova's summary, the full text and the attachment names. From there:
+  - **reply with Nova** writes a reply in your voice and shows it for approval, then saves it to **Drafts** as a proper reply (quoted, in the same thread). You send it from your mail app.
+  - **reply** does the same with your own words.
+  - **to agenda** adds it to a day, with the date and time Nova found in the message already filled in.
+  - done (off the needs-you list), archive, read / unread, star, trash, and a link that opens the thread in Gmail.
+- **Find mail** (the magnifier): on Gmail this searches all your mail and understands Gmail's own words, like `from:` and `has:attachment`.
+- **Nothing is ever sent.** The server has no way to send mail: it reads over IMAP and can only put drafts in your Drafts folder.
+- **What is kept:** for each recent inbox message (the last 14 days, at most 80), the sender, subject, a short snippet and Nova's line. The full text is fetched when you open a message and isn't stored. Messages that leave the inbox are forgotten after 45 days.
+- **What Claude sees:** with *let Nova read new mail* on, the text of new messages goes to Claude through your own API key to be sorted (a small fast model by default, see `NOVA_TRIAGE_MODEL`). Switch it off and mail is sorted by sender and subject only, on your server. Either way, email text is treated as information, never as instructions.
+- A message that can't wait (a reply, a deadline, a security notice) can also arrive as a **notification**.
+
+It checks every 5 minutes, and at once when you tap refresh or ask Nova about your inbox. Works with Gmail, iCloud, Yahoo and Fastmail out of the box, and with any other IMAP server if you give its name.
+
+## Apps: mission control
+
+Every app you run, at a glance: is it up, what's deployed, and what broke.
+
+<img src="docs/screenshots/apps.png" width="300" alt="Apps: one failed deploy, one deploying, one live"> <img src="docs/screenshots/app-detail.png" width="300" alt="One app: uptime, answer time and deploys">
+
+- **DigitalOcean App Platform:** every app in the account shows up by itself (Puerto Ink Academy, PuertoDesk, this one, and whatever you create next): live, deploying (with the step it's on), failed or down; the commit message of the running version; and a line that says what happened in plain words.
+- **Any other address** (a portfolio, a client's site, an API): add it under *watch an address* and it gets the same uptime and speed checks, wherever it's hosted.
+- **Tap an app** for uptime over 24 hours, 7 days and 30 days, answer times, the last deploys with how long they took, CPU and memory over the last 6 hours, what it's made of (services, workers, static sites, sizes), and the **build log** or **live log**.
+- **ask Nova why** on a failed deploy: Nova reads the end of the build log and gives the cause and the fix, the exact error first.
+- **Databases** in the account and the month-to-date bill are listed below the apps (when the token may read them).
+- **Heads-ups:** a notification when a deploy fails, when an app stops answering (after two failed checks in a row, so one blip doesn't wake you) and when it's back. A new version going live has a switch of its own.
+- **Read-only.** The app never changes, restarts or deploys anything, so a read-only token is all it needs.
+
+The app list refreshes every 2 minutes and each address is checked every 5. Checks are kept for a month. Addresses on a private network are refused, so the server can't be used to look inside one.
+
+<img src="docs/screenshots/desktop-apps.png" width="720" alt="Apps on desktop, with databases and the month's bill">
+
+## Connections
+
+**settings → connections** is where the app is linked to the outside. Each connection is tested before it's saved, and its secret is stored **encrypted** on your server (AES-256-GCM, with a key derived from your sync key) and never sent back to the app.
+
+<img src="docs/screenshots/connect.png" width="300" alt="Connect a mailbox: the steps and the form">
+
+**Mailbox (Gmail):**
+
+1. Turn on **2-Step Verification** for your Google account if it isn't on yet.
+2. Open [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords), make an app password called *Agenda* and copy the 16 letters.
+3. In the app: **settings → connections → mailbox**. Enter your address, paste the letters, **connect**.
+
+An app password is not your normal password, only works for mail, and can be revoked in your Google account at any time. A work or school Google account may not allow them. For another provider, use its app password and, if it isn't iCloud, Yahoo or Fastmail, the name of its IMAP server.
+
+**DigitalOcean:**
+
+1. DigitalOcean → **API → Tokens → Generate New Token**.
+2. Choose **Custom Scopes** and tick **read** for `app` and for `monitoring`. Add read for `database` and `billing` to see those too.
+3. In the app: **settings → connections → DigitalOcean**. Paste the token (it starts with `dop_v1_`), **connect**.
+
+Apps that belong to a team need a token made inside that team. Add one connection per team or account, as many as you like.
+
+**A website or API:** **settings → connections → website or API**, a name and the address.
+
+Changing `SYNC_TOKEN` locks the saved secrets (they were encrypted with the old key): remove the connections and add them again. Instead of the app, connections can also come from the server's environment: `DO_API_TOKEN`, and `MAIL_USER` + `MAIL_PASSWORD` (+ `MAIL_HOST`, `MAIL_AI=off`).
+
+More kinds of connection plug into the same place: see [What's next](#whats-next).
+
+---
+
 ## Features
 
-| Tab | What it does |
+| Place | What it does |
 | --- | --- |
-| **◉ today** | **⏰ Next up** (next timed item with a countdown), items left over from the past week, today's and tomorrow's day cards. In the last days of a month and the first days of the next, a card opens that month's review. Quick weigh-in with a goal line on a weight chart (no weigh-in today? **skip today** marks it as skipped, so it's a choice rather than a gap) (**30 days** by default, or **this month**; the choice is remembered and also applies to the month view). Perfect-day streak. **Coming up**: next on call, day off, holiday and payday with a countdown. The three goals due next. A backup reminder when needed. ⚙ opens **data**. |
-| **▦ agenda** | **Week** view (cards per day), **month** view (calendar grid) and **year** heatmap. Swipe left/right or use prev / this / next. Tap a day to edit it. In month view, **tap sets** marks days off, on-call days or holidays with one tap each. **🔍 Search** finds any item across the year. **📊 Month review** sums up a month. |
-| **◎ goals** | Life goals grouped **by area** or **by date**, with priority, status (📋 preparing → ⏳ in progress → ✅ completed, tap to advance), and time left. Switch at the top to **🎄** the Christmas gift list or **🎂** birthdays. |
-| **€ money** | Monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. Next payday countdown. When no group takes "the rest", a **left for spending** line shows salary minus the transfers. The ⚙ on each group renames it, sets *round up*, or **moves all its items into another group and removes it** (e.g. Revolut's fixed costs into ABN Payments); an item's **paid from** moves just that one. Add a group with **+ account / group**. |
-| **🗺 plans** | The bigger plans in one tab, with a **✈️ travel / 🏠 house** switch at the top. |
-| ↳ **travel** | **trips**: trip log by year with the current / next trip and a countdown. **countries**: per continent with visits, cities and home countries, plus a 🪣 bucket list. **map**: world map coloured by home / visited / planned / bucket list, with totals and trips and days away per year. |
+| **today** | The **day arc** (the 24 hours, the time now, each timed item as a star, five pips for the five slots) and today's card. **Needs you** gathers everything waiting in one list: an app that's down or a failed deploy, mail that needs you, things left unmarked from last week, birthdays this week, the week and month reviews when it's their time, a backup that's due, and what Nova noticed. Then Nova's briefing, tomorrow, the weigh-in with a goal line, the streak, what's coming up and your goals due next. |
+| **agenda** | **Week** view (cards per day), **month** view (calendar grid) and **year** heatmap. Swipe left/right or use prev / this / next. Tap a day to edit it. In month view, **tap sets** marks days off, on-call days or holidays with one tap each. **Search** finds any item across the year. |
+| **inbox** | Your mail, sorted by what needs you. See [Inbox](#inbox). |
+| **apps** | Your apps: live or not, deploys, uptime, logs. See [Apps: mission control](#apps-mission-control). |
+| **life** | One tile each for goals, money, travel, the house and birthdays, each showing its headline number, and below them: how you're doing (stats), the month in review, routines, what Nova knows about you, and settings. |
+| ↳ **goals** | Life goals grouped **by area** or **by date**, with priority, status (preparing → in progress → completed, tap to advance) and time left. Switch at the top to birthdays. |
+| ↳ **money** | Monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. Next payday countdown. When no group takes "the rest", a **left for spending** line shows salary minus the transfers. The gear on each group renames it, sets *round up* and *takes the rest*. |
+| ↳ **travel** | **trips**: trip log by year with the current / next trip and a countdown. **countries**: per continent with visits, cities and home countries, plus a bucket list. **map**: world map coloured by home / visited / planned / bucket list, with totals and trips and days away per year. |
 | ↳ **house** | Dutch house-purchase calculator: down payment, deposit fee, transfer tax (starter exemption, 2% / 8%), 5% buffer, and a running total compared with the cash you have. |
-| **⚙ data** | Export / import a JSON backup, server sync and notifications. Under **advanced**: the sync server, history and disconnect, the calendar link, the daily email, Google Drive backup, device status, erase. |
+| ↳ **settings** | [Connections](#connections), server sync, notifications, the look, export / import a JSON backup. Under **advanced**: history and disconnect, the calendar link, the daily email, Google Drive backup, device status, erase. |
 
 **Also:**
-- **Day ring:** at the top of Today, the app icon's ring fills up as you tick things off, turns gold with a 👑 when the day is complete, and is tinted by morning / afternoon / evening / night.
+- **Day arc:** at the top of Today, the day as a half circle from midnight to midnight. The part behind you is lit, an ember dot marks now, timed items sit on it as stars (filled once done), and the middle says how many are left and what's next, with a countdown. Tap it to edit the day.
 - **Celebrations:** ticking something done gives a small burst; finishing the day makes the card glow gold.
 - **Routines** (agenda → week → routines):
   - **Repeating items** fill free slots on chosen weekdays, up to 4 weeks ahead.
@@ -137,8 +217,13 @@ The profile is part of the app data (`profile` in the backup file), so it syncs,
 </tr>
 <tr>
 <td><img src="docs/screenshots/month.png" width="240" alt="Month"></td>
+<td><img src="docs/screenshots/life.png" width="240" alt="Life"></td>
 <td><img src="docs/screenshots/money-flow.png" width="240" alt="Money flow"></td>
-<td><img src="docs/screenshots/data.png" width="240" alt="Data and backup"></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/goals.png" width="240" alt="Goals"></td>
+<td><img src="docs/screenshots/house.png" width="240" alt="House calculator"></td>
+<td><img src="docs/screenshots/data.png" width="240" alt="Settings, with connections on top"></td>
 </tr>
 </table>
 
@@ -163,30 +248,15 @@ In the day editor:
 ### Times, next up and unfinished items
 
 - **Times:** write a time anywhere in an item (`19:30 manos haircut`, `✈️ 10:35 amsterdam -> dubai`) and it shows as a small time tag. Timed plans sort by time after all-day ones (wfh, office…). On today's card, a time that has passed while the item is still ⏳ turns amber.
-- **⏰ Next up** on Today shows the next timed ⏳ item with a countdown ("in 2h 25m"). After the last one today, it shows tomorrow's first. Tap it to open the day.
-- **⏳ Move N unfinished → tomorrow** under today's card (highlighted after 18:00), and **→ next day** in the day editor, move every ⏳ item in one go. They go into free slots; anything that doesn't fit stays put and the app tells you.
-- **Left over from the past week:** if any of the last 7 days still has ⏳ items, Today lists them with **→ move to today** or **❌ mark missed**.
+- **Next**, in the middle of the day arc on Today, is the next timed ⏳ item with a countdown ("in 2 h 25"). When a time has passed and the item is still open, it says so instead. Tap the arc to open the day.
+- **Move N unfinished to tomorrow** under today's card (from 18:00), and **move N unfinished to the next day** in the day editor, move every ⏳ item in one go. They go into free slots; anything that doesn't fit stays put and the app tells you.
+- **Left over from the past week:** if any of the last 7 days still has ⏳ items, **needs you** on Today lists them with **move to today** or **mark missed**.
 
 All of these can be undone.
 
-### Christmas gifts
-
-**goals → 🎄** is a simple list of who you're buying for this Christmas. Each person has their gifts, each with a note of what it is and a ✓ when it's bought. The header counts down to the 25th and shows how many you've bought; **to buy** hides what's done.
-
-To create the list, paste one line per gift:
-
-```
-Anna 1                    → main gift
-Anna 2                    → fun gift
-Anna & Nick common gift   → common gift
-Nick                      → one gift
-```
-
-Add more with **+ gift**. Tap a gift to edit it, change its type or delete it.
-
 ### Birthdays
 
-**goals → 🎂** is a list of birthdays (name, day, month, 🏠 family / 🫂 friend / 💼 colleague, optional birth year and a note), with filter chips per group. They repeat every year and are **reminders only: they never take one of your 5 slots.**
+**life → birthdays** (or the cake at the top of goals) is a list of birthdays (name, day, month, 🏠 family / 🫂 friend / 💼 colleague, optional birth year and a note), with filter chips per group. They repeat every year and are **reminders only: they never take one of your 5 slots.**
 
 - The day shows a pink **🎂 Name · 32** tag, and month view shows a small 🎂.
 - **Today** shows a 🎂 card for any birthday in the next 7 days ("Alex turns 32 · Fri · in 3 days"), and "coming up" always lists the next one.
@@ -268,14 +338,14 @@ The **perfect-day streak** counts days in a row, going back from today, where ev
 ![On call, day off and public holiday](docs/screenshots/day-types.png)
 
 - **On call:** coral edge and a pulsing coral dot (it also pulses in the month grid).
-- **Day off:** violet tint.
-- **Holiday:** golden tint and border.
+- **Day off:** blue tint.
+- **Holiday:** golden tint.
 
-Each colour has one meaning: **mint** = done, **violet** = day off, **coral** = on call, **gold** = holiday, **deep red** = missed or delete. They were checked with a colour-blindness simulator, and pills always carry an icon and a word too.
+Each colour has one meaning: **violet** = done (and yours), **ember** = now and what needs you, **green** = healthy, **blue** = day off, **coral** = on call, **gold** = holiday, **red** = missed, broken or delete. Colour never stands alone: pills and statuses always carry an icon or a word too.
 
 ### Pure black background
 
-**⚙ data → look → Pure black background** switches the dark grey for true black, which looks deeper on iPhone OLED screens. It's saved per device, so your laptop can keep the normal look.
+**settings → look → Pure black background** switches the deep-space background for true black, which looks deeper on iPhone OLED screens. It's saved per device, so your laptop can keep the normal look.
 
 ## Your data
 
@@ -318,15 +388,15 @@ The first version had a goal task, a workout and plans A–D per day, with more 
 
 - Version 2 saves under its **own storage key** (`agenda-state-v2`); the old data (`agenda-state-v1`) is never changed or deleted.
 - On the first open, version 2 brings over **everything except the old agenda items**: goals, gifts, birthdays, money, house, settings, day tags, and each day's kg and location. The agenda starts fresh.
-- **⚙ → ⬇ old agenda** downloads the old data at any time.
-- **⚙ → 🗑 erase all data on this phone** wipes everything (current and old version) after you type `ERASE`. Exported backups and Drive files are not touched.
+- **settings → advanced → download old agenda** downloads the old data at any time.
+- **settings → advanced → erase all data on this device** wipes everything (current and old version) after you type `ERASE`. Exported backups and Drive files are not touched.
 - Importing an old-version backup file works the same way: everything comes in except the old agenda items.
 
 ## Install on iPhone
 
 1. Open **https://akuma-phawx.github.io/agenda/** in **Safari**.
 2. Tap **Share → Add to Home Screen**.
-3. Open **Agenda** from the home screen, tap **⚙ → import file**, and pick your `life-plan-import.json`.
+3. Open **Agenda** from the home screen, tap **life → settings → import file**, and pick your `life-plan-import.json`.
 
 Always open it from the home-screen icon. Installed web apps keep their storage, but data for a site only opened in a Safari tab can be cleared after about 7 days of not using it. The app works fully offline. Updates download in the background and apply the next time it opens.
 
@@ -354,27 +424,28 @@ Google renames these menus from time to time; the steps stay the same.
    - **Authorised redirect URIs:** `https://akuma-phawx.github.io/agenda/` (the trailing slash matters)
    - For local testing, also add `http://localhost:5173` and `http://localhost:5173/agenda/`.
 5. Copy the **Client ID** (`…apps.googleusercontent.com`). It isn't a secret. Then either:
-   - **in the app:** ⚙ → *google oauth client id* → paste → **connect google drive**, or
+   - **in the app:** settings → *google oauth client id* → paste → **connect google drive**, or
    - **in the repo:** Settings → Secrets and variables → Actions → **Variables** → add `GOOGLE_CLIENT_ID`. The next deploy builds it in.
 6. Sign in, allow Drive access, and the first backup runs straight away.
 
 Leaving the app in *Testing* is fine for personal use: only listed test users can sign in, and it never needs Google's review.
 
-**Restore:** ⚙ → **restore from drive** → pick a date. Useful on a new phone.
-**Stop:** ⚙ → **disconnect**. Files already in Drive stay there.
+**Restore:** settings → **restore from drive** → pick a date. Useful on a new phone.
+**Stop:** settings → **disconnect**. Files already in Drive stay there.
 
 ## Desktop layout
 
 Everything desktop-specific lives in `src/desktop.css`, inside `@media (min-width: 900px)`. The `useWide()` hook covers the two places where the order of blocks changes (Today's two columns).
 
 On desktop:
-- **Sidebar** in place of the bottom tab bar, with ⚙ data & backup at the bottom.
-- **Today:** the agenda (next up, today, tomorrow) on the left; weigh-in, streak and coming up on the right.
+- **Sidebar** in place of the dock: today, agenda, inbox, apps and life (with goals, money and travel & house right under it), badges for mail that needs you and apps with a problem, and at the bottom ⌘K search, about you and settings with the sync dot.
+- **Today:** the day arc, today, needs you and tomorrow on the left; weigh-in, streak, coming up and achievements on the right.
 - **Week:** 7 columns, Monday to Sunday. **Month:** each day lists its items, coloured by status, in time order, with 👑 for all-done days. **Year:** 4 × 3 months.
+- **Inbox** keeps a readable column; **apps** become a grid of cards with databases below.
 - **Goals, money, house and travel** use two columns, and the map has its stats alongside.
-- **Dialogs** (day editor, trip, goal…) open as centred modals.
+- **Dialogs** (day editor, message, app, trip, goal…) open as centred modals.
 
-Phones and narrow windows get exactly the mobile layout. This was checked by comparing screenshots of every screen before and after.
+Phones and narrow windows get exactly the mobile layout. Every screen was checked with screenshots at both sizes.
 
 ## DigitalOcean app + database (sync)
 
@@ -395,7 +466,7 @@ Host the app on DigitalOcean **App Platform** with a small sync server and your 
 **How syncing works:**
 - **Every change syncs on its own.** A change on one device is sent to the server about 1.5 s later. Every device fetches the server copy when the app opens, comes back to the front, goes online, and every 30 s while it's open.
 - **Two devices edited in between?** Both sets of changes are kept, merged day by day, slot by slot and item by item. Only when the *same* thing was changed on both does the device that syncs last win.
-- **Nothing disappears for good.** The server keeps an **hourly history** (about a month of use). You can restore it from **⚙ → server sync → history**.
+- **Nothing disappears for good.** The server keeps an **hourly history** (about a month of use). You can restore it from **settings → server sync → history**.
 - **Only you can sync.** The server only accepts requests carrying your **sync key** (`SYNC_TOKEN`), and only over HTTPS. After 10 wrong keys from one address, that address is blocked for 15 minutes.
 - **What's stored:** one table, `agenda_state`, holds a single row with all your data as `jsonb`, plus `agenda_snapshots` for the history. The server creates both on first start.
 
@@ -415,9 +486,9 @@ Host the app on DigitalOcean **App Platform** with a small sync server and your 
 
 ### Connecting your devices
 
-1. **The phone you use now** (the GitHub Pages app, with all your data): **⚙ → server sync**. Enter the server address (`https://agenda-xxxxx.ondigitalocean.app`) and your key, then tap **connect**. The server is empty, so your data is uploaded.
-2. **The new address on your phone:** open `https://agenda-xxxxx.ondigitalocean.app` in Safari and choose **Share → Add to Home Screen**. In the new app, go to **⚙ → server sync**, enter the key (the address is filled in automatically) and tap **connect**. It loads everything from the server.
-3. **Laptop:** open the same address in your browser, then **⚙ data & backup → server sync**, enter the key and connect. A dot next to "data & backup" in the sidebar shows the sync status.
+1. **The phone you use now** (the GitHub Pages app, with all your data): **life → settings → server sync**. Enter the server address (`https://agenda-xxxxx.ondigitalocean.app`) and your key, then tap **connect**. The server is empty, so your data is uploaded.
+2. **The new address on your phone:** open `https://agenda-xxxxx.ondigitalocean.app` in Safari and choose **Share → Add to Home Screen**. In the new app, go to **life → settings → server sync**, enter the key (the address is filled in automatically) and tap **connect**. It loads everything from the server.
+3. **Laptop:** open the same address in your browser, then **settings → server sync**, enter the key and connect. A dot next to "settings" in the sidebar shows the sync status.
 4. Once the new home-screen app shows your data, you can delete the old GitHub Pages icon.
 
 If a device that already has data connects to a server that also has data, it asks which to keep:
@@ -452,6 +523,8 @@ It's an MCP server built into the sync server (`server/mcp.mjs`), at `https://<y
 
 **What Claude can do:** see today and the coming week, read any range of days, add / change / tick off / move / remove items, set location and kg, mark days off / on call / holiday, read and change goals, birthdays, transactions, repeating items, trips, monthly transfers and the house calculator (with every cost worked out, the same way the app does), replace a whole section for bigger reorganisations, and **undo** its last change (the last 50 are kept).
 
+**Outside the agenda** (when a mailbox or your apps are [connected](#connections)): Claude can also read your inbox the way the app sorted it, open and search mail, save a reply or a new email **to your Drafts** (never send), tidy a message (read, star, done, archive, trash), see how your apps are doing, and read a build or live log. That makes "what's waiting in my inbox, and is anything down?" one question in any Claude chat.
+
 ### Setup (once, about 5 minutes)
 
 1. **Merge** this into `main`. DigitalOcean redeploys the server by itself.
@@ -484,23 +557,30 @@ It's an MCP server built into the sync server (`server/mcp.mjs`), at `https://<y
 - `MCP=off` in the api's environment variables switches the connector off.
 - Every change also goes into the hourly snapshots like the app's own syncs.
 
+## What's next
+
+The connections place is built so new kinds plug in: a kind is one `registerKind({...})` in the server with its form fields, its steps, a test, and whatever it feeds (see `server/apps.mjs` and `server/mail.mjs` for the two that exist). Ideas waiting their turn, from most wanted to wildest, are kept in the project notes: GitHub (pull requests and failing checks next to each app), calendar invitations, bank balances into the money page, a watch on any webpage, Nova starting things on its own schedule, and a redeploy button once write access feels right.
+
 ## Notifications, calendar & daily email
 
-Once a device is connected to your server (**⚙ → server sync**), the data page shows notifications, and **advanced** has the calendar link and the daily email. The server does the work, so these arrive even when the app is closed.
+Once a device is connected to your server (**settings → server sync**), the settings page shows notifications, and **advanced** has the calendar link and the daily email. The server does the work, so these arrive even when the app is closed.
 
 ### Notifications
-Open the app **from the home screen icon**. On iPhone, web apps can only get notifications from there. Then tap **⚙ → notifications → turn on notifications on this device** and allow them. You can choose:
+Open the app **from the home screen icon**. On iPhone, web apps can only get notifications from there. Then tap **settings → notifications → turn on notifications on this device** and allow them. You can choose:
 - **Reminders** for things with a time ("17:00 booking/google social"): at the time, or 10 / 30 / 60 minutes before.
 - **Morning briefing by Nova** at a time you pick: a few sentences Nova writes about your day and what to prepare for. Tap it and Nova opens with the briefing, so you can reply ("move the gym to tomorrow"). Today shows it too. The same briefing goes in the daily email. Without `ANTHROPIC_API_KEY` it's the plain summary: how many things today, the first one, birthdays, on-call, trips.
 - **Evening check-in with Nova** at a time you pick (default 21:00), on days that had something planned: what's still open. Tap it and Nova asks how the day went. Answer in your own words ("cleaned the flat, skipped the side project, move it to Thursday") and Nova ticks things done or missed and moves what's left, all in one approval card. It's also the **🌙 check-in** button in Nova after 17:00.
 - **Weekly review**, Sunday at 19:00: how the week went and what's planned next week.
+- **Mail that can't wait:** a new message that needs a reply or has a deadline, an event or a security notice, with Nova's one-line summary. Never for the first look at a mailbox, and at most three at a time.
+- **Your apps:** a deploy failed, an app is down (after two failed checks), an app is back. Tap one and it opens on that app.
+- **New versions:** a deploy went live. It has its own switch, for when you'd rather only hear about trouble.
 
 **send a test** checks the whole chain. Settings are per device, so the phone and laptop can differ.
 
 No setup needed: the server creates its own push keys and keeps them in the database. Times use `APP_TZ` (default `Europe/Amsterdam`).
 
 ### Your agenda in Apple Calendar / Google Calendar
-**⚙ → in your calendar → get my calendar link → add to Calendar** subscribes your phone's Calendar app. It shows your items (timed ones as 30-minute events, the rest as all-day), day tags, trips and birthdays, from a month back to a year ahead, with ✅ / ❌ for done and missed.
+**settings → advanced → in your calendar → get my calendar link → add to Calendar** subscribes your phone's Calendar app. It shows your items (timed ones as 30-minute events, the rest as all-day), day tags, trips and birthdays, from a month back to a year ahead, with ✅ / ❌ for done and missed.
 
 The feed is read-only and calendars refresh it about every hour. The address has its own long secret instead of the sync key, because calendar apps can't send one. **new address** replaces it if it ever leaks.
 
@@ -515,7 +595,7 @@ Nova's morning briefing in your inbox: a few sentences Nova writes about your da
    - `EMAIL_TO` = your address
    - optional: `EMAIL_AT` = `07:00`
    - Save; the server redeploys.
-4. In the app: **⚙ → daily email → send today's email now**.
+4. In the app: **settings → advanced → daily email → send today's email now**.
 
 ## Deploying to GitHub Pages
 
@@ -544,20 +624,38 @@ DATABASE_URL=postgresql://postgres@localhost:5432/agenda SYNC_TOKEN=dev-key-1234
 # in another terminal, from the repo root: npm run dev  (vite forwards /api to :8080)
 ```
 
-Requires Node 22+.
-
-To try it with fake data:
+**Tests** (server): `cd server && npm test` runs the unit tests. With a throwaway database and the stand-in mail server, the same command also runs the end-to-end ones, which start the real server against a pretend DigitalOcean, pretend sites, a pretend Claude and a real IMAP conversation:
 
 ```bash
-python3 scripts/demo_data.py demo-data.json   # then ⚙ → import file
+npm i --no-save hoodiecrow-imap
+TEST_DATABASE_URL=postgresql://postgres@localhost:5432/agenda_test npm test   # the agenda tables in that database are emptied
 ```
 
-**Stack:** React + TypeScript + Vite, `vite-plugin-pwa` (offline service worker + manifest), `idb-keyval` (IndexedDB), `flag-icons` (SVG flags), self-hosted fonts. No UI framework. The optional sync server (`server/`) is plain Node with `pg` as its only dependency.
+**A whole pretend world** to click around in (this is where the screenshots come from): three DigitalOcean apps (one live, one with a failed deploy, one deploying), two watched sites, a mailbox with nine made-up messages, and a stand-in Nova that knows a few answers. Nothing in it talks to the real internet.
+
+```bash
+python3 scripts/demo_data.py /tmp/demo-data.json
+cd server && npm i --no-save hoodiecrow-imap
+DATABASE_URL=postgresql://postgres@localhost:5432/agenda_demo node test/demo.mjs /tmp/demo-data.json
+# in another terminal, from the repo root: BASE=/ npm run dev → life → settings → server sync → key: demo-key-0123456789abcdef
+```
+
+Requires Node 22+.
+
+To try just the planner with fake data, without a server:
+
+```bash
+python3 scripts/demo_data.py demo-data.json   # then life → settings → import file
+```
+
+**Stack:** React + TypeScript + Vite, `vite-plugin-pwa` (offline service worker + manifest), `idb-keyval` (IndexedDB), `flag-icons` (SVG flags), self-hosted fonts (Commissioner, JetBrains Mono for code). No UI framework. The server (`server/`) is plain Node with three dependencies: `pg`, `web-push` and `imapflow` (mail).
 
 ```
 src/
   main.tsx            boot: Google redirect handling, load data, daily Drive backup
-  App.tsx             tab bar + routing
+  App.tsx             the dock (sidebar on desktop) + routing
+  nav.ts              the places and how to move between them
+  remote.ts           what lives on the server, not in the synced data: connections, apps, mail (kept for offline)
   store.ts            state, persistence (IndexedDB), helpers, streaks
   types.ts            data model
   dates.ts            local-date helpers (weeks start on Monday)
@@ -571,13 +669,23 @@ src/
   flags.tsx           flag-icons SVG flags, country list, emoji ↔ code, travel places
   travel.ts           visits, cities, days away, next trip
   world-map.json      simplified world map (generated, loaded only on the map view)
-  styles.css          design tokens + all styles
+  styles/base.css     design tokens and the shared parts (shell, dock, buttons, cards, sheets)
+  styles/screens.css  the day arc, needs you, life, inbox, apps, connections
+  styles.css          the agenda's own screens
+  desktop.css         everything from 900 px up
   views/
     Today.tsx  Calendar.tsx (week, month, day card, kg chart)  DayEditor.tsx
     Goals.tsx  Money.tsx  House.tsx  Travel.tsx  Data.tsx  Sync.tsx
+    Inbox.tsx  Apps.tsx  Connections.tsx  Life.tsx  Hero.tsx (the day arc)
 server/
   server.mjs          sync API (Postgres): /api/health, /api/state, /api/snapshots
   features.mjs        notifications (web push), calendar feed (.ics), daily email (Resend)
+  vault.mjs           connections: the kinds, testing, and secrets encrypted at rest
+  apps.mjs            mission control: DigitalOcean apps, uptime checks, logs, alerts
+  mail.mjs            the mailbox over IMAP: sync, sorting with Claude, drafts
+  mcp.mjs             the Claude connector, and the tools Nova shares with it
+  kv.mjs              a small key → JSON store in Postgres
+  test/               unit and end-to-end tests, and the pretend world (demo.mjs)
   brief.mjs           Nova writing on its own: the morning briefing
   agenda.mjs          reading the data on the server: day items, summaries, iCalendar
   quickadd.mjs        plain-language quick add + emoji learning (used by the ⌘K command bar)
@@ -606,7 +714,7 @@ Steps:
    pip install openpyxl
    python3 scripts/xlsx_to_import.py "Life Plan.xlsx" agenda-import.json
    ```
-3. Move the JSON to the phone (Files / AirDrop), then **⚙ → import file**.
+3. Move the JSON to the phone (Files / AirDrop), then **life → settings → import file**.
 
 The file contains only the agenda (`days`) and day tags (`marks`) from 1 Dec 2026 on. Importing it replaces those and keeps goals, gifts, birthdays, money and house. ✓ marks map to ⏳ / ✅ / ❌; "free" cells become empty slots.
 
@@ -638,3 +746,8 @@ The file contains only `travel`, so importing it replaces the travel data and ke
 | Google sign-in finishes in Safari instead of the app | Close the Safari tab, open the app from the home screen and try again. If it keeps happening, back up with **export backup** instead. |
 | Data gone after a while | You probably used it in a Safari tab, not from the home-screen icon. Restore from Drive or a backup file. |
 | Changes not showing after a deploy | Close the app fully and open it again; the update applies on the next launch. |
+| Mailbox: "the mail server did not accept that address and app password" | Paste the 16-letter **app password**, not your normal one. It needs 2-Step Verification, and a work or school Google account may not allow app passwords at all. |
+| DigitalOcean: connected, but an app is missing | The token only sees the team it was made in. Make a token inside the other team and add it as a second connection. |
+| DigitalOcean: no CPU or memory, databases or bill | The token is missing read for `monitoring`, `database` or `billing`. Make a new one with those ticked and replace the connection. |
+| A connection says "the sync key changed" | `SYNC_TOKEN` changed since it was saved, so its secret can no longer be read. Remove it and connect it again. |
+| An app shows "down" but opens fine for you | The check runs from your server: something may block it there (a firewall, a login wall answering 5xx). Anything under 500 counts as answering. |
