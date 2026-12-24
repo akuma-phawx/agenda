@@ -22,6 +22,7 @@
 import crypto from 'node:crypto';
 import { TZ, localNow, addDays, timeOf } from './agenda.mjs';
 import { answer as habitAnswer, DEFAULT_MEALS, habitView, mark as markHabit, MAX_MEALS, mealsOf, mins as mealMins, validMeal } from './habits.mjs';
+import { isMonth, MAX_LINES, MAX_TARGETS, savingsOf, savingsView } from './savings.mjs';
 import { appLogs, appsText, findApp } from './apps.mjs';
 import { actionText, historyText } from './appops.mjs';
 import { act, draftNew, draftReply, inboxText, messageText, searchMail } from './mail.mjs';
@@ -346,6 +347,9 @@ function budgetView(b) {
   return { salary: b.salary, payday: b.payday, groups, leftAfterGroups: Math.round((b.salary - out) * 100) / 100 };
 }
 
+/** The savings plan, made whole in the data so it can be changed. */
+const savings = (s) => (s.savings = savingsOf(s));
+
 /** Lists of things with an id that save_item / delete_item work on. */
 const LISTS = {
   goals: {
@@ -414,6 +418,29 @@ const LISTS = {
     },
     max: 12,
   },
+  savings_targets: {
+    get: (s) => savings(s).targets,
+    make: (x) => ({ id: uid(), amount: 0, by: '', note: '', ...x }),
+    check: (x) => {
+      if (!Number.isFinite(x.amount) || x.amount <= 0) fail('amount is a number above 0');
+      if (!isMonth(x.by)) fail('by is a month like 2027-12 (the target is for the end of it)');
+    },
+    max: MAX_TARGETS,
+  },
+  savings_plan: {
+    get: (s) => savings(s).lines,
+    make: (x) => ({ id: uid(), name: '', kind: 'monthly', amount: 0, from: '', until: '', note: '', ...x }),
+    check: (x) => {
+      if (!x.name?.trim()) fail('a line in the plan needs a name');
+      if (!['monthly', 'once'].includes(x.kind)) fail('kind is monthly or once');
+      if (!Number.isFinite(x.amount) || x.amount === 0) fail('amount is a number, minus for money going out');
+      for (const k of ['from', 'until']) if (x[k] !== '' && !isMonth(x[k])) fail(`${k} is a month like 2027-01, or empty`);
+      if (x.kind === 'once' && !x.from) fail('something that happens once needs its month in from');
+      if (x.kind === 'monthly' && x.from && x.until && x.until < x.from) fail('until is before from');
+      if (x.off !== undefined && typeof x.off !== 'boolean') fail('off is true or false');
+    },
+    max: MAX_LINES,
+  },
   budget_items: {
     get: (s, a) => {
       const g = (s.budget?.groups || []).find((x) => x.id === a.group_id || x.name?.toLowerCase() === String(a.group_id || '').toLowerCase());
@@ -428,14 +455,16 @@ const LISTS = {
 const FIELDS = {
   house: { price: 'number', mortgage: 'number', deedYear: 'number', starter: 'boolean', ownerOccupied: 'boolean', myMoney: 'number' },
   budget: { salary: 'number', payday: 'number' },
+  savings: { rate: 'number' },
   settings: { kgGoal: 'number|null', novaChat: 'boolean' },
 };
 
-const SECTIONS = ['goals', 'birthdays', 'budget', 'house', 'transactions', 'travel', 'recurring', 'settings', 'profile', 'marks', 'owed', 'habits'];
+const SECTIONS = ['goals', 'birthdays', 'budget', 'house', 'transactions', 'travel', 'recurring', 'settings', 'profile', 'marks', 'owed', 'habits', 'savings'];
 
 function sectionView(s, name) {
   if (name === 'house') return houseView(s.house || {});
   if (name === 'budget') return budgetView(s.budget || {});
+  if (name === 'savings') return savingsView(s, today());
   if (name === 'marks') {
     const t = today();
     return Object.fromEntries(MARKS.map((k) => [k, (s.marks?.[k] || []).filter((d) => d >= addDays(t, -31)).sort()]));
@@ -466,7 +495,7 @@ const obj = (properties, required = []) => ({ type: 'object', properties, requir
 const TOOLS = [
   {
     name: 'agenda_overview',
-    description: "Start here. Today's date in the agenda's time zone, today and the next 7 days, upcoming birthdays and trips, open goals, house totals and money flow.",
+    description: "Start here. Today's date in the agenda's time zone, today and the next 7 days, upcoming birthdays and trips, open goals, house totals, money flow and the savings plan.",
     inputSchema: obj({}),
     annotations: { readOnlyHint: true },
     run: (s) => {
@@ -481,6 +510,7 @@ const TOOLS = [
         openGoals: (s.goals || []).filter((g) => g.status !== 'done').map((g) => ({ id: g.id, title: g.title, target: g.target, status: g.status, priority: g.priority })),
         house: { price: h.price, mortgage: h.mortgage, total: h.total, myMoney: h.myMoney, gap: h.gap },
         money: (({ salary, leftAfterGroups }) => ({ salary, leftAfterGroups }))(budgetView(s.budget || {})),
+        savings: (({ balance, targets, planBringsInNextMonth }) => ({ balance, targets, planBringsInNextMonth }))(savingsView(s, t)),
         mealWindows: mealsOf(s).map((m) => `${m.name} ${m.from}–${m.to}`),
         habits: (s.habits || []).map((h) => (({ id, name, daysInARow, today }) => ({ id, name, daysInARow, today }))(habitView(h, t))),
         sections: SECTIONS,
@@ -625,14 +655,15 @@ const TOOLS = [
   },
   {
     name: 'update_fields',
-    description: 'Change plain numbers and switches. house: price, mortgage, deedYear, starter, ownerOccupied, myMoney. budget: salary, payday. settings: kgGoal, novaChat (false hides Nova\'s chat in the app: the orb and the buttons that open a conversation; true brings it back).',
-    inputSchema: obj({ section: str('house, budget or settings', { enum: Object.keys(FIELDS) }), fields: { type: 'object', description: 'e.g. { "price": 450000, "myMoney": 60000 }' } }, ['section', 'fields']),
+    description: 'Change plain numbers and switches. house: price, mortgage, deedYear, starter, ownerOccupied, myMoney. budget: salary, payday. savings: rate (expected growth a year in percent). settings: kgGoal, novaChat (false hides Nova\'s chat in the app: the orb and the buttons that open a conversation; true brings it back).',
+    inputSchema: obj({ section: str('house, budget, savings or settings', { enum: Object.keys(FIELDS) }), fields: { type: 'object', description: 'e.g. { "price": 450000, "myMoney": 60000 }' } }, ['section', 'fields']),
     write: true,
     run: (s, a) => {
       const allowed = FIELDS[a.section];
-      if (!allowed) fail('section is house, budget or settings');
+      if (!allowed) fail('section is house, budget, savings or settings');
       const f = a.fields || {};
       if (!Object.keys(f).length) fail('fields is empty');
+      if (a.section === 'savings') savings(s);
       s[a.section] ||= {};
       for (const [k, v] of Object.entries(f)) {
         const t = allowed[k];
@@ -654,6 +685,8 @@ const TOOLS = [
       'trips {from, to, country code like "jp", cities, note}',
       'house_items {name, amount, note} or {name, calc down|deposit|tax|buffer} for the auto ones; position puts it at that place in the list',
       'budget_items {name, amount, note} and group_id (group id or name)',
+      'savings_targets {amount, by "YYYY-MM", note}: an amount to have saved by the end of a month',
+      'savings_plan {name, kind monthly|once, amount, from?, until?, note, off?}: what brings the savings in. amount is negative for money going out; from/until are months "YYYY-MM" (once: from is its month); off true leaves it out of the sums. The balance itself goes through set_savings_balance.',
       'habits {name, since}: something answered once a day. The answers themselves go through mark_habit.',
     ].join('\n'),
     inputSchema: obj({
@@ -754,6 +787,25 @@ const TOOLS = [
       if ((d < h.since ? 'open' : habitAnswer(h, d)) === to) fail(`${h.name} on ${d} is already ${to === 'open' ? 'without an answer' : to}`);
       s.habits[i] = markHabit(h, d, to);
       return { label: `habit "${h.name}" on ${d}: ${to === 'open' ? 'answer cleared' : to}`, result: habitView(s.habits[i], t) };
+    },
+  },
+  {
+    name: 'set_savings_balance',
+    description: 'Note how much the user has saved in total on a date (today when left out), for the savings plan. Only a figure the user gave. remove true takes the balance of that date away.',
+    inputSchema: obj({ amount: num('the total saved, in euros'), date: str('YYYY-MM-DD, today when left out'), remove: { type: 'boolean', description: 'true to remove the balance of that date' } }),
+    write: true,
+    run: (s, a) => {
+      const t = today(), d = a.date == null || a.date === '' ? t : needDate(a.date);
+      if (d > t) fail(`${d} is not here yet`);
+      const sv = savings(s);
+      if (a.remove === true) {
+        if (sv.log[d] === undefined) fail(`no balance noted on ${d}`);
+        delete sv.log[d];
+        return { label: `removed the savings balance of ${d}`, result: savingsView(s, t) };
+      }
+      if (!Number.isFinite(a.amount)) fail('amount is a number');
+      sv.log[d] = a.amount;
+      return { label: `savings balance on ${d}: €${a.amount}`, result: savingsView(s, t) };
     },
   },
   {

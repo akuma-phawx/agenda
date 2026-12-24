@@ -9,6 +9,7 @@ import { diagnose, errorLines, parseWhy } from '../why.mjs';
 import { dbName, throwaway } from './safe.mjs';
 import { buildMessage, cleanText, encodeHeader, guess, htmlToText, needsYou, parseTriage, partsOf, serverOf, snippetOf, withQuote } from '../mail.mjs';
 import { answer, best, DEFAULT_MEALS, habitView, mark, MAX_MEALS, mealAt, mealsOf, mins, openDays, run, shift, unanswered, validMeal } from '../habits.mjs';
+import * as sav from '../savings.mjs';
 import { jobsFor, novaChatOn } from '../features.mjs';
 
 test('vault: a secret survives sealing, and only with the same key', () => {
@@ -526,7 +527,54 @@ test('sync: what a new version fills in by itself never beats what another devic
   const h = H('2026-12-01', { '2026-12-21': 1 });
   assert.deepEqual(merge3({}, { habits: [] }, { habits: [h] }).habits, [h]);
   assert.deepEqual(merge3({ habits: [] }, { habits: [] }, { habits: [h] }).habits, [h]);
+  // the same for the savings plan: the empty one a newer version fills in never clears the one set elsewhere
+  const none = { targets: [], lines: [], log: {}, rate: 0 }, set = { targets: [{ id: 't', amount: 300000, by: '2027-12', note: '' }], lines: [], log: { '2026-12-24': 12000 }, rate: 4 };
+  assert.deepEqual(merge3({ savings: none }, { savings: none }, { savings: set }).savings, set);
   // two devices answering different days of the same habit keep both answers
   const a = { habits: [{ ...h, log: { ...h.log, '2026-12-22': 1 } }] }, b2 = { habits: [{ ...h, log: { ...h.log, '2026-12-20': 0 } }] };
   assert.deepEqual(merge3({ habits: [h] }, a, b2).habits[0].log, { '2026-12-20': 0, '2026-12-21': 1, '2026-12-22': 1 });
+});
+
+// ---------- the savings plan ----------
+
+const PLAN = {
+  rate: 0, log: { '2026-11-30': 9000, '2026-12-24': 12000 },
+  targets: [{ id: 'b', amount: 400000, by: '2028-12', note: '' }, { id: 'a', amount: 300000, by: '2027-12', note: '' }],
+  lines: [
+    { id: '1', name: 'salary', kind: 'monthly', amount: 2000, from: '', until: '', note: '' },
+    { id: '2', name: 'bonus', kind: 'once', amount: 5000, from: '2027-03', until: '', note: '' },
+    { id: '3', name: 'freelance', kind: 'monthly', amount: 1000, from: '2027-06', until: '2027-08', note: '' },
+    { id: '4', name: 'maybe', kind: 'monthly', amount: 9999, from: '', until: '', note: '', off: true },
+  ],
+};
+
+test('savings: what each target asks of a month, and where the plan leads', () => {
+  // payday the 24th: December's money is in already, so twelve months are left in 2027
+  const [a, b] = sav.targetViews(PLAN, '2026-12-24', 24);
+  assert.deepEqual([a.target.id, a.months, a.from, a.perMonth], ['a', 12, '2027-01', 24000]); // (300000 - 12000) / 12
+  assert.deepEqual([b.target.id, b.months, b.from, b.perMonth], ['b', 12, '2028-01', 100000 / 12]); // from the first target on
+  assert.equal(a.planned, 12000 + 24000 + 5000 + 3000);
+  assert.equal(a.diff, a.planned - 300000);
+  assert.equal(b.planned, a.planned + 24000);
+  // payday the 25th: December's money is still to come
+  assert.equal(sav.targetViews(PLAN, '2026-12-24', 25)[0].months, 13);
+  // reached, late, and nothing noted yet
+  assert.deepEqual(sav.targetViews({ ...PLAN, log: { '2026-12-24': 310000 } }, '2026-12-24', 24).map((v) => [v.state, v.perMonth]), [['reached', null], ['open', 90000 / 24]]);
+  assert.equal(sav.targetViews(PLAN, '2028-01-02', 24)[0].state, 'late');
+  assert.equal(sav.targetViews({ ...PLAN, log: {} }, '2026-12-24', 24)[0].perMonth, 25000);
+  // growth: paying in what is needed lands exactly on the target
+  const c = sav.needed(10000, 50000, 24, 6);
+  const end = sav.projection({ ...PLAN, rate: 6, log: { '2026-12-24': 10000 }, lines: [{ ...PLAN.lines[0], amount: c }] }, '2026-12-24', 24, '2028-12').pop().total;
+  assert.ok(Math.abs(end - 50000) < 0.01 && c < 40000 / 24);
+  // data from before the plan existed
+  assert.deepEqual(sav.savingsView({}, '2026-12-24').targets, []);
+});
+
+const appSavings = await import('../../src/savings.ts').catch(() => null);
+test('savings: the app and the server agree', { skip: appSavings ? false : 'this Node cannot load the app\'s TypeScript' }, () => {
+  for (const day of ['2026-12-01', '2026-12-24', '2027-05-30', '2028-02-01']) for (const pay of [1, 24, 31]) for (const rate of [0, 5, -3]) {
+    const sv = { ...PLAN, rate };
+    assert.deepEqual(appSavings.targetViews(sv, day, pay), sav.targetViews(sv, day, pay));
+    assert.deepEqual(appSavings.projection(sv, day, pay, '2029-06'), sav.projection(sv, day, pay, '2029-06'));
+  }
 });

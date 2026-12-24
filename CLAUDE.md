@@ -16,15 +16,16 @@ Repo: `akuma-phawx/agenda`. Live on DigitalOcean App Platform (static site `web`
 
 ## Where things are
 
-The places: today · agenda · inbox · apps · life (habits, goals, money, travel, house, settings).
+The places: today · agenda · inbox · apps · life (habits, goals, money, savings plan, travel, house, settings).
 
 | | |
 | --- | --- |
 | `src/types.ts` | the data model: one `State` object |
 | `src/store.ts` | the state, saving to IndexedDB, `normalize` (how older data loads), every change through `mutate` |
 | `src/merge.ts`, `src/sync.ts` | three-way merge and the sync with the server |
-| `src/views/` | the screens: `Today`, `Hero` (the day arc), `Calendar`, `DayEditor`, `Habits`, `Meals`, `Life`, `Inbox`, `Apps`, `Connections`, `Goals`, `Money`, `House`, `Travel`, `Data` (settings) |
+| `src/views/` | the screens: `Today`, `Hero` (the day arc), `Calendar`, `DayEditor`, `Habits`, `Meals`, `Life`, `Inbox`, `Apps`, `Connections`, `Goals`, `Money`, `Savings`, `House`, `Travel`, `Data` (settings) |
 | `src/habits.ts`, `src/meals.ts` | habits and meal windows as plain arithmetic, mirrored in `server/habits.mjs` |
+| `src/savings.ts` | the savings plan as plain arithmetic, mirrored in `server/savings.mjs` |
 | `src/nova/tools.ts`, `src/nova/brain.ts` | what Nova sees and can do, and the conversation |
 | `src/styles/base.css` | design tokens and shared parts; `screens.css`, `styles.css` and `desktop.css` (from 900 px) hold the rest |
 | `server/server.mjs` | the sync API: one row of JSON in Postgres, with hourly snapshots |
@@ -33,7 +34,7 @@ The places: today · agenda · inbox · apps · life (habits, goals, money, trav
 | `server/mail.mjs`, `server/vault.mjs` | the mailbox over IMAP, and connections with their secrets encrypted |
 | `server/mcp.mjs` | the Claude connector, and the tools Nova shares with it |
 | `server/test/` | unit and end-to-end tests, and the demo world (`demo.mjs`) |
-| `scripts/checks/` | browser checks against the demo world: stored data, sync between devices and versions, Nova's chat switch, typing an item |
+| `scripts/checks/` | browser checks against the demo world: stored data, sync between devices and versions, Nova's chat switch, typing an item, the savings plan |
 
 The roadmap is the doc `claude/agenda-roadmap.md` in the claude.ai Project, not a file in this repo. Read it before proposing features and update it when something ships. If you can't reach it from where you are, say so and don't guess what it says.
 

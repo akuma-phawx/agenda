@@ -3,7 +3,7 @@
  * where it stands, plus the way into reviews, routines, your profile and the settings.
  */
 import { useState } from 'react';
-import { Repeat, Sprout, UserRound } from 'lucide-react';
+import { PiggyBank, Repeat, Sprout, UserRound } from 'lucide-react';
 import { daysUntil, turns, upcomingBirthdays } from '../birthdays';
 import { addMonths, daysUntilMonthEnd, dow, fmtMonth, fmtMonthShort, fmtShort, monthKey, today } from '../dates';
 import { FlagCode, placeName } from '../flags';
@@ -17,6 +17,8 @@ import { countryStats, currentOrNextTrip, travelTotals, tripDays } from '../trav
 import { achievements } from '../achievements';
 import { calcAmount } from './House';
 import { payDate, transfers } from './Money';
+import { nextTarget } from './Savings';
+import { latest } from '../savings';
 import { Routines } from './Routines';
 import { StatsView } from './Stats';
 import { reviewMonthForToday, MonthReview } from './Review';
@@ -52,6 +54,10 @@ export function Life() {
   const h = s.house;
   const need = h.items.reduce((a, it) => a + (it.calc ? calcAmount(h, it.calc) : it.amount ?? 0), 0);
   const have = Math.min(1, need ? h.myMoney / need : 0);
+
+  // savings plan
+  const saving = nextTarget(s, t);
+  const saved = latest(s.savings, t)?.amount ?? 0;
 
   // habits
   const habits = s.habits.filter((x) => t >= x.since);
@@ -115,6 +121,18 @@ export function Life() {
             </>
           ) : <span className="tile-sub">No trip planned.</span>}
           <span className="tile-foot">{totals.countries} countries on {totals.continents} continents{totals.bucket > 0 && ` · ${totals.bucket} on the bucket list`}</span>
+        </button>
+
+        <button className="tile wide" onClick={() => goTo('savings')}>
+          <span className="tile-name"><Ic i={PiggyBank} />savings plan</span>
+          {saving ? (
+            <>
+              <span className="tile-big">{eur(saved, 0)}<small> of {eur(saving.target.amount, 0)}</small></span>
+              <span className="tile-bar"><i style={{ width: `${Math.max(0, Math.min(100, (saved / saving.target.amount) * 100))}%` }} /></span>
+              <span className="tile-sub">by {fmtMonth(saving.target.by)}{saving.perMonth != null && <> · {eur(saving.perMonth, 0)} a month needed</>}{saving.state === 'late' && <span className="bad"> · the date has passed</span>}</span>
+            </>
+          ) : s.savings.targets.length ? <span className="tile-big">{eur(saved, 0)}<small> · every target reached</small></span>
+            : <span className="tile-sub">An amount and a date. See what every month has to bring in.</span>}
         </button>
 
         <button className="tile" onClick={() => goTo('plans', 'house')}>

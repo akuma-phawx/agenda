@@ -6,6 +6,7 @@
  * - WRITE tools never change anything themselves: they return a proposal (title, details, apply) that you
  *   approve or skip in the Nova panel. Approved ones go through mutate(), so they sync and can be undone.
  */
+import { latest, targetViews } from '../savings';
 import { addDays, START, today } from '../dates';
 import { answer, best, mark as markDay, run, type Answer } from '../habits';
 import { byTime, MAX_MEALS, mins } from '../meals';
@@ -73,6 +74,12 @@ export function agendaContext(s: State) {
   if (owed.length) out.push('MONEY OWED TO YOU: ' + owed.map((o) => `[${o.id}] ${o.who} €${o.amount} since ${o.since}${o.note ? ` (${o.note})` : ''}`).join('; '));
   const h = s.house;
   if (h.price) out.push(`HOUSE PLAN: price €${h.price}, mortgage €${h.mortgage}, own money €${h.myMoney}, first-time buyer ${h.starter ? 'yes' : 'no'}.`);
+
+  if (s.savings.targets.length) {
+    const now = latest(s.savings, t);
+    out.push(`SAVINGS PLAN: ${now ? `€${now.amount} saved on ${now.date}` : 'no balance noted yet'}. ` + targetViews(s.savings, t, b.payday).map((v) => `[${v.target.id}] €${v.target.amount} by the end of ${v.target.by}${v.state === 'open' && v.perMonth != null ? ` (needs €${Math.round(v.perMonth)} a month, the plan reaches €${Math.round(v.planned)})` : ` (${v.state})`}`).join('; ')
+      + (s.savings.lines.length ? `. Plan: ${s.savings.lines.map((l) => `[${l.id}] ${l.name} €${l.amount} ${l.kind}${l.off ? ' (switched off)' : ''}`).join('; ')}.` : '. Nothing in the plan yet.'));
+  }
 
   const trips = s.travel.trips.filter((x) => x.to >= t).sort((a, b) => a.from.localeCompare(b.from));
   if (trips.length) out.push('\nUPCOMING TRIPS: ' + trips.map((x) => `[${x.id}] ${x.cities || x.country} (${x.country}) ${x.from} → ${x.to}`).join('; '));
@@ -207,7 +214,7 @@ const fmt = (v: unknown) => (v == null || v === '' ? '—' : Array.isArray(v) ? 
 
 // ---------------------------------------------------------------- read tools
 
-const SECTIONS = ['goals', 'birthdays', 'budget', 'transactions', 'owed', 'house', 'travel', 'recurring', 'marks', 'settings', 'profile', 'habits'] as const;
+const SECTIONS = ['goals', 'birthdays', 'budget', 'transactions', 'owed', 'house', 'travel', 'recurring', 'marks', 'settings', 'profile', 'habits', 'savings'] as const;
 
 const READ: ReadTool[] = [
   {
@@ -408,6 +415,18 @@ const COLLS: Record<string, Coll> = {
       fillRecurring(x);
     },
   },
+  savings_targets: {
+    label: 'savings target', required: ['amount', 'by'],
+    fields: { amount: 'n', by: 'm', note: 's' },
+    defaults: { note: '' },
+    list: (s) => s.savings.targets as unknown as Json[], name: (x) => `€${x.amount} by ${x.by}`,
+  },
+  savings_lines: { // monthly: from/until optional; once: from is the month; minus = money going out
+    label: 'savings plan line', required: ['name', 'kind', 'amount'],
+    fields: { name: 's', kind: ['monthly', 'once'], amount: 'n', from: 'm', until: 'm', note: 's', off: 'b' },
+    defaults: { from: '', until: '', note: '' },
+    list: (s) => s.savings.lines as unknown as Json[], name: (x) => `${x.name} €${x.amount}`,
+  },
   habits: {
     label: 'habit', required: ['name'],
     fields: { name: 's', since: 'd' }, // the answers themselves go through mark_habit
@@ -425,6 +444,8 @@ const listRef = (x: State, c: string): Json[] => {
     case 'transactions': return x.transactions as unknown as Json[];
     case 'trips': return x.travel.trips as unknown as Json[];
     case 'recurring': return x.recurring as unknown as Json[];
+    case 'savings_targets': return x.savings.targets as unknown as Json[];
+    case 'savings_lines': return x.savings.lines as unknown as Json[];
     case 'habits': return x.habits as unknown as Json[];
     default: return fail('unknown collection');
   }
@@ -464,6 +485,7 @@ const LIST_TOOLS: WriteTool[] = [
       if (cname === 'birthdays') { const m = (changes.month ?? existing?.month) as number, d = (changes.day ?? existing?.day) as number; if (m < 1 || m > 12 || d < 1 || d > 31) fail('month/day out of range'); }
       if (cname === 'trips' && String(changes.to ?? existing?.to) < String(changes.from ?? existing?.from)) fail('trip ends before it starts');
       if (cname === 'habits' && !existing && s.habits.length >= MAX_HABITS) fail(`that is the most habits the app tracks (${MAX_HABITS})`);
+      if (cname === 'savings_lines' && (changes.kind ?? existing?.kind) === 'once' && !(changes.from ?? existing?.from)) fail('something that happens once needs its month in from');
       if (!Object.keys(changes).length) fail('nothing to change');
       const lines: [string, string][] = existing
         ? Object.entries(changes).filter(([f, v]) => JSON.stringify(existing[f]) !== JSON.stringify(v)).map(([f, v]) => [f, `${fmt(existing[f])} → ${fmt(v)}`])
@@ -573,6 +595,16 @@ const MONEY_TOOLS: WriteTool[] = [
         lines: Object.entries(ch).map(([k, v]) => [k, `${fmt((s.house as unknown as Json)[k])} → ${fmt(v)}`]),
         apply: (x) => { Object.assign(x.house, ch); },
       };
+    },
+  },
+  {
+    name: 'set_savings_balance',
+    description: 'Note what the user has saved in total on a date (today when left out). Only a figure the user gave.',
+    input_schema: obj({ amount: num(), date: str('YYYY-MM-DD') }, ['amount']),
+    plan: (i, s) => {
+      const amount = clean('n', i.amount, 'amount') as number, d = i.date == null || i.date === '' ? today() : date(i.date);
+      if (d > today()) fail(`${d} is not here yet`);
+      return { title: 'Savings balance', lines: [[d, `${fmt(s.savings.log[d])} → €${amount}`]], apply: (x) => { x.savings.log[d] = amount; } };
     },
   },
   {

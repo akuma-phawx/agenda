@@ -4,7 +4,7 @@ My one app for running my life. It began as a planner rebuilt from my **Life Pla
 
 ![Overview: today, agenda, inbox, apps, life and Nova](docs/screenshots/overview.png)
 
-**Five places:** **today** (the day and what needs you), **agenda** (week, month, year), **inbox**, **apps**, and **life** (habits, goals, money, travel, house, birthdays, stats and settings).
+**Five places:** **today** (the day and what needs you), **agenda** (week, month, year), **inbox**, **apps**, and **life** (habits, goals, money, savings plan, travel, house, birthdays, stats and settings).
 
 **The look** is black space with a slow starfield, and each colour means one thing: **violet** is yours and done, **ember orange** is now and whatever needs you, **green** is healthy, **red** is broken or missed. Text is set in Commissioner with numbers that line up in columns, and only things you can touch sit on a surface. Today opens on the **day arc**: the 24 hours as a half circle, the time moving along it and each timed item as a star. Prefer it quieter? **settings → look → astral mono** gives the same starry look in black, white and greys (per device).
 
@@ -237,11 +237,12 @@ Both are part of your data like everything else: they sync, they are in every ba
 | **agenda** | **Week** view (cards per day), **month** view (calendar grid) and **year** heatmap. Swipe left/right or use prev / this / next. Tap a day to edit it. In month view, **tap sets** marks days off, on-call days or holidays with one tap each. **Search** finds any item across the year. |
 | **inbox** | Your mail, sorted by what needs you. See [Inbox](#inbox). |
 | **apps** | Your apps: live or not, deploys, uptime, logs. See [Apps: mission control](#apps-mission-control). |
-| **life** | One tile each for habits, goals, money, travel, the house and birthdays, each showing its headline number, and below them: how you're doing (stats), the month in review, routines, what Nova knows about you, and settings. |
+| **life** | One tile each for habits, goals, money, the savings plan, travel, the house and birthdays, each showing its headline number, and below them: how you're doing (stats), the month in review, routines, what Nova knows about you, and settings. |
 | ↳ **habits** | One answer a day per habit (kept it or slipped), the days in a row, and a month to fill in by tapping. See [Habits and meal windows](#habits-and-meal-windows). |
 | ↳ **goals** | Life goals grouped **by area** or **by date**, with priority, status (preparing → in progress → completed, tap to advance) and time left. Switch at the top to birthdays. |
 | ↳ **money** | Monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. Next payday countdown. When no group takes "the rest", a **left for spending** line shows salary minus the transfers. The gear on each group renames it, sets *round up* and *takes the rest*. |
 | ↳ **travel** | **trips**: trip log by year with the current / next trip and a countdown. **countries**: per continent with visits, cities and home countries, plus a bucket list. **map**: world map coloured by home / visited / planned / bucket list, with totals and trips and days away per year. |
+| ↳ **savings plan** | How much by when. Set one or more targets, note your balance now and then, and list what brings the money in (monthly or once, in or out). It works out what each month has to bring in, draws where the plan leads next to where it has to go, and says how far off that is. Switch a line off to see the plan without it. |
 | ↳ **house** | Dutch house-purchase calculator: down payment, deposit fee, transfer tax (starter exemption, 2% / 8%), 5% buffer, and a running total compared with the cash you have. |
 | ↳ **settings** | [Connections](#connections), server sync, notifications, Nova’s chat on or off, the look, export / import a JSON backup. Under **advanced**: history and disconnect, the calendar link, the daily email, Google Drive backup, device status, erase. |
 
@@ -284,6 +285,9 @@ Both are part of your data like everything else: they sync, they are in every ba
 <tr>
 <td><img src="docs/screenshots/goals.png" width="240" alt="Goals"></td>
 <td><img src="docs/screenshots/house.png" width="240" alt="House calculator"></td>
+<td><img src="docs/screenshots/savings.png" width="240" alt="Savings plan"></td>
+</tr>
+<tr>
 <td><img src="docs/screenshots/data.png" width="240" alt="Settings, with connections on top"></td>
 </tr>
 </table>
@@ -437,6 +441,7 @@ One JSON object (`src/types.ts` has the full types):
   "budget": { "salary", "payday", "groups": [ { "name", "items": [ { "name", "amount", "note" } ], "roundUp"?, "remainder"? } ] },
   "transactions": [ { "date", "kind": "in|out", "amount", "category", "note" } ],
   "house":  { "price", "mortgage", "deedYear", "starter", "ownerOccupied", "myMoney", "items": [ … ] },
+  "savings": { "targets": [{ "id", "amount", "by": "2027-12", "note" }], "lines": [{ "id", "name", "kind": "monthly|once", "amount", "from", "until", "note", "off"? }], "log": { "2026-12-24": 12000 }, "rate": 0 },
   "settings": { "kgGoal": 71, "meals": [ { "id", "name": "lunch", "from": "12:00", "to": "14:00" } ], "novaChat"?: false },
   "gifts":     [ { "occasion": "Christmas 2026", "who", "kind": "main|fun|shared|gift", "note", "bought" } ],
   "birthdays": [ { "name", "month", "day", "year"?, "note", "group"?: "family|friend|colleague" } ],
@@ -585,7 +590,7 @@ Talk to Claude (claude.ai or the Claude app) and it reads and changes the agenda
 
 It's an MCP server built into the sync server (`server/mcp.mjs`), at `https://<your-app>.ondigitalocean.app/api/mcp`, protected by an OAuth sign-in where you type your **sync key**. Nothing extra to pay for.
 
-**What Claude can do:** see today and the coming week, read any range of days, add / change / tick off / move / remove items, set location and kg, mark days off / on call / holiday, read and change goals, birthdays, transactions, repeating items, trips, monthly transfers and the house calculator, add a habit and record a day of it (kept or slipped), move a meal window (with every cost worked out, the same way the app does), replace a whole section for bigger reorganisations, and **undo** its last change (the last 50 are kept).
+**What Claude can do:** see today and the coming week, read any range of days, add / change / tick off / move / remove items, set location and kg, mark days off / on call / holiday, read and change goals, birthdays, the savings plan (targets, what brings the money in, your balance), transactions, repeating items, trips, monthly transfers and the house calculator, add a habit and record a day of it (kept or slipped), move a meal window (with every cost worked out, the same way the app does), replace a whole section for bigger reorganisations, and **undo** its last change (the last 50 are kept).
 
 **Outside the agenda** (when a mailbox or your apps are [connected](#connections)): Claude can also read your inbox the way the app sorted it, open and search mail, save a reply or a new email **to your Drafts** (never send), tidy a message (read, star, done, archive, trash), see how your apps are doing, read a build or live log, look at an app's recent versions, and (with acting switched on) redeploy, restart, cancel a deploy or roll back. That makes "what's waiting in my inbox, and is anything down?" one question in any Claude chat.
 

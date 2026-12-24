@@ -70,6 +70,7 @@ def canon(state):
     c['marks'] = {k: [d for d in v if d >= START] for k, v in c.get('marks', {}).items()}
     for k in ('owed', 'recurring', 'templates', 'gifts', 'transactions'):
         c.setdefault(k, [])
+    c.setdefault('savings', {'targets': [], 'lines': [], 'log': {}, 'rate': 0})
     if 'settings' in c:
         c['settings'].setdefault('novaChat', True)
     return c

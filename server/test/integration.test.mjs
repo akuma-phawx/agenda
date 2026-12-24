@@ -623,6 +623,22 @@ test('the connector: habits and meal windows, and nothing else is touched', { sk
   assert.deepEqual((await call('get_section', { section: 'settings' })).data.meals.map((m) => m.name), ['breakfast', 'lunch', 'dinner']);
   assert.deepEqual(await stored(), before, 'reading changes nothing');
 
+  // the savings plan: nothing until it is set, then targets, plan and balance, and wrong ones refused
+  assert.deepEqual(over.savings.targets, []);
+  const save = (list, item) => call('save_item', { list, item });
+  assert.equal((await save('savings_targets', { amount: 300000, by: '2027-12' })).ok, true);
+  assert.equal((await save('savings_targets', { amount: 300000, by: 'December' })).ok, false);
+  assert.equal((await save('savings_plan', { name: 'salary', amount: 1000 })).ok, true);
+  assert.equal((await save('savings_plan', { name: 'bonus', kind: 'once', amount: 500 })).ok, false, 'once needs its month');
+  assert.equal((await call('set_savings_balance', { amount: 5000, date: '2099-01-01' })).ok, false);
+  const plan = (await call('set_savings_balance', { amount: 5000 })).data.now;
+  assert.deepEqual([plan.balance.amount, plan.targets[0].amount, plan.plan[0].name], [5000, 300000, 'salary']);
+  assert.equal((await call('update_fields', { section: 'savings', fields: { rate: 4 } })).data.now.yearlyGrowthPercent, 4);
+  const sv = (await stored()).savings;
+  assert.deepEqual([sv.rate, sv.targets.length, sv.lines.length, Object.values(sv.log)], [4, 1, 1, [5000]]);
+  assert.equal((await call('delete_item', { list: 'savings_targets', id: sv.targets[0].id })).ok, true);
+  assert.equal((await stored()).savings.targets.length, 0);
+
   // a habit: added, answered day by day, and its history cannot be overwritten in one go
   const added = (await call('save_item', { list: 'habits', item: { name: 'no alcohol' } })).data.now;
   assert.deepEqual({ ...added, id: 'x' }, { id: 'x', name: 'no alcohol', since: today, log: {} });
@@ -694,6 +710,6 @@ test('the connector: habits and meal windows, and nothing else is touched', { sk
   // after all of that, every other part of the data is exactly what the app had saved
   now = await stored();
   for (const k of Object.keys(before)) if (k !== 'settings') assert.deepEqual(now[k], before[k], `${k} was touched`);
-  assert.deepEqual(Object.keys(now).sort(), [...Object.keys(before), 'habits'].sort());
+  assert.deepEqual(Object.keys(now).sort(), [...Object.keys(before), 'habits', 'savings'].sort());
   assert.deepEqual(now.habits, [{ id: added.id, name: 'no alcohol', since: dayBefore, log: { [dayBefore]: 1 } }]);
 });

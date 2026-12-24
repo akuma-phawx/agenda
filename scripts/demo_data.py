@@ -87,6 +87,11 @@ days[D(1)]['slots'][4] = S('📦 12:30 pick up parcel')
 # 'settings' carries no meal windows on purpose: the app then shows its standard ones, as it does for data from before they existed.
 out = {'app': 'agenda', 'version': 2, 'days': days, 'marks': marks, 'goals': goals, 'budget': budget,
        'transactions': [], 'house': house, 'settings': {'kgGoal': 74}, 'gifts': [], 'birthdays': birthdays, 'travel': travel, 'profile': profile,
-       'habits': habits}
+       'habits': habits,
+       'savings': {'rate': 0, 'targets': [{'id': gid(), 'amount': 60000, 'by': f'{T.year + 1}-12', 'note': ''}, {'id': gid(), 'amount': 90000, 'by': f'{T.year + 2}-12', 'note': ''}],
+                   'lines': [{'id': gid(), 'name': 'part of my salary', 'kind': 'monthly', 'amount': 1200, 'from': '', 'until': '', 'note': ''},
+                             {'id': gid(), 'name': 'freelance work', 'kind': 'monthly', 'amount': 600, 'from': f'{T.year + 1}-03', 'until': '', 'note': 'two days a month'},
+                             {'id': gid(), 'name': 'holiday pay', 'kind': 'once', 'amount': 3200, 'from': f'{T.year + 1}-05', 'until': '', 'note': ''}],
+                   'log': {D(-150): 21500, D(-118): 23900, D(-88): 27100, D(-57): 30400, D(-26): 34600, D(-1): 38000}}}
 json.dump(out, open(sys.argv[1], 'w'), ensure_ascii=False, indent=1)
 print('wrote', sys.argv[1])

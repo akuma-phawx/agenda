@@ -54,7 +54,7 @@ export function CommandBar() {
     const go_ = (label: string, tab: Tab, part?: string): Action => ({ id: `go-${tab}-${part ?? ''}`, label, hint: 'go to', run: () => { setOpen(false); goTo(tab, part); } });
     const nav: Action[] = [
       go_('Today', 'today'), go_('Agenda', 'cal'), go_('Inbox', 'inbox'), go_('Apps: how they’re doing', 'apps'), go_('Life: everything else', 'life'),
-      go_('Habits: one answer a day', 'habits'), go_('Goals', 'goals', 'goals'), go_('Birthdays', 'goals', 'bdays'), go_('Money', 'money'), go_('Travel', 'plans', 'travel'), go_('House', 'plans', 'house'),
+      go_('Habits: one answer a day', 'habits'), go_('Goals', 'goals', 'goals'), go_('Birthdays', 'goals', 'bdays'), go_('Money', 'money'), go_('Savings plan', 'savings'), go_('Travel', 'plans', 'travel'), go_('House', 'plans', 'house'),
       go_('About you: what Nova knows', 'me'), go_('Settings', 'data'), go_('Connections: mailbox, DigitalOcean, websites', 'data', 'connections'),
       { id: 'nova', label: 'Talk to Nova', hint: '✦', run: () => { unlockAudio(); setOpen(false); openNova(); } },
       { id: 'brief', label: "Today's briefing", hint: '✦', run: () => { unlockAudio(); setOpen(false); void showBriefing(); } },

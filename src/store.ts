@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { del, get, set } from 'idb-keyval';
 import { addDays, parse, START, today } from './dates';
 import { mark as markDay, openDays, type Answer } from './habits';
+import { isMonth } from './savings';
 import { DEFAULT_MEALS, validMeal } from './meals';
 import { SLOTS, type Day, type Habit, type MarkKind, type Meal, type Slot, type State, type Status } from './types';
 
@@ -31,6 +32,7 @@ export const emptyState = (): State => ({
   templates: [],
   profile: { answers: {}, facts: [] },
   habits: [],
+  savings: { targets: [], lines: [], log: {}, rate: 0 },
 });
 
 let state: State = emptyState();
@@ -150,6 +152,7 @@ export const normalize = (raw: Partial<State>): State => {
     settings: { ...base.settings, ...(raw.settings ?? {}) },
     travel: { ...base.travel, ...(raw.travel ?? {}) },
     profile: { ...base.profile, ...(raw.profile ?? {}) },
+    savings: { ...base.savings, ...(isRec(raw.savings) ? raw.savings : {}) },
     version: 2,
   };
   // The agenda starts on START: drop anything dated earlier.
@@ -175,6 +178,13 @@ export const normalize = (raw: Partial<State>): State => {
     return { ...h, name: typeof h.name === 'string' ? h.name : '', log, since: DATE_RE.test(h.since) ? h.since : Object.keys(log).sort()[0] ?? today() } as Habit;
   });
   s.settings.meals = Array.isArray(s.settings.meals) ? s.settings.meals.filter(validMeal) : DEFAULT_MEALS();
+  // The savings plan, by the same rule: only what could not be drawn or added up is left out.
+  const sv = s.savings;
+  const listed = <T,>(x: T[], ok: (y: T) => boolean) => (Array.isArray(x) ? x.filter((y) => isRec(y) && typeof (y as { id?: unknown }).id === 'string' && ok(y)) : []);
+  sv.targets = listed(sv.targets, (x) => Number.isFinite(x.amount) && isMonth(x.by));
+  sv.lines = listed(sv.lines, (x) => Number.isFinite(x.amount)).map((x) => ({ ...x, name: x.name ?? '', from: x.from ?? '', until: x.until ?? '', note: x.note ?? '' }));
+  sv.log = isRec(sv.log) ? sv.log : {};
+  sv.rate = Number.isFinite(sv.rate) ? sv.rate : 0;
   return s;
 };
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -197,7 +207,7 @@ const fromV1 = (raw: Record<string, unknown>): State => {
 };
 
 /** Parts of the data a file can carry. Import replaces only the parts present in the file. */
-export const SECTIONS = ['days', 'marks', 'goals', 'gifts', 'birthdays', 'budget', 'house', 'settings', 'transactions', 'travel', 'owed', 'recurring', 'templates', 'profile', 'habits'] as const;
+export const SECTIONS = ['days', 'marks', 'goals', 'gifts', 'birthdays', 'budget', 'house', 'settings', 'transactions', 'travel', 'owed', 'recurring', 'templates', 'profile', 'habits', 'savings'] as const;
 export const sectionsIn = (raw: Record<string, unknown>) => SECTIONS.filter((k) => k in raw);
 
 export const importState = (raw: unknown) => {

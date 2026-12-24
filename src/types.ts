@@ -138,6 +138,40 @@ export interface State {
   profile: Profile;
   /** Things answered once a day (kept it or slipped), with their history. */
   habits: Habit[];
+  /** The savings plan: targets, what is meant to bring the money in, and the balance noted along the way. */
+  savings: Savings;
+}
+
+/** An amount to have saved by the end of a month. */
+export interface SavingsTarget {
+  id: string;
+  amount: number;
+  by: string; // YYYY-MM
+  note: string;
+}
+
+/** One thing in the plan that brings money in (or takes it out, as a minus amount). */
+export interface SavingsLine {
+  id: string;
+  name: string;
+  kind: 'monthly' | 'once';
+  amount: number;
+  /** monthly: the first month it counts ('' = from now on). once: the month it happens. YYYY-MM */
+  from: string;
+  /** monthly: the last month it counts ('' = no end). */
+  until: string;
+  note: string;
+  /** Left out of the sums for now, to see what the plan does without it. */
+  off?: boolean;
+}
+
+export interface Savings {
+  targets: SavingsTarget[];
+  lines: SavingsLine[];
+  /** What was saved in total on a date: YYYY-MM-DD → amount. */
+  log: Record<string, number>;
+  /** Expected growth a year, in percent (interest, investments). */
+  rate: number;
 }
 
 /**
