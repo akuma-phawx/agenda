@@ -10,7 +10,7 @@ from common import APP, DEFAULT_MEALS, IDB_PUT, START, canon, check, diff, finis
 
 TODAY = dt.date.today().isoformat()
 demo = json.load(open(os.environ.get('DEMO_DATA', '/tmp/demo-data.json')))
-old = {k: v for k, v in demo.items() if k not in ('habits', 'app')}   # what the version before stores: no habits at all
+old = {k: v for k, v in demo.items() if k not in ('habits', 'savings', 'app')}   # what the version before stores: no habits at all
 old['days'] = {k: v for k, v in old['days'].items() if k >= START}
 old['marks'] = {k: [d for d in v if d >= START] for k, v in old['marks'].items()}
 for k in ('owed', 'recurring', 'templates'):
@@ -42,6 +42,7 @@ with sync_playwright() as p:
     d = diff(canon(old), canon(now))
     check(d == ['/habits', '/settings/meals'], f'everything that was stored is still there, unchanged: {d}')
     check(now['habits'] == [], 'habits start empty')
+    check(now['savings'] == {'targets': [], 'lines': [], 'log': {}, 'rate': 0}, 'the savings plan starts empty')
     check(now['settings'] == {'kgGoal': 74, 'meals': DEFAULT_MEALS}, 'the weight goal is kept and the standard meal windows are added')
     check(page.locator('.meals .meal').count() == 3 and page.locator('.arc-meal').count() == 3, 'today shows the three meal windows, on the arc and under it')
     check(page.locator('.habit-row').count() == 0, 'no habits block until there is a habit')

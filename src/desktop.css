@@ -151,6 +151,10 @@
   .habit { padding: 24px 22px; }
   .hday:hover:not(:disabled) span { border-color: var(--line-2); border-style: solid; }
   .hday.kept:hover span { border-color: var(--accent); }
+  .sv-hero { max-width: 640px; }
+  .sv-now { font-size: 64px; }
+  .sv-cols { gap: 48px; }
+  .sv-cols > div:last-child > .section-title:first-child { margin-top: 32px; }
   .meals:hover .meal b { color: var(--text); }
   .tile.wide { grid-column: span 2; }
   .tile { min-height: 150px; padding: 20px; }

@@ -1,5 +1,5 @@
 import { Fragment, useEffect } from 'react';
-import { Activity, CalendarDays, Inbox as InboxIcon, Map as MapIcon, Orbit, Sparkles, Sprout, Sun, Target, Wallet, type LucideIcon } from 'lucide-react';
+import { Activity, CalendarDays, Inbox as InboxIcon, Map as MapIcon, Orbit, PiggyBank, Sparkles, Sprout, Sun, Target, Wallet, type LucideIcon } from 'lucide-react';
 import { novaChat, useApp, useReady } from './store';
 import { useSync } from './sync';
 import { UndoBar } from './ui';
@@ -10,6 +10,7 @@ import { Calendar } from './views/Calendar';
 import { Goals } from './views/Goals';
 import { Habits } from './views/Habits';
 import { Money } from './views/Money';
+import { SavingsView } from './views/Savings';
 import { Data } from './views/Data';
 import { Today } from './views/Today';
 import { Plans } from './views/Plans';
@@ -31,6 +32,7 @@ const META: Record<Tab, { ico: LucideIcon; label: string }> = {
   habits: { ico: Sprout, label: 'habits' },
   goals: { ico: Target, label: 'goals' },
   money: { ico: Wallet, label: 'money' },
+  savings: { ico: PiggyBank, label: 'savings plan' },
   plans: { ico: MapIcon, label: 'travel & house' },
   me: { ico: Sparkles, label: 'about you' },
   data: { ico: Settings, label: 'settings' },
@@ -85,6 +87,7 @@ export function App() {
             {tab === 'habits' && <Habits />}
             {tab === 'goals' && <Goals />}
             {tab === 'money' && <Money />}
+            {tab === 'savings' && <SavingsView />}
             {tab === 'plans' && <Plans />}
             {tab === 'data' && <Data />}
             {tab === 'me' && <GetStarted />}
@@ -106,7 +109,7 @@ export function App() {
               </button>
               {t === 'life' && (
                 <div className="nav-sub">
-                  {(['habits', 'goals', 'money', 'plans'] as Tab[]).map((s) => (
+                  {(['habits', 'goals', 'money', 'savings', 'plans'] as Tab[]).map((s) => (
                     <button key={s} className={tab === s ? 'on' : ''} onClick={() => go(s)} aria-current={tab === s ? 'page' : undefined}>{META[s].label}</button>
                   ))}
                 </div>

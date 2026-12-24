@@ -40,7 +40,7 @@ with sync_playwright() as p:
 
     print('2. the version before opens, and ticks off an item')
     old = device(OLD)
-    check(old.locator('.habit-row').count() == 0, 'it knows nothing about habits (as expected)')
+    print('  the version before', 'shows habits too' if old.locator('.habit-row').count() else 'knows nothing about habits')
     lo = until(lambda: stored(old), 'the old version to store what it pulled')
     check(diff(lo.get('habits'), s1['habits']) == [], 'but it keeps them in what it stores')
     check(diff(lo['settings'].get('meals'), s1['settings']['meals']) == [], 'and the meal windows')
@@ -48,6 +48,7 @@ with sync_playwright() as p:
     s2 = until(lambda: (lambda s: s if done_today(s) > done_today(s1) else None)(server_state()), 'the old version to save its change')
     check(diff(s2['habits'], s1['habits']) == [], 'habits untouched by the old version saving')
     check(diff(s2['settings'], s1['settings']) == [], 'settings (meal windows) untouched')
+    check(s1.get('savings', {}).get('targets') and diff(s2.get('savings'), s1['savings']) == [], 'the savings plan untouched')
     d = [x for x in diff(canon(s1), canon(s2)) if not x.startswith(f'/days/{TODAY}/slots')]
     check(d == [], f'only today\'s items changed {d[:5]}')
 
