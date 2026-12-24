@@ -96,12 +96,20 @@ databases:
 
 ingress:
   rules:
-    - component: # the Claude connector's sign-in discovery (README → "Claude connector")
+    # The Claude connector's sign-in discovery (README → "Claude connector"). Both addresses are written out in
+    # full, so it doesn't matter how DigitalOcean matches a prefix.
+    - component:
         name: api
         preserve_path_prefix: true
       match:
         path:
-          prefix: /.well-known/oauth
+          prefix: /.well-known/oauth-authorization-server
+    - component:
+        name: api
+        preserve_path_prefix: true
+      match:
+        path:
+          prefix: /.well-known/oauth-protected-resource
     - component:
         name: api
         preserve_path_prefix: true # the server expects /api/… paths

@@ -593,25 +593,35 @@ It's an MCP server built into the sync server (`server/mcp.mjs`), at `https://<y
 
 1. **Merge** this into `main`. DigitalOcean redeploys the server by itself.
 2. **Update the app spec** (DigitalOcean only reads `.do/app.yaml` when the app is created). DigitalOcean → your app → **Settings → App Spec → Edit**, and:
-   - under `ingress: rules:` add this rule **above** the others:
+   - add two rules at the top of `ingress: rules:`, so that it starts like this. The rules that were already there stay below these two:
      ```yaml
-     - component:
-         name: api
-         preserve_path_prefix: true
-       match:
-         path:
-           prefix: /.well-known/oauth
+     ingress:
+       rules:
+       - component:
+           name: api
+           preserve_path_prefix: true
+         match:
+           path:
+             prefix: /.well-known/oauth-authorization-server
+       - component:
+           name: api
+           preserve_path_prefix: true
+         match:
+           path:
+             prefix: /.well-known/oauth-protected-resource
      ```
-   - under the `api` service's `envs:` add:
+   - under the `api` service's `envs:` add, lined up with the other `- key:` lines:
      ```yaml
-     - key: APP_URL
-       value: ${APP_URL}
-       scope: RUN_TIME
+       - key: APP_URL
+         value: ${APP_URL}
+         scope: RUN_TIME
      ```
-   Save. The app redeploys. Check: `https://<your-app>.ondigitalocean.app/.well-known/oauth-authorization-server` should show JSON, not the app.
-3. **Add the connector in Claude:** claude.ai → **Settings → Connectors → Add custom connector**. Name: `Agenda`, URL: `https://<your-app>.ondigitalocean.app/api/mcp`. Leave the OAuth fields empty.
-4. Click **Connect**. A dark page asks for your sync key: type it and tap **Allow**.
-5. In a chat, make sure the Agenda connector is switched on (the tools menu), then just ask.
+   The spaces in front of each line matter: a rule's `name`, `preserve_path_prefix` and `match` sit inside it. Leave every other line as it is, the `name:` line at the left edge and the long `EV[…]` values included (those are your keys, encrypted by DigitalOcean).
+
+   Save. The app redeploys. Check: `https://<your-app>.ondigitalocean.app/.well-known/oauth-authorization-server` should show JSON, not the app. If a browser that has used the app shows the app, an older offline copy of the app is answering there: reload with Ctrl+Shift+R, or open the address in a private window.
+3. **Add the connector in Claude,** at claude.ai in a browser: **Plugins → + Add → Add custom connector**. URL: `https://<your-app>.ondigitalocean.app/api/mcp`, then **Continue**. Name: `Agenda`. Sign-in method: **OAuth**, with **Automatic registration (DCR)**. Then **Add**. (Claude's menus as of December 2026. Before that it was Settings → Connectors.)
+4. A dark page asks for your sync key: type it and tap **Allow**.
+5. In a chat, switch the Agenda connector on (**+ → Connectors**), then just ask.
 
 ### Safety
 

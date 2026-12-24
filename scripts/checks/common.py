@@ -3,6 +3,7 @@ import json, os, sys, time, urllib.request
 
 APP = os.environ.get('APP_URL', 'http://127.0.0.1:5173/agenda/')   # the app under test (npm run dev)
 API = os.environ.get('API_URL', 'http://127.0.0.1:8080')            # the demo world's server
+BUILD = os.environ.get('BUILD_URL', 'http://127.0.0.1:5175/')       # this version's production build (vite preview), offline worker and all
 KEY = 'demo-key-0123456789abcdef'                                   # the demo world's sync key (server/test/demo.mjs)
 START = '2026-12-01'                                                # the agenda starts here (src/dates.ts)
 DEFAULT_MEALS = [{'id': 'breakfast', 'name': 'breakfast', 'from': '08:00', 'to': '09:00'}, {'id': 'lunch', 'name': 'lunch', 'from': '12:00', 'to': '14:00'}, {'id': 'dinner', 'name': 'dinner', 'from': '20:00', 'to': '21:00'}]

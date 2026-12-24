@@ -5,8 +5,10 @@ import { VitePWA } from 'vite-plugin-pwa';
 // Served from GitHub Pages at /agenda/. Override with BASE=/ for other hosts.
 const base = process.env.BASE ?? '/agenda/';
 
-// `npm run dev` / `preview` forward /api to a locally running sync server (server/, port 8080).
-const proxy = { '/api': process.env.API ?? 'http://localhost:8080' };
+// `npm run dev` / `preview` forward what the sync server answers to one running locally (server/, port 8080):
+// its API, and the sign-in discovery the Claude connector reads under /.well-known.
+const api = process.env.API ?? 'http://localhost:8080';
+const proxy = { '/api': api, '/.well-known': api };
 
 export default defineConfig({
   base,
@@ -49,8 +51,9 @@ export default defineConfig({
         globIgnores: ['flags/**'],
         // notifications from the sync server (public/push-sw.js)
         importScripts: ['push-sw.js'],
-        // The sync server's API (same address when hosted on DigitalOcean) must never get the app shell.
-        navigateFallbackDenylist: [/^\/api\//],
+        // What the sync server answers (same address when hosted on DigitalOcean) must never get the app shell:
+        // its API, the Claude connector's sign-in page included, and the sign-in discovery under /.well-known.
+        navigateFallbackDenylist: [/^\/api\//, /^\/\.well-known\//],
         runtimeCaching: [{
           urlPattern: ({ url }) => url.pathname.includes('/flags/'),
           handler: 'CacheFirst',
