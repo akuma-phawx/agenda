@@ -150,6 +150,8 @@ export interface Habit {
   /** YYYY-MM-DD: the first day it counts. Earlier days are never asked about. */
   since: string;
   log: Record<string, 0 | 1>;
+  /** A daily check: shown as a checkbox inside the day. Ticked is 1 in the log; a day without an entry just wasn't ticked. */
+  daily?: boolean;
 }
 
 /** A fixed part of every day set aside for a meal ("lunch" from 12:00 to 14:00). */

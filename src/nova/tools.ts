@@ -7,7 +7,7 @@
  *   approve or skip in the Nova panel. Approved ones go through mutate(), so they sync and can be undone.
  */
 import { addDays, START, today } from '../dates';
-import { answer, best, mark as markDay, run, type Answer } from '../habits';
+import { answer, best, mark as markDay, MAX_CHECKS, run, type Answer } from '../habits';
 import { byTime, MAX_MEALS, mins } from '../meals';
 import { appsData, mailData, pulse } from '../remote';
 import { api, syncOn } from '../sync';
@@ -36,7 +36,7 @@ const ANSWER_TXT: Record<Answer, string> = { kept: 'kept', slipped: 'slipped', o
 /** One habit for Nova: where it stands and the last two weeks, a letter a day (K kept, S slipped, - no answer, . before it started). */
 const habitLine = (h: Habit, t: string) => {
   const days = Array.from({ length: 14 }, (_, i) => addDays(t, i - 13)).map((d) => (d < h.since ? '.' : { kept: 'K', slipped: 'S', open: '-' }[answer(h, d)])).join('');
-  return `[${h.id}] ${h.name} · since ${h.since} · ${run(h, t)} days in a row (longest ${best(h)}) · today: ${t < h.since ? 'not started' : ANSWER_TXT[answer(h, t)]} · last 14 days, oldest first: ${days}`;
+  return `[${h.id}] ${h.name}${h.daily ? ' (daily check: K = ticked, - = not ticked)' : ''} · since ${h.since} · ${run(h, t)} days in a row (longest ${best(h)}) · today: ${t < h.since ? 'not started' : ANSWER_TXT[answer(h, t)]} · last 14 days, oldest first: ${days}`;
 };
 
 export function agendaContext(s: State) {
@@ -127,7 +127,7 @@ BEING RIGHT (this matters more than sounding smooth)
 - Agenda items are short texts, often with a time and an emoji first, like "💪 18:00 gym". A day holds at most ${SLOTS} items.
 - Dates are YYYY-MM-DD. The agenda starts on ${START}.
 - Meal windows (in the data when the user has them) are the same every day and stay free: don't put a timed item inside one unless the user asks for that time. If they do, do it and say in a few words that it sits in that window. set_meal_window changes one.
-- Habits are answered once a day: kept or slipped. Record a day with mark_habit only from what the user tells you about that day; never assume a day was kept. A slip gets recorded plainly, with no lecture and no pep talk.
+- Habits are answered once a day: kept or slipped. Record a day with mark_habit only from what the user tells you about that day; never assume a day was kept. A slip gets recorded plainly, with no lecture and no pep talk. A habit marked as a daily check is a checkbox inside the day: kept ticks it, clear unticks it.
 
 OUTSIDE THE AGENDA (only when these tools are listed)
 - The user's mailbox: inbox, read_email, search_email. Their own apps on DigitalOcean and other watched addresses: apps_status, app_logs, app_history. The data below says in a line how both are doing; call the tool before giving details.
@@ -410,7 +410,7 @@ const COLLS: Record<string, Coll> = {
   },
   habits: {
     label: 'habit', required: ['name'],
-    fields: { name: 's', since: 'd' }, // the answers themselves go through mark_habit
+    fields: { name: 's', since: 'd', daily: 'b' }, // the answers themselves go through mark_habit
     defaults: { since: today() },
     list: (s) => s.habits as unknown as Json[], name: (x) => String(x.name),
   },
@@ -464,6 +464,7 @@ const LIST_TOOLS: WriteTool[] = [
       if (cname === 'birthdays') { const m = (changes.month ?? existing?.month) as number, d = (changes.day ?? existing?.day) as number; if (m < 1 || m > 12 || d < 1 || d > 31) fail('month/day out of range'); }
       if (cname === 'trips' && String(changes.to ?? existing?.to) < String(changes.from ?? existing?.from)) fail('trip ends before it starts');
       if (cname === 'habits' && !existing && s.habits.length >= MAX_HABITS) fail(`that is the most habits the app tracks (${MAX_HABITS})`);
+      if (cname === 'habits' && changes.daily === true && s.habits.filter((h) => h.daily && h.id !== id).length >= MAX_CHECKS) fail(`that is the most daily checks a day holds (${MAX_CHECKS})`);
       if (!Object.keys(changes).length) fail('nothing to change');
       const lines: [string, string][] = existing
         ? Object.entries(changes).filter(([f, v]) => JSON.stringify(existing[f]) !== JSON.stringify(v)).map(([f, v]) => [f, `${fmt(existing[f])} → ${fmt(v)}`])

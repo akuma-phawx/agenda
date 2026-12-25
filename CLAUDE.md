@@ -16,7 +16,7 @@ Repo: `akuma-phawx/agenda`. Live on DigitalOcean App Platform (static site `web`
 
 ## Where things are
 
-The places: today · agenda · inbox · apps · life (habits, goals, money, travel, house, settings).
+The places: today · agenda · inbox · apps · life (habits, goals, money, travel, house, settings). Daily checks (habits with `daily: true`, five at most) are checkboxes inside each day.
 
 | | |
 | --- | --- |

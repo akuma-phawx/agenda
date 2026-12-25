@@ -40,7 +40,7 @@ with sync_playwright() as p:
 
     print('2. the version before opens, and ticks off an item')
     old = device(OLD)
-    check(old.locator('.habit-row').count() == 0, 'it knows nothing about habits (as expected)')
+    print('  the version before shows', old.locator('.habit-row').count(), 'habits and', old.locator('.check-row').count(), 'daily checks')   # depends on which version that is
     lo = until(lambda: stored(old), 'the old version to store what it pulled')
     check(diff(lo.get('habits'), s1['habits']) == [], 'but it keeps them in what it stores')
     check(diff(lo['settings'].get('meals'), s1['settings']['meals']) == [], 'and the meal windows')

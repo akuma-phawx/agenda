@@ -81,6 +81,10 @@ profile = {'answers': {'me.name': 'Alex', 'me.home': 'Amsterdam, since 2023', 'n
 def habit(name, since, slips=(), unanswered=()):
     return {'id': gid(), 'name': name, 'since': D(since), 'log': {D(n): (0 if n in slips else 1) for n in range(since, 0) if n not in unanswered}}
 habits = [habit('no alcohol', -33, slips=(-27, -13), unanswered=(-5,)), habit('read 20 minutes', -9, slips=(-4,))]
+# Daily checks: ticked (1) or no entry at all.
+def daily(name, since, skipped=()):
+    h = habit(name, since, unanswered=skipped); h['daily'] = True; return h
+habits += [daily('grow a little', -12, skipped=(-9, -4)), daily('Russian', -12, skipped=(-7,)), daily('good money day', -12, skipped=(-8, -2, -1)), daily('clean and fresh', -12)]
 # One thing planned inside the lunch window, so the mark for that shows somewhere.
 days[D(1)]['slots'][4] = S('📦 12:30 pick up parcel')
 

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { del, get, set } from 'idb-keyval';
 import { addDays, parse, START, today } from './dates';
-import { mark as markDay, openDays, type Answer } from './habits';
+import { mark as markDay, MAX_CHECKS, openDays, type Answer } from './habits';
 import { DEFAULT_MEALS, validMeal } from './meals';
 import { SLOTS, type Day, type Habit, type MarkKind, type Meal, type Slot, type State, type Status } from './types';
 
@@ -543,13 +543,15 @@ export const moveItemTo = (from: string, i: number, to: string, before: number |
 // ---------------------------------------------------------------- habits
 
 export const MAX_HABITS = 12;
+/** Is there room for another daily check? */
+export const checksLeft = (s: State = state) => s.habits.filter((h) => h.daily).length < MAX_CHECKS;
 
 /** Start tracking something. Returns its id, or null when the list is full or the name is empty. */
-export const addHabit = (name: string, since = today()): string | null => {
+export const addHabit = (name: string, since = today(), daily = false): string | null => {
   const n = name.trim().slice(0, 60);
-  if (!n || state.habits.length >= MAX_HABITS) return null;
+  if (!n || state.habits.length >= MAX_HABITS || (daily && !checksLeft())) return null;
   const id = uid();
-  mutate((s) => { s.habits.push({ id, name: n, since, log: {} }); }, `tracking “${n}”`);
+  mutate((s) => { s.habits.push({ id, name: n, since, log: {}, ...(daily ? { daily: true } : {}) }); }, `tracking “${n}”`);
   return id;
 };
 

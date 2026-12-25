@@ -1,7 +1,8 @@
 // Habits and meal windows on the server: the same arithmetic as the app (src/habits.ts and src/meals.ts), for the
 // evening reminder, the meal reminders and the Claude connector. test/unit.test.mjs holds the two copies together.
 //
-// A habit is { id, name, since, log }: one entry in `log` per answered day (1 = kept it, 0 = slipped). A habit's name
+// A habit is { id, name, since, log, daily? }: one entry in `log` per answered day (1 = kept it, 0 = slipped). `daily`
+// makes it a checkbox inside the day: 1 = ticked, no entry = not ticked. A habit's name
 // is the user's own and private: it goes to the app, to Nova and to the connector, never into a notification.
 
 const DAY = 86_400_000;
@@ -45,14 +46,20 @@ export function mark(h, date, to) {
   return { ...h, log, since: to !== 'open' && date < h.since ? date : h.since };
 }
 
-/** Habits that ask about a day and have no answer for it yet. */
-export const unanswered = (habits, date) => (Array.isArray(habits) ? habits : []).filter((h) => h && typeof h.since === 'string' && date >= h.since && answer(h, date) === 'open');
+/** Habits that ask about a day and have no answer for it yet. Daily checks don't ask: they are ticked or they aren't. */
+export const unanswered = (habits, date) => (Array.isArray(habits) ? habits : []).filter((h) => h && !h.daily && typeof h.since === 'string' && date >= h.since && answer(h, date) === 'open');
+
+/** At most this many daily checks, like the five things a day. */
+export const MAX_CHECKS = 5;
+
+/** The daily checks that belong to a day. */
+export const checksOn = (habits, date) => (Array.isArray(habits) ? habits : []).filter((h) => h && h.daily && typeof h.since === 'string' && date >= h.since);
 
 /** A habit as the connector shows it: where it stands, and the last two weeks day by day. */
 export function habitView(h, today) {
   const recent = {};
   for (let i = 13; i >= 0; i--) { const d = shift(today, -i); if (d >= h.since) recent[d] = answer(h, d); }
-  return { id: h.id, name: h.name, since: h.since, daysInARow: run(h, today), longestRun: best(h), today: today < h.since ? 'not started' : answer(h, today), daysWithoutAnAnswer: openDays(h, today).length, last14Days: recent };
+  return { id: h.id, name: h.name, ...(h.daily ? { daily: true } : {}), since: h.since, daysInARow: run(h, today), longestRun: best(h), today: today < h.since ? 'not started' : answer(h, today), daysWithoutAnAnswer: openDays(h, today).length, last14Days: recent };
 }
 
 // ---------- meal windows ----------

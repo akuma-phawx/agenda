@@ -215,6 +215,20 @@ A habit is something you answer once a day: **kept it**, or **slipped**. "No alc
 
 <img src="docs/screenshots/nova-habit.png" width="300" alt="Nova asking to record today's answer for a habit">
 
+### Daily checks
+
+Up to **five** checkboxes that sit inside every day, under its five things: what you want to have worked on each day, like "Russian" or "a good money day".
+
+<img src="docs/screenshots/daily-checks.png" width="300" alt="Today: four daily checks under the day's list, one ticked">
+
+- **Tick the row** when it's done, tap again to take it back. The number on the right is the days in a row.
+- **Earlier days** in the week show a dot per check. Tap them to open the day and tick what you forgot. Future days show none.
+- **Add one** under life → habits → plus, with *a checkbox in my day* switched on. Each one has its month there, like any habit, and its pencil to rename or delete it.
+- **Not ticked is just not ticked.** There is no "slipped", and nothing asks about earlier days. The evening check-in counts what isn't ticked yet, never by name.
+- **Nova and Claude** can add, tick and untick them.
+
+A daily check is stored as a habit with `daily: true`, so an older version of the app shows it as an ordinary habit and keeps its history.
+
 ### Meal windows
 
 The parts of every day set aside for eating. They start as **breakfast 08:00–09:00, lunch 12:00–14:00 and dinner 20:00–21:00**.
@@ -233,7 +247,7 @@ Both are part of your data like everything else: they sync, they are in every ba
 
 | Place | What it does |
 | --- | --- |
-| **today** | The **day arc** (the 24 hours, the time now, each timed item as a star, the meal windows, five pips for the five slots), the meal windows by name, today's card and the **habits** check-in. **Needs you** gathers everything waiting in one list: an app that's down or a failed deploy, mail that needs you, things left unmarked from last week, birthdays this week, the week and month reviews when it's their time, a backup that's due, and what Nova noticed. Then Nova's briefing, tomorrow, the weigh-in with a goal line, the streak, what's coming up and your goals due next. |
+| **today** | The **day arc** (the 24 hours, the time now, each timed item as a star, the meal windows, five pips for the five slots), the meal windows by name, today's card with its **daily checks**, and the **habits** check-in. **Needs you** gathers everything waiting in one list: an app that's down or a failed deploy, mail that needs you, things left unmarked from last week, birthdays this week, the week and month reviews when it's their time, a backup that's due, and what Nova noticed. Then Nova's briefing, tomorrow, the weigh-in with a goal line, the streak, what's coming up and your goals due next. |
 | **agenda** | **Week** view (cards per day), **month** view (calendar grid) and **year** heatmap. Swipe left/right or use prev / this / next. Tap a day to edit it. In month view, **tap sets** marks days off, on-call days or holidays with one tap each. **Search** finds any item across the year. |
 | **inbox** | Your mail, sorted by what needs you. See [Inbox](#inbox). |
 | **apps** | Your apps: live or not, deploys, uptime, logs. See [Apps: mission control](#apps-mission-control). |

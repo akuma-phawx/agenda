@@ -19,7 +19,7 @@
 import crypto from 'node:crypto';
 import * as webpush from 'web-push';
 import { addDays, buildIcs, dayItems, daySummary, localNow, TZ, weekSummary } from './agenda.mjs';
-import { mealsOf, mins as mealMins, unanswered } from './habits.mjs';
+import { answer, checksOn, mealsOf, mins as mealMins, unanswered } from './habits.mjs';
 import { morningBriefing, novaWrites, quickAnswer } from './brief.mjs';
 import { allowed as novaAllowed } from './nova.mjs';
 
@@ -167,6 +167,9 @@ export function jobsFor(s, prefs, now) {
     const open = items.filter((x) => x.status === 'pending');
     const habits = unanswered(s.habits, now.date).length;
     const habitsTxt = habits ? `${habits === 1 ? 'One habit is' : `${habits} habits are`} still to answer.` : '';
+    const checks = checksOn(s.habits, now.date).filter((h) => answer(h, now.date) !== 'kept').length;
+    const checksTxt = checks ? `${checks} daily check${checks === 1 ? '' : 's'} not ticked yet.` : '';
+    const alsoTxt = [habitsTxt, checksTxt].filter(Boolean).join(' ');
     const chat = novaChatOn(s); // off: the same reminder, but it opens today's list instead of a conversation
     const still = `Still open: ${open.slice(0, 3).map((x) => x.t ? x.t.rest || x.text : x.text).join(', ')}${open.length > 3 ? ` +${open.length - 3}` : ''}.`;
     if (items.length) jobs.push({
@@ -174,9 +177,10 @@ export function jobsFor(s, prefs, now) {
       title: open.length ? '🌙 How did today go?' : '👑 Everything done today',
       body: (open.length
         ? `${still} ${chat ? 'Tap to check in with Nova.' : 'Tap to tick them off.'}`
-        : chat ? 'Tap to tell Nova how it went.' : 'Nothing planned is left open.') + (habitsTxt ? ` ${habitsTxt}` : ''),
+        : chat ? 'Tap to tell Nova how it went.' : 'Nothing planned is left open.') + (alsoTxt ? ` ${alsoTxt}` : ''),
     });
-    else if (habits) jobs.push({ key: `evening|${now.date}`, kind: 'evening', tag: `evening-${now.date}`, url: './?open=habits', title: '🌙 How did today go?', body: `${habitsTxt} Tap to answer.` });
+    else if (habits) jobs.push({ key: `evening|${now.date}`, kind: 'evening', tag: `evening-${now.date}`, url: './?open=habits', title: '🌙 How did today go?', body: `${alsoTxt} Tap to answer.` });
+    else if (checks) jobs.push({ key: `evening|${now.date}`, kind: 'evening', tag: `evening-${now.date}`, url: './', title: '🌙 How did today go?', body: `${checksTxt} Tap to tick them.` });
   }
   if (p.meals) {
     for (const m of mealsOf(s)) {

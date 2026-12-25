@@ -650,6 +650,16 @@ test('the connector: habits and meal windows, and nothing else is touched', { sk
   const view = (await call('get_section', { section: 'habits' })).data;
   assert.deepEqual(view.map((x) => [x.name, x.daysInARow, x.last14Days[dayBefore]]), [['no alcohol', 1, 'kept']]);
 
+  // daily checks: five at most, ticked and unticked like any habit, and gone again without touching the habit
+  const checks = [];
+  for (let n = 1; n <= 5; n++) checks.push((await call('save_item', { list: 'habits', item: { name: `check ${n}`, daily: true } })).data.now);
+  assert.match((await call('save_item', { list: 'habits', item: { name: 'one more', daily: true } })).data, /5 daily checks at most/);
+  assert.equal((await call('save_item', { list: 'habits', item: { name: 'odd', daily: 'yes' } })).ok, false);
+  assert.equal((await call('save_item', { list: 'habits', item: { id: checks[0].id, name: 'renamed' } })).data.now.daily, true);
+  assert.equal((await call('mark_habit', { habit: checks[1].id, state: 'kept' })).data.now.today, 'kept');
+  assert.equal((await call('mark_habit', { habit: checks[1].id, state: 'clear' })).data.now.today, 'open');
+  for (const c of checks) assert.equal((await call('delete_item', { list: 'habits', id: c.id })).ok, true);
+
   // meal windows: moving one writes the full list, starting from the standard ones
   let meals = (await call('set_meal_window', { name: 'Dinner', from: '19:30', to: '20:30' })).data.now;
   assert.deepEqual(meals.map((m) => `${m.name} ${m.from}-${m.to}`), ['breakfast 08:00-09:00', 'lunch 12:00-14:00', 'dinner 19:30-20:30']);
