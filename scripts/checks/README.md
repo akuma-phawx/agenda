@@ -30,6 +30,7 @@ npm run dev -- --host 127.0.0.1 --port 5173       # in another terminal, from th
 | `update.py` | a device updating to this version does not undo what another device already chose | both builds; port 5174 free |
 | `nova_chat.py` | with Nova's chat switched off, nothing opens a conversation or calls Claude, and it comes back | |
 | `nova_tools.py` | Nova's tools for habits and meal windows, through their approval cards | |
+| `daily_checks.py` | daily checks tick and untick inside the day, on earlier days too, reach the server, and stop at five | |
 | `item_text.py` | an item typed one key at a time keeps its spaces, with a time and without one, in the box and in what is saved | |
 
 The version before, for `two_versions.py` and `update.py`:

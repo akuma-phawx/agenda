@@ -21,7 +21,7 @@
 
 import crypto from 'node:crypto';
 import { TZ, localNow, addDays, timeOf } from './agenda.mjs';
-import { answer as habitAnswer, DEFAULT_MEALS, habitView, mark as markHabit, MAX_MEALS, mealsOf, mins as mealMins, validMeal } from './habits.mjs';
+import { answer as habitAnswer, DEFAULT_MEALS, habitView, mark as markHabit, MAX_CHECKS, MAX_MEALS, mealsOf, mins as mealMins, validMeal } from './habits.mjs';
 import { appLogs, appsText, findApp } from './apps.mjs';
 import { actionText, historyText } from './appops.mjs';
 import { act, draftNew, draftReply, inboxText, messageText, searchMail } from './mail.mjs';
@@ -411,6 +411,7 @@ const LISTS = {
     check: (x) => {
       if (!x.name?.trim()) fail('a habit needs a name');
       needDate(x.since, 'since');
+      if (x.daily != null && typeof x.daily !== 'boolean') fail('daily is true or false');
     },
     max: 12,
   },
@@ -482,7 +483,7 @@ const TOOLS = [
         house: { price: h.price, mortgage: h.mortgage, total: h.total, myMoney: h.myMoney, gap: h.gap },
         money: (({ salary, leftAfterGroups }) => ({ salary, leftAfterGroups }))(budgetView(s.budget || {})),
         mealWindows: mealsOf(s).map((m) => `${m.name} ${m.from}–${m.to}`),
-        habits: (s.habits || []).map((h) => (({ id, name, daysInARow, today }) => ({ id, name, daysInARow, today }))(habitView(h, t))),
+        habits: (s.habits || []).map((h) => (({ id, name, daily, daysInARow, today }) => ({ id, name, ...(daily ? { daily } : {}), daysInARow, today }))(habitView(h, t))),
         sections: SECTIONS,
         notes: 'Days have 5 slots; items with a time ("19:30 …") are kept in time order. Statuses: pending, done, missed. Use get_section for full lists and ids. Meal windows are the same every day: keep them free when planning unless the user asks for that time.',
       };
@@ -654,7 +655,7 @@ const TOOLS = [
       'trips {from, to, country code like "jp", cities, note}',
       'house_items {name, amount, note} or {name, calc down|deposit|tax|buffer} for the auto ones; position puts it at that place in the list',
       'budget_items {name, amount, note} and group_id (group id or name)',
-      'habits {name, since}: something answered once a day. The answers themselves go through mark_habit.',
+      'habits {name, since, daily?}: something answered once a day. With daily: true it is a daily check, a checkbox inside the day (5 at most): kept = ticked, no answer = not ticked. The answers themselves go through mark_habit.',
     ].join('\n'),
     inputSchema: obj({
       list: str('which list', { enum: Object.keys(LISTS) }),
@@ -675,6 +676,7 @@ const TOOLS = [
       const next = i >= 0 ? { ...arr[i], ...input } : L.make(input);
       for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k];
       L.check(next);
+      if (a.list === 'habits' && next.daily && arr.filter((h) => h.daily && h.id !== next.id).length >= MAX_CHECKS) fail(`a day holds ${MAX_CHECKS} daily checks at most`);
       if (i >= 0) arr.splice(i, 1);
       const at = a.position ? Math.max(0, Math.min(arr.length, Number(a.position) - 1)) : i >= 0 ? i : arr.length;
       arr.splice(at, 0, next);
@@ -741,7 +743,7 @@ const TOOLS = [
   },
   {
     name: 'mark_habit',
-    description: 'Record one day of a habit: kept, slipped, or clear (take the answer away). habit is its id or name (see get_section habits); date is today when left out. Only from what the user said about that day: never assume a day was kept.',
+    description: 'Record one day of a habit: kept, slipped, or clear (take the answer away). For a daily check (daily: true) kept ticks it and clear unticks it. habit is its id or name (see get_section habits); date is today when left out. Only from what the user said about that day: never assume a day was kept.',
     inputSchema: obj({ habit: str('the habit id or name'), state: str('kept, slipped or clear', { enum: ['kept', 'slipped', 'clear'] }), date: str('YYYY-MM-DD, today when left out') }, ['habit', 'state']),
     write: true,
     run: (s, a) => {

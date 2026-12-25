@@ -165,3 +165,11 @@
 @media (min-width: 1500px) {
   .app { margin-left: calc(var(--side-w) + (100vw - var(--side-w) - 1360px) / 2); }
 }
+
+/* daily checks in the narrow week columns */
+@media (min-width: 900px) {
+  .week-grid .checks-top, .week-grid .check-dots { padding-inline: 4px; }
+  .week-grid .check-row { grid-template-columns: 20px minmax(0, 1fr); gap: 8px; min-height: 40px; padding-inline: 4px; font-size: 13.5px; }
+  .week-grid .check-box { width: 20px; height: 20px; border-radius: 6px; font-size: 13px; }
+  .week-grid .check-run { display: none; }
+}

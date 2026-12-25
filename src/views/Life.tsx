@@ -54,7 +54,7 @@ export function Life() {
   const have = Math.min(1, need ? h.myMoney / need : 0);
 
   // habits
-  const habits = s.habits.filter((x) => t >= x.since);
+  const habits = s.habits.filter((x) => t >= x.since).sort((a, b) => Number(!!a.daily) - Number(!!b.daily));
   const lead = habits[0];
   const leadRun = lead ? run(lead, t) : 0;
   const stillOpen = unanswered(s.habits, t).length;

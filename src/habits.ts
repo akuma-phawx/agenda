@@ -73,5 +73,11 @@ export const nextAnswer = (a: Answer): Answer => (a === 'open' ? 'kept' : a === 
 /** "12 days in a row", "1 day in a row". */
 export const runText = (n: number) => `${n} day${n === 1 ? '' : 's'} in a row`;
 
-/** Habits that ask about a day and have no answer for it yet. */
-export const unanswered = (habits: Habit[], date: string) => habits.filter((h) => date >= h.since && answer(h, date) === 'open');
+/** Habits that ask about a day and have no answer for it yet. Daily checks don't ask: they are ticked or they aren't. */
+export const unanswered = (habits: Habit[], date: string) => habits.filter((h) => !h.daily && date >= h.since && answer(h, date) === 'open');
+
+/** At most this many daily checks, like the five things a day. */
+export const MAX_CHECKS = 5;
+
+/** The daily checks that belong to a day. */
+export const checksOn = (habits: Habit[], date: string) => habits.filter((h) => h.daily && date >= h.since);

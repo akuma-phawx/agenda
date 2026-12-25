@@ -11,6 +11,7 @@ import { Image as ImageIcon } from 'lucide-react';
 import { ArrowRight, Cake, ChartColumn, ChevronLeft, ChevronRight, CircleSlash, Flame, GROUP_ICON, Ic, MapPin, MARK_ICON, Plus, Scale, Search as SearchI, StatusIcon, CalendarDays as CalendarDaysIcon } from '../icons';
 import type { Day, MarkKind, Slot, State, Status } from '../types';
 import { DayEditor } from './DayEditor';
+import { DailyChecks, DailyDots } from './Habits';
 import { Flag } from '../flags';
 import { birthdaysOn, turns } from '../birthdays';
 import { MonthReview } from './Review';
@@ -181,6 +182,7 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
             </li>
           )}
         </ul>
+        {isToday ? <DailyChecks s={s} date={date} /> : isPast && <DailyDots s={s} date={date} onOpen={() => onOpen(date)} />}
     </li>
   );
 }

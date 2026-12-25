@@ -5,15 +5,16 @@
 import { useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { addMonths, fmtMonth, fmtShort, monthKey, parse, today } from '../dates';
-import { answer, best, monthTally, nextAnswer, openDays, run, runText } from '../habits';
+import { answer, best, checksOn, MAX_CHECKS, monthTally, nextAnswer, openDays, run, runText } from '../habits';
 import { Check, ChevronLeft, ChevronRight, Ic, Plus, Trash2 } from '../icons';
 import { goTo } from '../nav';
-import { addHabit, keepOpenDays, markHabit, MAX_HABITS, removeHabit, saveHabit, useApp } from '../store';
+import { addHabit, checksLeft, keepOpenDays, markHabit, MAX_HABITS, removeHabit, saveHabit, useApp } from '../store';
 import type { Habit, State } from '../types';
 import { Sheet } from '../ui';
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const WORD = { kept: 'kept', slipped: 'slipped', open: 'no answer' } as const;
+const CHECK_WORD = { kept: 'done', slipped: 'not done', open: 'not done' } as const;
 const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
 
 export function Habits() {
@@ -52,9 +53,10 @@ export function Habits() {
 function HabitCard({ h, t, onEdit }: { h: Habit; t: string; onEdit: () => void }) {
   const thisMonth = monthKey(t);
   const [month, setMonth] = useState(thisMonth);
+  const word = h.daily ? CHECK_WORD : WORD;
   const n = run(h, t), top = best(h), tally = monthTally(h, month, t);
   const now = answer(h, t);
-  const open = openDays(h, t);
+  const open = h.daily ? [] : openDays(h, t); // a check left unticked is an answer, not a question
   const started = t >= h.since;
 
   // the month as a grid, Monday first
@@ -80,7 +82,8 @@ function HabitCard({ h, t, onEdit }: { h: Habit; t: string; onEdit: () => void }
         <span className="habit-best">longest<b>{days(top)}</b></span>
       </div>
 
-      {started && now === 'open' && (
+      {started && h.daily && <DailyRow h={h} date={t} label="today" />}
+      {started && !h.daily && now === 'open' && (
         <div className="habit-ask">
           <span>today</span>
           <button className="btn primary" onClick={() => markHabit(h.id, t, 'kept')}><Ic i={Check} />kept it</button>
@@ -92,7 +95,7 @@ function HabitCard({ h, t, onEdit }: { h: Habit; t: string; onEdit: () => void }
         <button className="btn sm icon" onClick={() => setMonth(addMonths(month, -1))} disabled={month <= addMonths(thisMonth, -24)} aria-label="Earlier month"><Ic i={ChevronLeft} /></button>
         <span className="habit-month-name">{fmtMonth(month).toLowerCase()}</span>
         <button className="btn sm icon" onClick={() => setMonth(addMonths(month, 1))} disabled={month >= thisMonth} aria-label="Later month"><Ic i={ChevronRight} /></button>
-        <span className="habit-tally">{tally.days ? <><b>{tally.kept}</b> of {tally.days} kept</> : 'not counted'}</span>
+        <span className="habit-tally">{tally.days ? <><b>{tally.kept}</b> of {tally.days} {h.daily ? 'done' : 'kept'}</> : 'not counted'}</span>
       </div>
 
       <div className="cal7" role="group" aria-label={`${h.name}, ${fmtMonth(month)}`}>
@@ -101,10 +104,10 @@ function HabitCard({ h, t, onEdit }: { h: Habit; t: string; onEdit: () => void }
           if (!d) return <span key={`gap${i}`} />;
           const a = answer(h, d);
           const state = d > t ? 'future' : d < h.since ? 'before' : a;
-          const to = nextAnswer(d < h.since ? 'open' : a);
+          const to = h.daily ? (state === 'kept' ? 'open' : 'kept') : nextAnswer(d < h.since ? 'open' : a);
           return (
             <button key={d} className={`hday ${state}${d === t ? ' today' : ''}`} disabled={d > t}
-              aria-label={`${fmtShort(d)}: ${d > t ? 'not here yet' : d < h.since ? 'before the start' : WORD[a]}${d > t ? '' : `. Tap for ${WORD[to]}.`}`}
+              aria-label={`${fmtShort(d)}: ${d > t ? 'not here yet' : d < h.since ? 'before the start' : word[a]}${d > t ? '' : `. Tap for ${word[to]}.`}`}
               onClick={() => markHabit(h.id, d, to)}>
               <span>{Number(d.slice(8))}</span>
             </button>
@@ -113,7 +116,7 @@ function HabitCard({ h, t, onEdit }: { h: Habit; t: string; onEdit: () => void }
       </div>
 
       <div className="habit-key" aria-hidden="true">
-        <span><i className="kept" />kept</span><span><i className="slipped" />slipped</span><span><i className="open" />no answer</span>
+        <span><i className="kept" />{word.kept}</span>{!h.daily && <span><i className="slipped" />slipped</span>}<span><i className="open" />{word.open}</span>
         <span className="habit-key-tip">tap a day to change it</span>
       </div>
 
@@ -132,12 +135,14 @@ function HabitSheet({ habit, isNew, onClose }: { habit: Habit | null; isNew: boo
   const t = today();
   const [name, setName] = useState(habit?.name ?? '');
   const [since, setSince] = useState(habit?.since ?? t);
+  const room = checksLeft();
+  const [daily, setDaily] = useState(false);
   const ok = name.trim().length > 0 && /^\d{4}-\d{2}-\d{2}$/.test(since);
   if (!isNew && !habit) return null; // deleted while the sheet was open
 
   const save = () => {
     if (!ok) return;
-    if (habit) saveHabit(habit.id, { name, since }); else addHabit(name, since);
+    if (habit) saveHabit(habit.id, { name, since }); else addHabit(name, since, daily && room);
     onClose();
   };
 
@@ -148,6 +153,12 @@ function HabitSheet({ habit, isNew, onClose }: { habit: Habit | null; isNew: boo
           <span className="label">what a good day is</span>
           <input className="input" value={name} maxLength={60} autoFocus={isNew} onChange={(e) => setName(e.target.value)} placeholder="no alcohol" />
         </label>
+        {isNew && (
+          <label className="toggle-line switch-line">
+            <span><span className="switch-text">a checkbox in my day</span><small className="hint">{room ? 'Tick it when it’s done. No “slipped”, no questions about earlier days.' : `Your day already has ${MAX_CHECKS} checks, the most it holds.`}</small></span>
+            <input type="checkbox" checked={daily && room} disabled={!room} onChange={(e) => setDaily(e.target.checked)} />
+          </label>
+        )}
         <label className="field">
           <span className="label">counts from</span>
           <input className="input" type="date" value={since} onChange={(e) => setSince(e.target.value)} />
@@ -167,10 +178,49 @@ function HabitSheet({ habit, isNew, onClose }: { habit: Habit | null; isNew: boo
   );
 }
 
+/** One daily check: the whole row is the checkbox. */
+function DailyRow({ h, date, label }: { h: Habit; date: string; label?: string }) {
+  const on = answer(h, date) === 'kept';
+  const n = run(h, date);
+  return (
+    <button className={`check-row${on ? ' on' : ''}`} role="checkbox" aria-checked={on} aria-label={h.name} onClick={() => markHabit(h.id, date, on ? 'open' : 'kept')}>
+      <span className="check-box" aria-hidden="true">{on && <Ic i={Check} />}</span>
+      <span className="check-name">{label ?? h.name}</span>
+      {!label && n > 1 && <span className="check-run" aria-hidden="true">{n} days</span>}
+    </button>
+  );
+}
+
+/** The daily checks inside a day, under its five things: tick what you did. */
+export function DailyChecks({ s, date }: { s: State; date: string }) {
+  const list = checksOn(s.habits, date);
+  if (!list.length) return null;
+  const done = list.filter((h) => answer(h, date) === 'kept').length;
+  return (
+    <section className="checks" aria-label="every day">
+      <div className="checks-top"><span>every day</span><span className={done === list.length ? 'all' : ''}>{done}/{list.length}</span></div>
+      {list.map((h) => <DailyRow key={h.id} h={h} date={date} />)}
+    </section>
+  );
+}
+
+/** An earlier day's checks at a glance. Tapping opens the day, where they can still be ticked. */
+export function DailyDots({ s, date, onOpen }: { s: State; date: string; onOpen: () => void }) {
+  const list = checksOn(s.habits, date);
+  if (!list.length) return null;
+  const done = list.filter((h) => answer(h, date) === 'kept').length;
+  return (
+    <button className="check-dots" onClick={onOpen} aria-label={`every day: ${done} of ${list.length} done. Open the day`}>
+      <span>every day</span>
+      <span className="dots" aria-hidden="true">{list.map((h) => <i key={h.id} className={answer(h, date) === 'kept' ? 'on' : ''} />)}</span>
+    </button>
+  );
+}
+
 /** Today's check-in on the Today screen: one row per habit, answered in one tap. */
 export function HabitsToday({ s }: { s: State }) {
   const t = today();
-  const list = s.habits.filter((h) => t >= h.since);
+  const list = s.habits.filter((h) => !h.daily && t >= h.since);
   if (!list.length) return null;
   const earlier = list.reduce((a, h) => a + openDays(h, t).length, 0);
   return (

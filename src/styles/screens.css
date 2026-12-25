@@ -353,3 +353,20 @@
 .habit-said .ic { font-size: 14px; }
 .habit-more { display: inline-flex; align-items: center; gap: 4px; margin-top: 10px; padding: 4px 0; border: 0; background: none; color: var(--muted); font: 450 13.5px var(--sans); }
 .habit-more .ic { font-size: 15px; color: var(--faint); }
+
+/* ------------------------------------------------------------ daily checks: checkboxes inside the day */
+
+.checks { display: flex; flex-direction: column; margin-top: 8px; }
+.checks-top { display: flex; justify-content: space-between; padding: 0 12px 4px 4px; font-size: 13px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.checks-top .all { color: var(--accent); font-weight: 600; }
+.check-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 6px 12px 6px 4px; border: 0; background: none; color: var(--text); text-align: left; font: 500 16px/1.35 var(--sans); }
+.check-row:active .check-box { transform: scale(0.88); }
+.check-box { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; border: 1.5px solid color-mix(in srgb, var(--muted) 60%, transparent); font-size: 15px; transition: background 0.15s, border-color 0.15s, transform 0.15s; }
+.check-row.on .check-box { background: var(--accent); border-color: var(--accent); color: #0b0713; }
+.check-row.on .check-name { color: var(--muted); }
+.check-name { overflow-wrap: anywhere; }
+.check-run { font-size: 13px; font-weight: 450; color: var(--faint); font-variant-numeric: tabular-nums; }
+.check-dots { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 34px; padding: 4px 12px 4px 4px; border: 0; background: none; color: var(--faint); font: 450 13px var(--sans); }
+.check-dots .dots { display: inline-flex; gap: 6px; }
+.check-dots i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--muted) 60%, transparent); }
+.check-dots i.on { background: var(--accent); border-color: var(--accent); }

@@ -8,7 +8,7 @@ import { appOf, deployOf, forecast, isPrivateAddress, priceApp, runningOf, safeU
 import { diagnose, errorLines, parseWhy } from '../why.mjs';
 import { dbName, throwaway } from './safe.mjs';
 import { buildMessage, cleanText, encodeHeader, guess, htmlToText, needsYou, parseTriage, partsOf, serverOf, snippetOf, withQuote } from '../mail.mjs';
-import { answer, best, DEFAULT_MEALS, habitView, mark, MAX_MEALS, mealAt, mealsOf, mins, openDays, run, shift, unanswered, validMeal } from '../habits.mjs';
+import { answer, best, checksOn, DEFAULT_MEALS, habitView, mark, MAX_MEALS, mealAt, mealsOf, mins, openDays, run, shift, unanswered, validMeal } from '../habits.mjs';
 import { jobsFor, novaChatOn } from '../features.mjs';
 
 test('vault: a secret survives sealing, and only with the same key', () => {
@@ -371,6 +371,23 @@ test('meal windows: the standard ones, the user\'s own, and what does not count 
 const evening = { items: false, morning: null, weekly: false, evening: '21:00' };
 const at = (hhmm, date = '2026-12-22') => ({ date, mins: Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3)), weekday: 1 });
 const slot = (text, status = 'pending') => ({ text, status });
+
+test('daily checks: a tick is a kept day, nothing asks about them, and the evening counts what is not ticked', () => {
+  const t = '2027-01-03';
+  const a = { ...H('2027-01-01', { '2027-01-02': 1 }, 'something private', 'a'), daily: true };
+  const b = { ...H('2027-01-01', { [t]: 1 }, 'russian', 'b'), daily: true };
+  const later = { ...H('2027-02-01', {}, 'later', 'c'), daily: true };
+  assert.deepEqual(checksOn([a, b, later, H('2027-01-01', {})], t).map((h) => h.id), ['a', 'b']);
+  assert.deepEqual(checksOn(undefined, t), []);
+  assert.deepEqual(unanswered([a, b], t), []);
+  assert.equal(habitView(a, t).daily, true);
+  assert.equal('daily' in habitView(H('2027-01-01', {}), t), false);
+  assert.equal(mark(a, t, 'kept').daily, true, 'ticking keeps it a daily check');
+  const evening = { evening: '21:00' }, at = { date: t, mins: 21 * 60 + 1 };
+  const jobs = jobsFor({ days: {}, habits: [a, b, later] }, evening, at);
+  assert.deepEqual([jobs.length, jobs[0].body, jobs[0].url], [1, '1 daily check not ticked yet. Tap to tick them.', './']);
+  assert.deepEqual(jobsFor({ days: {}, habits: [b] }, evening, at), []);
+});
 
 test('the evening reminder counts the habits still to answer, and never names them', () => {
   const t = '2026-12-22';

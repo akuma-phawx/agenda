@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { addDays, fmtLong, fmtShort, START } from '../dates';
+import { addDays, fmtLong, fmtShort, START, today } from '../dates';
 import { getDay, hasMark, holdSort, isFilled, resortDay, timeOf, moveSlot, moveUnfinished, mutate, setKg, setKgSkip, unfinished, slotName, STATUS, toggleMark, updateDay, useApp } from '../store';
 import { SLOTS, type Status as SlotStatus } from '../types';
 import type { Day, Meal, Recurring, Slot, Status } from '../types';
@@ -8,6 +8,7 @@ import { codeToEmoji, COUNTRIES, countryName, emojiToCode, Flag } from '../flags
 import { birthdaysOn, turns } from '../birthdays';
 import { Repeat, Utensils } from 'lucide-react';
 import { clash } from '../meals';
+import { DailyChecks } from './Habits';
 import { daysTxt, newRule, RepeatEditor } from './Routines';
 import { ArrowRight, CalendarDays, Trash2, Cake, Check, ChevronLeft, ChevronRight, CircleSlash, Globe, Ic, MapPin, MARK_ICON, Scale, StatusIcon, X } from '../icons';
 
@@ -127,6 +128,7 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
             ]} />
         ))}
         <p className="faint mono" style={{ fontSize: 11, margin: 0 }}>max {SLOTS} things a day, sorted by time. changes save automatically.</p>
+        {date <= today() && <DailyChecks s={s} date={date} />}
       </div>
       {toast}
       {rule && <RepeatEditor rule={rule} onClose={() => setRule(null)} />}
