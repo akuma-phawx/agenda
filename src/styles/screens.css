@@ -370,3 +370,9 @@
 .check-dots .dots { display: inline-flex; gap: 6px; }
 .check-dots i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--muted) 60%, transparent); }
 .check-dots i.on { background: var(--accent); border-color: var(--accent); }
+
+/* ------------------------------------------------------------ money: the rule of thumb */
+
+.money-rule .amt { font-variant-numeric: tabular-nums; }
+.money-rule .pct { margin-right: 12px; font-size: 13px; color: var(--faint); }
+.money-rule-hint { margin: 10px 2px 0; }
