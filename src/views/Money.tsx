@@ -16,6 +16,23 @@ export const transfers = (b: Budget) => {
   return fixed.map((x) => (x.g.remainder ? { ...x, transfer: b.salary - others } : x));
 };
 
+/** The rule of thumb: how a month's salary should split. Fixed, and only ever shown: it moves nothing. */
+const RULE = [
+  { name: 'living', pct: 55, note: 'everything it costs to live' },
+  { name: 'guilt-free', pct: 5, note: 'spend it on anything' },
+  { name: 'short-term investing', pct: 20, note: 'a house, or something else soon' },
+  { name: 'long-term investing', pct: 20, note: 'the rest, for later' },
+];
+/** Each part in euros, to the cent. The last one takes the rest, so the parts always add up to the salary. */
+export const ruleOfThumb = (salary: number) => {
+  let rest = Math.round(salary * 100);
+  return RULE.map((r, i) => {
+    const cents = i === RULE.length - 1 ? rest : Math.round(salary * r.pct);
+    rest -= cents;
+    return { ...r, amount: cents / 100 };
+  });
+};
+
 /** Salary date for a month: payday, moved to Fri if Saturday, Mon if Sunday. */
 export const payDate = (mkey: string, payday: number) => {
   const d = parse(`${mkey}-${String(payday).padStart(2, '0')}`);
@@ -71,6 +88,22 @@ function Flow() {
           next salary {fmtShort(next)} · {inDays === 0 ? 'today' : `in ${inDays}d`} · moves to Fri/Mon on weekends
         </span>
       </div>
+
+      {b.salary > 0 && (
+        <>
+          <div className="section-title">rule of thumb</div>
+          <div className="card lines money-rule">
+            {ruleOfThumb(b.salary).map((r) => (
+              <div key={r.name} className="line">
+                <span className="nm">{r.name}</span>
+                <span className="amt"><span className="pct">{r.pct}%</span>{eur(r.amount)}</span>
+                <span className="nt">{r.note}</span>
+              </div>
+            ))}
+          </div>
+          <p className="hint money-rule-hint">What each month’s salary should split into. It follows the amount above and changes nothing else.</p>
+        </>
+      )}
 
         </div>
         <div>
