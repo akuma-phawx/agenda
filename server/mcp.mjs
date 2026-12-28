@@ -22,6 +22,7 @@
 import crypto from 'node:crypto';
 import { TZ, localNow, addDays, timeOf } from './agenda.mjs';
 import { answer as habitAnswer, DEFAULT_MEALS, habitView, mark as markHabit, MAX_CHECKS, MAX_MEALS, mealsOf, mins as mealMins, validMeal } from './habits.mjs';
+import { breakdown, RULE } from './rule.mjs';
 import { appLogs, appsText, findApp } from './apps.mjs';
 import { actionText, historyText } from './appops.mjs';
 import { act, draftNew, draftReply, inboxText, messageText, searchMail } from './mail.mjs';
@@ -337,13 +338,19 @@ function houseView(h) {
   };
 }
 
+/** The salary by category: what was planned, what goes there now, and what has no category yet. */
+function ruleView(b) {
+  const { parts, loose } = breakdown(b);
+  return { parts: parts.map(({ id, name, pct, target, actual }) => ({ id, name, percent: pct, planned: target, now: actual })), noCategory: loose };
+}
+
 function budgetView(b) {
   const groups = (b.groups || []).map((g) => {
     const sum = (g.items || []).reduce((a, it) => a + (Number(it.amount) || 0), 0);
     return { ...g, total: Math.round(sum * 100) / 100, ...(g.roundUp ? { transfer: Math.ceil(sum / 100) * 100 } : {}) };
   });
   const out = groups.filter((g) => !g.remainder).reduce((a, g) => a + (g.transfer ?? g.total), 0);
-  return { salary: b.salary, payday: b.payday, groups, leftAfterGroups: Math.round((b.salary - out) * 100) / 100 };
+  return { salary: b.salary, payday: b.payday, ...(b.rulePct ? { rulePct: b.rulePct } : {}), ...(b.leftRule ? { leftRule: b.leftRule } : {}), groups, leftAfterGroups: Math.round((b.salary - out) * 100) / 100, ruleOfThumb: ruleView(b) };
 }
 
 /** Lists of things with an id that save_item / delete_item work on. */
@@ -481,7 +488,7 @@ const TOOLS = [
         today: t, timeZone: TZ, days, birthdaysNext30Days: birthdays, upcomingTrips: trips,
         openGoals: (s.goals || []).filter((g) => g.status !== 'done').map((g) => ({ id: g.id, title: g.title, target: g.target, status: g.status, priority: g.priority })),
         house: { price: h.price, mortgage: h.mortgage, total: h.total, myMoney: h.myMoney, gap: h.gap },
-        money: (({ salary, leftAfterGroups }) => ({ salary, leftAfterGroups }))(budgetView(s.budget || {})),
+        money: (({ salary, leftAfterGroups, ruleOfThumb }) => ({ salary, leftAfterGroups, ruleOfThumb }))(budgetView(s.budget || {})),
         mealWindows: mealsOf(s).map((m) => `${m.name} ${m.from}–${m.to}`),
         habits: (s.habits || []).map((h) => (({ id, name, daily, daysInARow, today }) => ({ id, name, ...(daily ? { daily } : {}), daysInARow, today }))(habitView(h, t))),
         sections: SECTIONS,
@@ -728,7 +735,7 @@ const TOOLS = [
       if (a.section === 'budget') {
         if (!Array.isArray(v.groups)) fail('budget.groups must be a list');
         v = { ...v, groups: v.groups.map(({ total, transfer, ...g }) => g) };
-        delete v.leftAfterGroups;
+        delete v.leftAfterGroups; delete v.ruleOfThumb; // worked out, never stored
       }
       if (a.section === 'travel' && (!Array.isArray(v.trips) || typeof v.countries !== 'object')) fail('travel needs trips (list) and countries (object)');
       if (a.section === 'settings') {
@@ -783,6 +790,42 @@ const TOOLS = [
       if (k >= 0) meals[k] = { ...meals[k], from, to }; else meals.push({ id: uid(), name, from, to });
       s.settings.meals = meals;
       return { label: `${k >= 0 ? 'moved' : 'added'} the ${name} window: ${from}–${to}`, result: mealsOf(s) };
+    },
+  },
+  {
+    name: 'set_rule_of_thumb',
+    description: 'The rule of thumb for the salary (see get_section budget → ruleOfThumb): change the percentages, or say which category an account, one of its items, or the money left for spending counts under. Categories: living, free (guilt-free), short (short-term investing), long (long-term investing), or none to take it away. An item without its own category follows its account. It only changes how money is shown: amounts and transfers stay as they are.',
+    inputSchema: obj({
+      percentages: { type: 'object', description: 'all four, adding up to 100, e.g. { "living": 50, "free": 10, "short": 20, "long": 20 }' },
+      accounts: { type: 'object', description: 'account id or name → category, e.g. { "To ABN Savings": "short" }' },
+      items: { type: 'object', description: 'item id → category' },
+      left: str('category for what is left for spending', { enum: [...RULE.map((r) => r.id), 'none'] }),
+    }),
+    write: true,
+    run: (s, a) => {
+      const b = (s.budget ||= { salary: 0, payday: 25, groups: [] });
+      b.groups ||= [];
+      const cat = (v) => (v === 'none' ? undefined : RULE.some((r) => r.id === v) ? v : fail(`a category is ${RULE.map((r) => r.id).join(', ')} or none`));
+      const put = (x, v) => { const r = cat(v); if (r) x.rule = r; else delete x.rule; };
+      const did = [];
+      if (a.percentages != null) {
+        const p = a.percentages;
+        if (typeof p !== 'object' || Object.keys(p).length !== RULE.length || !RULE.every((r) => typeof p[r.id] === 'number' && p[r.id] >= 0)) fail(`percentages needs a number for each of ${RULE.map((r) => r.id).join(', ')}`);
+        if (Math.abs(RULE.reduce((n, r) => n + p[r.id], 0) - 100) > 0.005) fail('the percentages have to add up to 100');
+        b.rulePct = Object.fromEntries(RULE.map((r) => [r.id, p[r.id]]));
+        did.push(RULE.map((r) => p[r.id]).join('/'));
+      }
+      for (const [k, v] of Object.entries(a.accounts || {})) {
+        const g = b.groups.find((x) => x.id === k || x.name?.toLowerCase() === k.toLowerCase()) ?? fail(`no account "${k}". Accounts: ${b.groups.map((x) => x.name).join(', ')}`);
+        put(g, v); did.push(`${g.name}: ${v}`);
+      }
+      for (const [k, v] of Object.entries(a.items || {})) {
+        const it = b.groups.flatMap((g) => g.items || []).find((x) => x.id === k) ?? fail(`no budget item with id "${k}"`);
+        put(it, v); did.push(`${it.name}: ${v}`);
+      }
+      if (a.left != null) { const r = cat(a.left); if (r) b.leftRule = r; else delete b.leftRule; did.push(`left for spending: ${a.left}`); }
+      if (!did.length) fail('nothing to change');
+      return { label: `rule of thumb: ${did.join(', ')}`.slice(0, 200), result: ruleView(b) };
     },
   },
   // ---- outside the agenda: the mailbox and the user's own apps (these don't touch the agenda data) ----

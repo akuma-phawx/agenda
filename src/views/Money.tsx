@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { addMonths, fmtShort, iso, monthKey, parse, today } from '../dates';
 import { eur, mutate, uid, useApp } from '../store';
-import type { Budget, BudgetGroup, BudgetItem } from '../types';
+import { breakdown, percents, RULE } from '../rule';
+import type { Budget, BudgetGroup, BudgetItem, RuleId } from '../types';
 import { NumInput, Sheet } from '../ui';
-import { ArrowRight, Briefcase, Check, Ic, Plus, Settings, Wallet } from '../icons';
+import { ArrowRight, Briefcase, Check, ChevronRight, Ic, Plus, Settings, Wallet } from '../icons';
 
 const subtotal = (items: BudgetItem[]) => items.reduce((a, i) => a + (i.amount || 0), 0);
 
@@ -14,23 +15,6 @@ export const transfers = (b: Budget) => {
   });
   const others = fixed.filter((x) => !x.g.remainder).reduce((a, x) => a + x.transfer, 0);
   return fixed.map((x) => (x.g.remainder ? { ...x, transfer: b.salary - others } : x));
-};
-
-/** The rule of thumb: how a month's salary should split. Fixed, and only ever shown: it moves nothing. */
-const RULE = [
-  { name: 'living', pct: 55, note: 'everything it costs to live' },
-  { name: 'guilt-free', pct: 5, note: 'spend it on anything' },
-  { name: 'short-term investing', pct: 20, note: 'a house, or something else soon' },
-  { name: 'long-term investing', pct: 20, note: 'the rest, for later' },
-];
-/** Each part in euros, to the cent. The last one takes the rest, so the parts always add up to the salary. */
-export const ruleOfThumb = (salary: number) => {
-  let rest = Math.round(salary * 100);
-  return RULE.map((r, i) => {
-    const cents = i === RULE.length - 1 ? rest : Math.round(salary * r.pct);
-    rest -= cents;
-    return { ...r, amount: cents / 100 };
-  });
 };
 
 /** Salary date for a month: payday, moved to Fri if Saturday, Mon if Sunday. */
@@ -91,17 +75,7 @@ function Flow() {
 
       {b.salary > 0 && (
         <>
-          <div className="section-title">rule of thumb</div>
-          <div className="card lines money-rule">
-            {ruleOfThumb(b.salary).map((r) => (
-              <div key={r.name} className="line">
-                <span className="nm">{r.name}</span>
-                <span className="amt"><span className="pct">{r.pct}%</span>{eur(r.amount)}</span>
-                <span className="nt">{r.note}</span>
-              </div>
-            ))}
-          </div>
-          <p className="hint money-rule-hint">What each month’s salary should split into. It follows the amount above and changes nothing else.</p>
+          <RuleCard b={b} />
         </>
       )}
 
@@ -146,7 +120,7 @@ function Flow() {
       {b.groups.map((g, gi) => (
         <section key={g.id}>
           <div className="section-title spread group-title">
-            <span>{gi + 1} · {g.name}</span>
+            <span>{gi + 1} · {g.name}{ruleName(g.rule) && <small className="group-rule">{ruleName(g.rule)}</small>}</span>
             <button className="group-edit" onClick={() => setEditGroup(g)} aria-label={`Edit ${g.name}`}><Ic i={Settings} /></button>
           </div>
           <div className="card lines">
@@ -154,7 +128,7 @@ function Flow() {
               <div key={it.id} className="line">
                 <button className="nm" onClick={() => setEdit({ gid: g.id, item: it })}>{it.name}</button>
                 <span className="amt">{eur(it.amount)}</span>
-                {it.note && <span className="nt">{it.note}</span>}
+                {(it.note || (it.rule && it.rule !== g.rule)) && <span className="nt">{it.note}{it.rule && it.rule !== g.rule && <span className="tag item-rule">{ruleName(it.rule)}</span>}</span>}
               </div>
             ))}
             <div className="line total"><span className="nm">subtotal</span><span className="amt">{eur(subtotal(g.items))}</span></div>
@@ -169,6 +143,105 @@ function Flow() {
       {edit && <ItemEditor gid={edit.gid} item={edit.item} onClose={() => setEdit(null)} />}
       {editGroup && <GroupEditor group={editGroup} onClose={() => setEditGroup(null)} />}
     </>
+  );
+}
+
+const ruleName = (id?: RuleId) => RULE.find((r) => r.id === id)?.name;
+
+/** Pick a part of the rule of thumb. `none` is what no choice means here. */
+function RulePick({ value, none, onChange, label }: { value?: RuleId; none: string; onChange: (r: RuleId | undefined) => void; label?: string }) {
+  return (
+    <select className="select" value={value ?? ''} aria-label={label} onChange={(e) => onChange((e.target.value || undefined) as RuleId | undefined)}>
+      <option value="">{none}</option>
+      {RULE.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+    </select>
+  );
+}
+
+const pctText = (n: number) => `${Math.round(n * 10) / 10}%`;
+
+/** How the salary should split against where it really goes. Tap a part to see what is in it. */
+function RuleCard({ b }: { b: Budget }) {
+  const [open, setOpen] = useState<RuleId | null>(null);
+  const [editing, setEditing] = useState(false);
+  const { parts, loose } = breakdown(b);
+  const assign = (id: string, name: string, rule?: RuleId) => mutate((s) => {
+    if (id === 'left') s.budget.leftRule = rule;
+    else s.budget.groups = s.budget.groups.map((g) => (g.id === id ? { ...g, rule } : g));
+  }, rule ? `${name} counts as ${ruleName(rule)}` : undefined);
+  return (
+    <>
+      <div className="section-title spread">
+        <span>rule of thumb</span>
+        <button className="btn sm" onClick={() => setEditing(true)}>edit</button>
+      </div>
+      <div className="card rule-card">
+        {parts.map((p) => {
+          const diff = Math.round((p.actual - p.target) * 100) / 100;
+          // spending more than planned, or investing less, is what needs a look
+          const off = p.id === 'living' || p.id === 'free' ? diff > 0 : diff < 0;
+          const top = Math.max(p.target, p.actual, 1);
+          return (
+            <div key={p.id} className="rule-part">
+              <button className="rule-row" onClick={() => setOpen(open === p.id ? null : p.id)} aria-expanded={open === p.id}>
+                <span className="nm">{p.name}<Ic i={ChevronRight} className="faint" /></span>
+                <span className="rule-now">{eur(p.actual, 0)}<small> of {eur(p.target, 0)}</small></span>
+                <span className={`rule-bar${off ? ' off' : ''}`} aria-hidden="true"><i style={{ width: `${(p.actual / top) * 100}%` }} /><b style={{ left: `${(p.target / top) * 100}%` }} /></span>
+                <span className="nt">{b.salary > 0 ? pctText((p.actual / b.salary) * 100) : '0%'} now, {pctText(p.pct)} planned</span>
+                <span className={`nt rule-diff${off ? ' off' : ''}`}>{Math.abs(diff) < 0.5 ? 'on target' : `${eur(Math.abs(diff), 0)} ${diff > 0 ? 'over' : 'under'}`}</span>
+              </button>
+              {open === p.id && (
+                <ul className="rule-lines">
+                  {!p.lines.length && <li><span className="faint">nothing counts here yet: {p.note}</span></li>}
+                  {p.lines.map((l, i) => <li key={i}><span>{l.name}{l.from && <small>{l.from}</small>}</span><span className="amt">{eur(l.amount)}</span></li>)}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+        {loose.length > 0 && (
+          <div className="rule-loose">
+            <span className="label">not in a category yet</span>
+            {loose.map((l) => (
+              <div key={l.id} className="rule-loose-row">
+                <span className="nm">{l.name}<small>{eur(l.amount)}</small></span>
+                <RulePick none="choose" label={`Category for ${l.name}`} onChange={(r) => assign(l.id, l.name, r)} />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {editing && <RuleEditor b={b} onClose={() => setEditing(false)} />}
+    </>
+  );
+}
+
+function RuleEditor({ b, onClose }: { b: Budget; onClose: () => void }) {
+  const [pct, setPct] = useState(() => percents(b));
+  const [left, setLeft] = useState(b.leftRule);
+  const total = Math.round(RULE.reduce((a, r) => a + pct[r.id], 0) * 100) / 100;
+  const ok = total === 100 && RULE.every((r) => pct[r.id] >= 0);
+  const save = () => {
+    mutate((s) => { s.budget.rulePct = pct; s.budget.leftRule = left; }, 'rule of thumb changed');
+    onClose();
+  };
+  return (
+    <Sheet title="rule of thumb" onClose={onClose} right={<button className="btn primary sm" onClick={save} disabled={!ok}>save</button>}>
+      <div className="stack">
+        {RULE.map((r) => (
+          <label key={r.id} className="rule-ed">
+            <span className="nm">{r.name}<small>{eur((b.salary * pct[r.id]) / 100, 0)} a month</small></span>
+            <span className="rule-ed-in"><NumInput value={pct[r.id]} onChange={(n) => setPct({ ...pct, [r.id]: n ?? 0 })} />%</span>
+          </label>
+        ))}
+        <p className={`rule-total${ok ? '' : ' off'}`} role="status">{ok ? 'Adds up to 100%.' : total < 100 ? `${pctText(100 - total)} still to give out.` : `${pctText(total - 100)} too much.`}</p>
+        <button className="btn" onClick={() => setPct(Object.fromEntries(RULE.map((r) => [r.id, r.pct])) as Record<RuleId, number>)}>back to {RULE.map((r) => r.pct).join(' / ')}</button>
+        {!b.groups.some((g) => g.remainder) && (
+          <label className="field"><span className="label">left for spending counts as</span><RulePick value={left} none="no category" onChange={setLeft} /></label>
+        )}
+        <p className="hint">To choose a category for an account, use the gear next to its name. An item inside it can have its own.</p>
+      </div>
+    </Sheet>
   );
 }
 
@@ -205,6 +278,9 @@ function ItemEditor({ gid, item, onClose }: { gid: string; item: BudgetItem; onC
             </select>
           </label>
         )}
+        <label className="field"><span className="label">rule of thumb</span>
+          <RulePick value={it.rule} none={(() => { const r = ruleName(groups.find((x) => x.id === to)?.rule); return r ? `same as its account (${r})` : 'same as its account'; })()} onChange={(rule) => setIt({ ...it, rule })} />
+        </label>
         {item.id && <button className="btn danger" onClick={del}>delete item</button>}
       </div>
     </Sheet>
@@ -258,6 +334,9 @@ function GroupEditor({ group, onClose }: { group: BudgetGroup; onClose: () => vo
       <div className="stack">
         <label className="field"><span className="label">name</span>
           <input className="input" value={g.name} onChange={(e) => setG({ ...g, name: e.target.value })} placeholder="To ABN Payments" autoFocus={isNew} />
+        </label>
+        <label className="field"><span className="label">rule of thumb</span>
+          <RulePick value={g.rule} none="no category" onChange={(rule) => setG({ ...g, rule })} />
         </label>
         <div className="card lines">
           {group.remainder && (

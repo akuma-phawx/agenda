@@ -707,3 +707,30 @@ test('the connector: habits and meal windows, and nothing else is touched', { sk
   assert.deepEqual(Object.keys(now).sort(), [...Object.keys(before), 'habits'].sort());
   assert.deepEqual(now.habits, [{ id: added.id, name: 'no alcohol', since: dayBefore, log: { [dayBefore]: 1 } }]);
 });
+
+test('the connector: the rule of thumb is set without touching the money', { skip }, async () => {
+  const st = (await api('/api/state')).body;
+  const groups = [
+    { id: 'a1', name: 'To Payments', roundUp: true, items: [{ id: 'i1', name: 'Rent', amount: 2100, note: '' }, { id: 'i2', name: 'Music', amount: 14, note: '' }] },
+    { id: 'a2', name: 'To Savings', items: [{ id: 'i3', name: 'Savings', amount: 1300, note: '' }] },
+  ];
+  assert.equal((await api('/api/state', { method: 'PUT', body: { base: st.version, state: { ...st.state, budget: { salary: 5000, payday: 25, groups } } } })).status, 200);
+  const stored = async () => (await api('/api/state')).body.state.budget;
+  const { call } = await connectClaude();
+  const now = (await call('set_rule_of_thumb', { accounts: { 'to payments': 'living', a2: 'short' }, items: { i2: 'free' }, left: 'free', percentages: { living: 50, free: 10, short: 20, long: 20 } })).data.now;
+  assert.deepEqual(now.parts.map((p) => [p.id, p.percent, p.planned, p.now]), [['living', 50, 2500, 2186], ['free', 10, 500, 1514], ['short', 20, 1000, 1300], ['long', 20, 1000, 0]]);
+  assert.deepEqual(now.noCategory, []);
+  const b = await stored();
+  assert.deepEqual([b.groups.map((g) => g.rule), b.groups[0].items.map((i) => i.rule ?? null), b.leftRule], [['living', 'short'], [null, 'free'], 'free']);
+  assert.deepEqual(b.groups.map((g) => ({ ...g, rule: undefined, items: g.items.map(({ rule, ...i }) => i) })), groups.map((g) => ({ ...g, rule: undefined })), 'names, amounts and rounding are as they were');
+  for (const bad of [{}, { percentages: { living: 50, free: 10, short: 20, long: 30 } }, { percentages: { living: 100 } }, { accounts: { 'To Payments': 'fun' } }, { accounts: { nope: 'living' } }, { items: { zz: 'free' } }])
+    assert.equal((await call('set_rule_of_thumb', bad)).ok, false, JSON.stringify(bad));
+  assert.deepEqual(await stored(), b, 'a refused change changes nothing');
+  // a budget read and sent back whole keeps the categories and stores nothing that is worked out
+  const read = (await call('get_section', { section: 'budget' })).data;
+  assert.ok(read.ruleOfThumb && read.groups[0].total);
+  assert.equal((await call('replace_section', { section: 'budget', value: read })).ok, true);
+  assert.deepEqual(await stored(), b);
+  await call('set_rule_of_thumb', { accounts: { a2: 'none' }, left: 'none' });
+  assert.deepEqual([(await stored()).groups[1].rule, (await stored()).leftRule], [undefined, undefined]);
+});

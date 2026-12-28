@@ -55,11 +55,16 @@ export interface Goal {
   track?: { word: string; target: number; per: 'week' | 'month' } | null;
 }
 
+/** A part of the rule of thumb (src/rule.ts). */
+export type RuleId = 'living' | 'free' | 'short' | 'long';
+
 export interface BudgetItem {
   id: string;
   name: string;
   amount: number;
   note: string;
+  /** Its part of the rule of thumb, when it isn't its account's. */
+  rule?: RuleId;
 }
 
 export interface BudgetGroup {
@@ -70,12 +75,18 @@ export interface BudgetGroup {
   roundUp?: boolean;
   /** Gets whatever salary is left after the other groups (like Revolut). */
   remainder?: boolean;
+  /** The part of the rule of thumb this account counts under. */
+  rule?: RuleId;
 }
 
 export interface Budget {
   salary: number;
   payday: number;
   groups: BudgetGroup[];
+  /** The user's own percentages for the rule of thumb; absent = the standard 55/5/20/20. */
+  rulePct?: Partial<Record<RuleId, number>>;
+  /** What the salary left after the transfers counts under. */
+  leftRule?: RuleId;
 }
 
 export interface Tx {
