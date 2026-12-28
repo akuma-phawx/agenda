@@ -85,7 +85,7 @@ with sync_playwright() as p:
     n = len(chats)
     for q in ('?nova=checkin', '?nova=briefing'):
         go(None, q)
-        check(page.locator('.nova-panel').count() == 0 and page.locator('.arc').count() == 1, f'{q}: lands on today, no conversation')
+        check(page.locator('.nova-panel').count() == 0 and page.locator('.core').count() == 1, f'{q}: lands on today, no conversation')
     check(len(chats) == n, 'and nothing was sent to Claude')
 
     print('5. switched back on')

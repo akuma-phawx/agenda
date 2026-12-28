@@ -1,6 +1,7 @@
 /* ---------- astral mono: the cosmic look in black, white and greys (⚙ → look) ---------- */
 :root[data-palette='mono'] {
   --bg: #050505;
+  --ink: 255, 255, 255;
   --surface: rgba(22, 22, 24, 0.9);
   --surface-2: rgba(33, 33, 36, 0.95);
   --surface-3: #3b3b40;

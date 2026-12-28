@@ -177,7 +177,7 @@ function LookSection() {
             <button role="radio" aria-checked={pal === 'cosmic'} className={pal === 'cosmic' ? 'on' : ''} onClick={() => pick('cosmic')}>🌌 cosmic</button>
             <button role="radio" aria-checked={pal === 'mono'} className={pal === 'mono' ? 'on' : ''} onClick={() => pick('mono')}>🌑 astral mono</button>
           </div>
-          <span className="nt">Cosmic is violet and orange. Astral mono is the same starry look in black, white and greys. Just for this device.</span>
+          <span className="nt">Cosmic is the full console: a green core, violet and ember. Astral mono is the same in black, white and greys. Just for this device.</span>
         </div>
         <label className="line toggle-line">
           <span className="nm">Pure black background</span>

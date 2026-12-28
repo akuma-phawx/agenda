@@ -80,7 +80,7 @@ try:
         check(windows(local.get('meals')) == want, f'device B shows device A\'s windows: {windows(local.get("meals"))}')
         check(windows(srv.get('meals')) == want, f'and the server still holds them: {windows(srv.get("meals"))}')
         check(local.get('novaChat') is False and srv.get('novaChat') is False, f'Nova\'s chat stays hidden on both (B: {local.get("novaChat")}, server: {srv.get("novaChat")})')
-        check(pb.locator('.nova-orb').count() == 0 and pb.locator('.meals .meal').count() == 2, 'device B: no orb, two windows under the arc')
+        check(pb.locator('.nova-orb').count() == 0 and pb.locator('.meals .meal').count() == 2, 'device B: no orb, two windows under the core')
         s1 = server_state()
         same = all(json.dumps(s1.get(k), sort_keys=True) == json.dumps(s0.get(k), sort_keys=True) for k in ('goals', 'birthdays', 'budget', 'house', 'travel', 'profile', 'habits'))
         check(same, 'nothing else on the server moved')

@@ -7,6 +7,7 @@ import './styles.css';
 import './styles/screens.css';
 import './desktop.css';
 import './nova/nova.css';
+import './styles/hud.css';
 import './nova/mono.css';
 import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';

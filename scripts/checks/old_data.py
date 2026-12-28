@@ -43,7 +43,7 @@ with sync_playwright() as p:
     check(d == ['/habits', '/settings/meals'], f'everything that was stored is still there, unchanged: {d}')
     check(now['habits'] == [], 'habits start empty')
     check(now['settings'] == {'kgGoal': 74, 'meals': DEFAULT_MEALS}, 'the weight goal is kept and the standard meal windows are added')
-    check(page.locator('.meals .meal').count() == 3 and page.locator('.arc-meal').count() == 3, 'today shows the three meal windows, on the arc and under it')
+    check(page.locator('.meals .meal').count() == 3 and page.locator('.dial-meal').count() == 3, 'today shows the three meal windows, on the dial and under it')
     check(page.locator('.habit-row').count() == 0, 'no habits block until there is a habit')
     check(page.locator('.nova-orb').count() == 1, 'Nova\'s chat is shown, as it always was')
 
@@ -101,7 +101,7 @@ with sync_playwright() as p:
     row.locator('input[type=time]').nth(1).fill('20:30')
     page.keyboard.press('Escape')
     page.wait_for_timeout(300)
-    check('19:30' in page.locator('.meals').inner_text(), 'the list under the arc shows the new time')
+    check('19:30' in page.locator('.meals').inner_text(), 'the list under the core shows the new time')
     go('data', 'text=export backup')
     page.locator('label.toggle-line', has_text='Nova’s chat in the app').locator('input').uncheck()
     page.wait_for_timeout(500)
