@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { addDays, fmtLong, fmtShort, START, today } from '../dates';
 import { getDay, hasMark, holdSort, isFilled, resortDay, timeOf, moveSlot, moveUnfinished, mutate, setKg, setKgSkip, unfinished, slotName, STATUS, toggleMark, updateDay, useApp } from '../store';
 import { SLOTS, type Status as SlotStatus } from '../types';
@@ -12,7 +12,8 @@ import { DailyChecks } from './Habits';
 import { daysTxt, newRule, RepeatEditor } from './Routines';
 import { ArrowRight, CalendarDays, Trash2, Cake, Check, ChevronLeft, ChevronRight, CircleSlash, Globe, Ic, MapPin, MARK_ICON, Scale, StatusIcon, X } from '../icons';
 
-const DEFAULT_FLAGS = ['🇳🇱', '🇬🇷', '🇧🇬', '🇦🇪', '🇮🇹', '🇩🇪', '🇧🇪'];
+/** One tap away; every other country is behind "all". */
+const HOME_FLAGS = ['🇬🇷', '🇳🇱'];
 
 export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d: string) => void; onClose: () => void }) {
   const s = useApp();
@@ -29,14 +30,6 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
     const err = moveSlot(date, ref, to, `${t.length > 22 ? t.slice(0, 21) + '…' : t || slotName(ref)} moved to ${to === addDays(date, 1) ? 'tomorrow' : fmtShort(to)}`);
     if (err) show(err);
   };
-
-  // Flags you've used, most frequent first.
-  const flags = useMemo(() => {
-    const c = new Map<string, number>();
-    Object.values(s.days).forEach((d) => d.loc && c.set(d.loc, (c.get(d.loc) ?? 0) + 1));
-    DEFAULT_FLAGS.forEach((f) => c.has(f) || c.set(f, 0));
-    return [...c.entries()].sort((a, b) => b[1] - a[1]).map(([f]) => f).slice(0, 10);
-  }, [s.days]);
 
   const fillLocation = () => {
     if (!day.loc || until < date) return;
@@ -100,7 +93,7 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
           </div>
         </div>
         <div className="row">
-          {flags.map((f) => (
+          {HOME_FLAGS.map((f) => (
             <button key={f} className={`chip flag-chip${day.loc === f ? ' on' : ''}`} onClick={() => set((d) => (d.loc = d.loc === f ? '' : f))} aria-label={countryName(f)}><Flag loc={f} /></button>
           ))}
           <button className="chip" onClick={() => setPicking(true)}><Ic i={Globe} />all</button>

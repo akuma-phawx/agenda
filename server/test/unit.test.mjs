@@ -547,3 +547,28 @@ test('sync: what a new version fills in by itself never beats what another devic
   const a = { habits: [{ ...h, log: { ...h.log, '2026-12-22': 1 } }] }, b2 = { habits: [{ ...h, log: { ...h.log, '2026-12-20': 0 } }] };
   assert.deepEqual(merge3({ habits: [h] }, a, b2).habits[0].log, { '2026-12-20': 0, '2026-12-21': 1, '2026-12-22': 1 });
 });
+
+const appRule = await import('../../src/rule.ts').catch(() => null);
+
+test('the rule of thumb: where the salary goes, by category', { skip: appRule ? false : 'this Node cannot load the app\'s TypeScript' }, async () => {
+  const mine = await import('../rule.mjs');
+  const it = (id, amount, rule) => ({ id, name: id, amount, note: '', ...(rule ? { rule } : {}) });
+  const b = { salary: 6500, payday: 25, groups: [
+    { id: 'p', name: 'Payments', roundUp: true, rule: 'living', items: [it('rent', 2100), it('energy', 1005.68), it('music', 13.99, 'free')] },
+    { id: 's', name: 'Savings', rule: 'short', items: [it('savings', 1300)] },
+    { id: 'r', name: 'Revolut', items: [it('hosting', 100), it('film', 28, 'free')] },
+    { id: 'i', name: 'Investing', rule: 'long', items: [it('etf', 1300)] },
+  ] };
+  const now = (x) => Object.fromEntries(x.parts.map((p) => [p.id, p.actual]));
+  const r = mine.breakdown(b);
+  assert.deepEqual(now(r), { living: 3186.01, free: 41.99, short: 1300, long: 1300 }, 'rounding up follows the account, an item can go its own way');
+  assert.deepEqual(r.loose, [{ id: 'r', name: 'Revolut', amount: 100 }, { id: 'left', name: 'left for spending', amount: 572 }]);
+  assert.equal(r.parts.reduce((a, p) => a + p.actual, 0) + r.loose.reduce((a, l) => a + l.amount, 0), 6500, 'every euro of the salary is somewhere, once');
+  assert.deepEqual(r.parts.map((p) => p.target), [3575, 325, 1300, 1300]);
+  assert.deepEqual(mine.breakdown({ ...b, leftRule: 'free' }).loose.map((l) => l.id), ['r']);
+  assert.deepEqual(mine.breakdown({ ...b, salary: 1000.01, rulePct: { living: 33.3, free: 33.3, short: 33.3, long: 0.1 } }).parts.reduce((a, p) => a + Math.round(p.target * 100), 0), 100001, 'targets add up to the cent');
+  const rest = { ...b, groups: b.groups.map((g) => (g.id === 'r' ? { ...g, remainder: true, rule: 'free' } : g)) };
+  assert.deepEqual([now(mine.breakdown(rest)).free, mine.breakdown(rest).loose], [713.99, []]);
+  for (const x of [b, rest, { ...b, leftRule: 'free' }, { ...b, salary: 0 }, { ...b, salary: 3000 }, { salary: 10, payday: 1, groups: [] }, { ...b, rulePct: { living: 60 } }, { ...b, groups: [{ ...b.groups[0], rule: 'gone' }] }])
+    assert.deepEqual(appRule.breakdown(x), mine.breakdown(x), 'the app and the server agree');
+});

@@ -9,6 +9,7 @@
 import { addDays, START, today } from '../dates';
 import { answer, best, mark as markDay, MAX_CHECKS, run, type Answer } from '../habits';
 import { byTime, MAX_MEALS, mins } from '../meals';
+import { breakdown, percents, RULE } from '../rule';
 import { appsData, mailData, pulse } from '../remote';
 import { api, syncOn } from '../sync';
 import { clearFutureRepeats, emptyDay, emptySlot, fillRecurring, getState, isFilled, MAX_HABITS, uid, weekday } from '../store';
@@ -65,6 +66,10 @@ export function agendaContext(s: State) {
   if (b.salary || b.groups.length) {
     out.push(`\nMONTHLY MONEY FLOW: salary €${b.salary}, payday on day ${b.payday}.`);
     for (const g of b.groups) out.push(`- ${g.name}${g.remainder ? ' (gets whatever is left)' : ''}${g.roundUp ? ' (rounded up to €100)' : ''}: €${sum(g.items)} = ` + g.items.map((i) => `[${i.id}] ${i.name} €${i.amount}${i.note ? ` (${i.note})` : ''}`).join(', '));
+  }
+  if (b.salary) {
+    const { parts, loose } = breakdown(b);
+    out.push(`RULE OF THUMB for the salary: ${parts.map((p) => `${p.name} ${p.pct}% (plan €${p.target}, now €${p.actual})`).join('; ')}${loose.length ? `. No category yet: ${loose.map((l) => `${l.name} €${l.amount}`).join(', ')}` : ''}.`);
   }
   const month = t.slice(0, 7);
   const tx = s.transactions.filter((x) => x.date.startsWith(month));
@@ -528,6 +533,38 @@ const MONEY_TOOLS: WriteTool[] = [
     },
   },
   {
+    name: 'set_rule_of_thumb',
+    description: 'The rule of thumb for the salary: change the percentages (all four, adding up to 100) or say which category an account counts under. Categories: living, free (guilt-free), short, long, or none.',
+    input_schema: obj({
+      percentages: { type: 'object', description: '{ "living": 55, "free": 5, "short": 20, "long": 20 }' },
+      accounts: { type: 'object', description: 'account name → category' },
+    }),
+    plan: (i, s) => {
+      const lines: [string, string][] = [];
+      const pct = i.percentages as Record<string, unknown> | undefined;
+      if (pct) {
+        if (!RULE.every((r) => typeof pct[r.id] === 'number' && (pct[r.id] as number) >= 0) || Math.abs(RULE.reduce((a, r) => a + (pct[r.id] as number), 0) - 100) > 0.005) fail('percentages needs all four, adding up to 100');
+        const now = percents(s.budget);
+        for (const r of RULE) if (now[r.id] !== pct[r.id]) lines.push([r.name, `${now[r.id]}% → ${pct[r.id]}%`]);
+      }
+      const accounts = Object.entries((i.accounts ?? {}) as Record<string, unknown>).map(([name, to]) => {
+        const g = s.budget.groups.find((x) => x.name.toLowerCase() === name.toLowerCase()) ?? fail(`no account called ${name}`);
+        const r = RULE.find((x) => x.id === to);
+        if (!r && to !== 'none') fail('a category is living, free, short, long or none');
+        lines.push([g.name, r?.name ?? 'no category']);
+        return { id: g.id, rule: r?.id };
+      });
+      if (!lines.length) fail('nothing to change');
+      return {
+        title: 'Change the rule of thumb', lines,
+        apply: (x) => {
+          if (pct) x.budget.rulePct = Object.fromEntries(RULE.map((r) => [r.id, pct[r.id] as number]));
+          for (const a of accounts) x.budget.groups = x.budget.groups.map((g) => (g.id === a.id ? { ...g, rule: a.rule } : g));
+        },
+      };
+    },
+  },
+  {
     name: 'upsert_budget_item',
     description: 'Add or change a monthly transfer item inside a money group (account), e.g. group "ABN Payments", item "Rent". Pass id to change an existing item. A new group name creates the group.',
     input_schema: obj({ group: str('group name'), id: str(), name: str(), amount: num(), note: str() }, ['group']),
@@ -546,7 +583,7 @@ const MONEY_TOOLS: WriteTool[] = [
           for (const gr of x.budget.groups) gr.items = gr.items.filter((it) => it.id !== id);
           let grp = x.budget.groups.find((y) => y.name.toLowerCase() === gname.toLowerCase());
           if (!grp) { grp = { id: uid(), name: gname, items: [] }; x.budget.groups.push(grp); }
-          grp.items.push({ id, name, amount, note });
+          grp.items.push({ ...cur, id, name, amount, note });
         },
       };
     },

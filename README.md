@@ -254,7 +254,7 @@ Both are part of your data like everything else: they sync, they are in every ba
 | **life** | One tile each for habits, goals, money, travel, the house and birthdays, each showing its headline number, and below them: how you're doing (stats), the month in review, routines, what Nova knows about you, and settings. |
 | ↳ **habits** | One answer a day per habit (kept it or slipped), the days in a row, and a month to fill in by tapping. See [Habits and meal windows](#habits-and-meal-windows). |
 | ↳ **goals** | Life goals grouped **by area** or **by date**, with priority, status (preparing → in progress → completed, tap to advance) and time left. Switch at the top to birthdays. |
-| ↳ **money** | A **rule of thumb** for the salary (55% living, 5% guilt-free, 20% short-term investing, 20% long-term investing), shown in euros and only to compare with. Monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. Next payday countdown. When no group takes "the rest", a **left for spending** line shows salary minus the transfers. The gear on each group renames it, sets *round up* and *takes the rest*. |
+| ↳ **money** | A **rule of thumb** for the salary: how it should split (55% living, 5% guilt-free, 20% short-term investing, 20% long-term investing, or your own percentages behind **edit**) against where it goes now. Give an account a category with its gear, or give one item its own; what isn't in a category yet is listed with a picker. Tap a part to see what is in it. It moves nothing. Monthly salary split into transfers (Wallet / Spending / Savings / Bills). Bills round up to the next €100 and Spending gets whatever is left. Next payday countdown. When no group takes "the rest", a **left for spending** line shows salary minus the transfers. The gear on each group renames it, sets *round up* and *takes the rest*. |
 | ↳ **travel** | **trips**: trip log by year with the current / next trip and a countdown. **countries**: per continent with visits, cities and home countries, plus a bucket list. **map**: world map coloured by home / visited / planned / bucket list, with totals and trips and days away per year. |
 | ↳ **house** | Dutch house-purchase calculator: down payment, deposit fee, transfer tax (starter exemption, 2% / 8%), 5% buffer, and a running total compared with the cash you have. |
 | ↳ **settings** | [Connections](#connections), server sync, notifications, Nova’s chat on or off, the look, export / import a JSON backup. Under **advanced**: history and disconnect, the calendar link, the daily email, Google Drive backup, device status, erase. |
@@ -306,7 +306,7 @@ Both are part of your data like everything else: they sync, they are in every ba
 
 Each day has:
 
-- **📍 location**: a country (pick from recent flags or **🌍 all**, searchable) or a free-text place. Flags are SVGs from [flag-icons](https://github.com/lipis/flag-icons), so they look the same on every device; each one downloads the first time it's shown and then works offline. "Same until…" fills a whole trip at once.
+- **📍 location**: a country (🇬🇷 and 🇳🇱 are one tap, every other one is under **all**, searchable) or a free-text place. Flags are SVGs from [flag-icons](https://github.com/lipis/flag-icons), so they look the same on every device; each one downloads the first time it's shown and then works offline. "Same until…" fills a whole trip at once.
 - **⚖ kg**: optional weigh-in.
 - **5 slots**: up to five things to do, in any order. Times inside the text (`19:30 haircut`) are picked up automatically.
 - **Weight**: kg for the day, or **skip** when you didn't weigh in. A skipped day shows ⊘ skipped on the week card, and is counted in the week stats and on the stats page (days weighed / skipped in the last 30 days). Typing a weight replaces the skip. A skip isn't a weigh-in, so it still breaks the 7-days-in-a-row badge.
@@ -448,7 +448,8 @@ One JSON object (`src/types.ts` has the full types):
                               // status: "free" (empty) | "pending" | "done" | "missed"
   "marks":  { "off": ["2026-12-24"], "oncall": ["2026-12-20"], "holiday": ["2026-12-25"] },
   "goals":  [ { "id", "category", "title", "target": "2027-06", "priority", "status", "notes" } ],
-  "budget": { "salary", "payday", "groups": [ { "name", "items": [ { "name", "amount", "note" } ], "roundUp"?, "remainder"? } ] },
+  "budget": { "salary", "payday", "groups": [ { "name", "items": [ { "name", "amount", "note", "rule"? } ], "roundUp"?, "remainder"?, "rule"?: "living|free|short|long" } ],
+              "rulePct"?: { "living", "free", "short", "long" }, "leftRule"? },
   "transactions": [ { "date", "kind": "in|out", "amount", "category", "note" } ],
   "house":  { "price", "mortgage", "deedYear", "starter", "ownerOccupied", "myMoney", "items": [ … ] },
   "settings": { "kgGoal": 71, "meals": [ { "id", "name": "lunch", "from": "12:00", "to": "14:00" } ], "novaChat"?: false },

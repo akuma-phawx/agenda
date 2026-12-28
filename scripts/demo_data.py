@@ -46,8 +46,8 @@ it = lambda name, amount, note='': {'id': gid(), 'name': name, 'amount': amount,
 budget = {'salary': 4200, 'payday': 25, 'groups': [
     {'id': gid(), 'name': 'Stays in Wallet', 'items': [it('🏦 Bank fee', 4)]},
     {'id': gid(), 'name': 'To Spending — fixed costs', 'remainder': True, 'items': [it('☁️ Cloud hosting', 20, 'side project')]},
-    {'id': gid(), 'name': 'To Savings', 'items': [it('🏦 Monthly savings', 700)]},
-    {'id': gid(), 'name': 'To Bills', 'roundUp': True, 'items': [it('🏠 Rent', 1650), it('⚡ Energy', 110), it('🌐 Internet', 45), it('📱 Phone', 25), it('🩺 Health insurance', 150), it('🎧 Spotify', 11.99)]},
+    {'id': gid(), 'name': 'To Savings', 'rule': 'short', 'items': [it('🏦 Monthly savings', 700)]},
+    {'id': gid(), 'name': 'To Bills', 'roundUp': True, 'rule': 'living', 'items': [it('🏠 Rent', 1650), it('⚡ Energy', 110), it('🌐 Internet', 45), it('📱 Phone', 25), it('🩺 Health insurance', 150), {**it('🎧 Spotify', 11.99), 'rule': 'free'}]},
 ]}
 pd = T.replace(day=25) if T.day >= 25 else (T.replace(day=1) - dt.timedelta(days=1)).replace(day=25)
 tx = [{'id': gid(), 'date': pd.isoformat(), 'kind': 'in', 'amount': 4200, 'category': '💼 Salary', 'note': 'auto'}]
