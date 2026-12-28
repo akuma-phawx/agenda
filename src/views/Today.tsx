@@ -18,7 +18,8 @@ import { fetchBriefing, openNova, showBriefing, type Briefing } from '../nova/br
 import { unlockAudio } from '../nova/voice';
 import { currentOrNextTrip, tripDays } from '../travel';
 import { FlagCode, placeName } from '../flags';
-import { AchievementsCard, DayArc } from './Hero';
+import { AchievementsCard } from './Hero';
+import { Clock, DayCore, Readouts } from './Core';
 import { StatsView } from './Stats';
 import { reviewWeekForToday, WeekReview, weekReview } from './WeekReview';
 import { go, goTo } from '../nav';
@@ -80,15 +81,71 @@ export function Today() {
     </>
   );
 
+  const comingUp = (
+    <>
+      <div className="section-title">coming up</div>
+      <div className="card lines upcoming">
+        {upcoming.map((u) => (
+          <div key={u.label} className="line">
+            <span className="nm"><span className="up-ic" style={{ color: u.c }}><Ic i={u.ico} /></span>
+              <span>{u.label}{u.m ? <span className="faint"> {fmtShort(u.m.date)}{u.m.run > 1 ? ` (+${u.m.run - 1} more)` : ''}</span> : <span className="faint"> none planned</span>}</span>
+            </span>
+            {u.m && <span className="amt"><span className="tag" style={{ ['--c' as string]: u.c }}>{inDays(daysBetween(t, u.m.date))}</span></span>}
+          </div>
+        ))}
+        {(() => {
+          const tr = currentOrNextTrip(s, t);
+          if (!tr) return null;
+          const on = tr.from <= t;
+          return (
+            <div className="line">
+              <span className="nm"><span className="up-ic" style={{ color: 'var(--plan)' }}><Ic i={Plane} /></span><span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><FlagCode code={tr.country} size="sm" />{tr.cities || placeName(tr.country)}<span className="faint"> {fmtShort(tr.from)}</span></span></span>
+              <span className="amt"><span className={`tag ${on ? 'ok' : 'info'}`}>{on ? `day ${daysBetween(tr.from, t) + 1} of ${tripDays(tr)}` : inDays(daysBetween(t, tr.from))}</span></span>
+            </div>
+          );
+        })()}
+        {s.birthdays.length > 0 && (() => {
+          const nb = s.birthdays.map((b) => ({ b, date: nextDate(b, t) })).sort((a, z) => a.date.localeCompare(z.date))[0];
+          return (
+            <div className="line">
+              <span className="nm"><span className="up-ic" style={{ color: 'var(--bday)' }}><Ic i={Cake} /></span><span>{nb.b.name}<span className="faint"> {fmtShort(nb.date)}</span></span></span>
+              <span className="amt"><span className="tag bday">{inDays(daysBetween(t, nb.date))}</span></span>
+            </div>
+          );
+        })()}
+        {s.budget.salary > 0 && <div className="line">
+          <span className="nm"><span className="up-ic" style={{ color: 'var(--ok)' }}><Ic i={Banknote} /></span><span>payday<span className="faint"> {fmtShort(pay)}</span></span></span>
+          <span className="amt"><span className="tag ok">{inDays(daysBetween(t, pay))}</span></span>
+        </div>}
+      </div>
+
+      {dueGoals.length > 0 && (
+        <>
+          <div className="section-title">goals due next</div>
+          <div className="card lines">
+            {dueGoals.map(({ g, left }) => (
+              <button key={g.id} className="line" onClick={() => goTo('goals', 'goals')}>
+                <span className="nm">{g.title}</span>
+                <span className="amt"><span className={`tag ${left < 0 ? 'bad' : left <= 45 ? 'warn' : ''}`}>{left < 0 ? `${-left} days late` : `${left} days left`}</span></span>
+                <span className="nt"><Ic i={Target} /> {fmtMonthShort(g.target)}, {g.status === 'progress' ? 'in progress' : 'preparing'}, {g.priority} priority</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+
   return (
     <>
       <header className="top today-top">
         <h1>{WEEKDAY[date.getDay()]} <span className="soft">{date.getDate()} {MONTH[date.getMonth()]}</span></h1>
+        <Clock />
         <button className="btn icon" onClick={() => dispatchEvent(new Event('open-command-bar'))} aria-label={novaChat(s) ? 'Add something, search, or ask Nova' : 'Add something or search'}><Ic i={Plus} /></button>
       </header>
       <div className="today-cols">
         <div className="today-main">
-          <DayArc s={s} date={t} onOpen={() => setEditing(t)} />
+          <DayCore s={s} date={t} onOpen={() => setEditing(t)} />
 
           <ol className="week today-list">
             <DayCard date={t} s={s} isToday isPast={false} onOpen={setEditing} />
@@ -102,13 +159,17 @@ export function Today() {
           )}
 
           <HabitsToday s={s} />
+        </div>
+
+        <div className="today-out">
           <NeedsYou s={s} onOpenDay={setEditing} />
           <NovaBrief chat={novaChat(s)} />
-          {wide && tomorrowBlock}
+          {tomorrowBlock}
+          {wide && comingUp}
         </div>
 
         <div className="today-side">
-          {!wide && tomorrowBlock}
+          <Readouts s={s} date={t} />
           <div className="section-title">weigh-in</div>
           <div className="card stack">
             <div className="kg-quick">
@@ -151,56 +212,7 @@ export function Today() {
             <Ic i={ChevronRight} className="faint" />
           </button>
 
-          <div className="section-title">coming up</div>
-          <div className="card lines upcoming">
-            {upcoming.map((u) => (
-              <div key={u.label} className="line">
-                <span className="nm"><span className="up-ic" style={{ color: u.c }}><Ic i={u.ico} /></span>
-                  <span>{u.label}{u.m ? <span className="faint"> {fmtShort(u.m.date)}{u.m.run > 1 ? ` (+${u.m.run - 1} more)` : ''}</span> : <span className="faint"> none planned</span>}</span>
-                </span>
-                {u.m && <span className="amt"><span className="tag" style={{ ['--c' as string]: u.c }}>{inDays(daysBetween(t, u.m.date))}</span></span>}
-              </div>
-            ))}
-            {(() => {
-              const tr = currentOrNextTrip(s, t);
-              if (!tr) return null;
-              const on = tr.from <= t;
-              return (
-                <div className="line">
-                  <span className="nm"><span className="up-ic" style={{ color: 'var(--plan)' }}><Ic i={Plane} /></span><span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><FlagCode code={tr.country} size="sm" />{tr.cities || placeName(tr.country)}<span className="faint"> {fmtShort(tr.from)}</span></span></span>
-                  <span className="amt"><span className={`tag ${on ? 'ok' : 'info'}`}>{on ? `day ${daysBetween(tr.from, t) + 1} of ${tripDays(tr)}` : inDays(daysBetween(t, tr.from))}</span></span>
-                </div>
-              );
-            })()}
-            {s.birthdays.length > 0 && (() => {
-              const nb = s.birthdays.map((b) => ({ b, date: nextDate(b, t) })).sort((a, z) => a.date.localeCompare(z.date))[0];
-              return (
-                <div className="line">
-                  <span className="nm"><span className="up-ic" style={{ color: 'var(--bday)' }}><Ic i={Cake} /></span><span>{nb.b.name}<span className="faint"> {fmtShort(nb.date)}</span></span></span>
-                  <span className="amt"><span className="tag bday">{inDays(daysBetween(t, nb.date))}</span></span>
-                </div>
-              );
-            })()}
-            {s.budget.salary > 0 && <div className="line">
-              <span className="nm"><span className="up-ic" style={{ color: 'var(--ok)' }}><Ic i={Banknote} /></span><span>payday<span className="faint"> {fmtShort(pay)}</span></span></span>
-              <span className="amt"><span className="tag ok">{inDays(daysBetween(t, pay))}</span></span>
-            </div>}
-          </div>
-
-          {dueGoals.length > 0 && (
-            <>
-              <div className="section-title">goals due next</div>
-              <div className="card lines">
-                {dueGoals.map(({ g, left }) => (
-                  <button key={g.id} className="line" onClick={() => goTo('goals', 'goals')}>
-                    <span className="nm">{g.title}</span>
-                    <span className="amt"><span className={`tag ${left < 0 ? 'bad' : left <= 45 ? 'warn' : ''}`}>{left < 0 ? `${-left} days late` : `${left} days left`}</span></span>
-                    <span className="nt"><Ic i={Target} /> {fmtMonthShort(g.target)}, {g.status === 'progress' ? 'in progress' : 'preparing'}, {g.priority} priority</span>
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
+          {!wide && comingUp}
         </div>
       </div>
 

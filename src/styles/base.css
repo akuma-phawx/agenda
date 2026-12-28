@@ -1,11 +1,11 @@
 /*
  * The design system: type, colour, and the pieces every screen is built from.
  *
- * Type      Commissioner for everything (by Kostas Bartsokas; covers Greek), with its flair axis turned up for
- *           the big words. JetBrains Mono only for what really is code: commit hashes, logs, tokens.
+ * Type      Sofia Sans Extra Condensed for the big words and numbers (Greek and Cyrillic too), Commissioner for
+ *           anything you read, JetBrains Mono for times, labels and readings.
  * Colour    black space. Violet = yours, done, the main action. Ember = now, next, needs you. Green = healthy.
  *           Red = missed, down, destructive. Gold = a perfect day. A colour never decorates: it says something.
- * Surfaces  only for things you can touch (a row, an app, a sheet). Everything else sits on the open page.
+ * Surfaces  dark glass with bracketed corners, only for things you can touch. Everything else sits on the open page.
  */
 
 @font-face {
@@ -24,17 +24,33 @@
   unicode-range: U+0370-0377,U+037A-037F,U+0384-038A,U+038C,U+038E-03A1,U+03A3-03FF;
 }
 
+@font-face {
+  font-family: 'Sofia Sans XC'; font-style: normal; font-display: swap; font-weight: 1 1000;
+  src: url('../../node_modules/@fontsource-variable/sofia-sans-extra-condensed/files/sofia-sans-extra-condensed-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BC, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308, U+200B, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212;
+}
+@font-face {
+  font-family: 'Sofia Sans XC'; font-style: normal; font-display: swap; font-weight: 1 1000;
+  src: url('../../node_modules/@fontsource-variable/sofia-sans-extra-condensed/files/sofia-sans-extra-condensed-greek-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+384-38A, U+38C, U+38E-3A1, U+3A3-3CE;
+}
+@font-face {
+  font-family: 'Sofia Sans XC'; font-style: normal; font-display: swap; font-weight: 1 1000;
+  src: url('../../node_modules/@fontsource-variable/sofia-sans-extra-condensed/files/sofia-sans-extra-condensed-cyrillic-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+400-45F, U+490-491, U+2116;
+}
+
 :root {
-  --bg: #030208;
-  --surface: rgba(14, 12, 28, 0.94);
-  --surface-2: rgba(23, 20, 46, 0.97);
-  --surface-3: #241f47;
-  --sheet: #0b0918;
-  --line: rgba(190, 176, 255, 0.09);
-  --line-2: rgba(190, 176, 255, 0.18);
-  --text: #f3efff;
-  --muted: #aaa2ca;
-  --faint: #857da6;
+  --bg: #050708;
+  --surface: rgba(10, 15, 17, 0.93);
+  --surface-2: rgba(19, 27, 30, 0.95);
+  --surface-3: #223034;
+  --sheet: #090d0f;
+  --line: rgba(158, 224, 205, 0.12);
+  --line-2: rgba(158, 224, 205, 0.23);
+  --text: #eaf4f1;
+  --muted: #9db1ac;
+  --faint: #768a86;
 
   --accent: #b08cff;      /* yours · done · the main action */
   --accent-ink: #140b2e;
@@ -48,18 +64,19 @@
   /* day types and statuses (same names the views have always used) */
   --goal: var(--accent); --workout: var(--accent-2); --plan: var(--info);
   --off: var(--info); --oncall: #ff7a8a; --holiday: var(--gold);
-  --s-pending: #8a82ac; --s-done: var(--accent); --s-star: var(--gold); --s-fire: var(--accent-2);
-  --s-missed: var(--danger); --s-active: var(--info); --s-potato: #c9a27a; --s-free: #453d6b;
+  --s-pending: #7f9691; --s-done: var(--accent); --s-star: var(--gold); --s-fire: var(--accent-2);
+  --s-missed: var(--danger); --s-active: var(--info); --s-potato: #c9a27a; --s-free: #3a4b4a;
 
   --sans: 'Commissioner', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --mono: var(--sans); /* labels and numbers are set in the sans now, with tabular figures */
   --code: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --mono: var(--code);  /* labels, times, readings */
+  --display: 'Sofia Sans XC', 'Commissioner', 'Arial Narrow', sans-serif;
   --flair: 'FLAR' 100;
 
-  --r-s: 10px;   /* small controls */
-  --r-m: 14px;   /* rows, inputs, buttons */
-  --r-l: 22px;   /* cards and containers */
-  --radius: 20px;
+  --r-s: 3px;    /* small controls */
+  --r-m: 4px;    /* rows, inputs, buttons */
+  --r-l: 5px;    /* cards and containers */
+  --radius: 5px;
   --nav-h: 78px; /* the dock and the air around it */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   color-scheme: dark;
@@ -121,7 +138,7 @@ p { margin: 0; }
 .dock-btn:active { transform: scale(0.95); }
 .dock-badge {
   position: absolute; top: -6px; left: calc(50% + 5px); min-width: 17px; height: 17px; padding: 0 4.5px; border-radius: 9px;
-  background: var(--accent-2); color: #1d0e00; font: 700 10.5px/17px var(--sans); text-align: center; box-shadow: 0 0 0 2px #110e22;
+  background: var(--accent-2); color: #1d0e00; font: 700 10.5px/17px var(--sans); text-align: center; box-shadow: 0 0 0 2px #0a1012;
 }
 .dock-badge.bad { background: var(--danger); color: #fff; }
 .nav-brand, .nav-foot, .nav-sub { display: none; }
@@ -175,7 +192,7 @@ section > .sub-h:first-child { margin-top: 0; }
 
 .input, .select, .textarea {
   width: 100%; min-height: 46px; padding: 9px 13px; border-radius: var(--r-m);
-  border: 1px solid var(--line-2); background: rgba(8, 6, 20, 0.7); color: var(--text); font-size: 16px; /* 16px stops iOS zooming in */
+  border: 1px solid var(--line-2); background: rgba(4, 8, 9, 0.75); color: var(--text); font-size: 16px; /* 16px stops iOS zooming in */
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .textarea { min-height: 76px; resize: vertical; line-height: 1.45; }
@@ -297,7 +314,7 @@ button.line:last-child { border-bottom-width: 0; }
 
 .toast {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px); z-index: 320;
-  max-width: calc(100vw - 32px); background: var(--text); color: #0c0920; font: 600 14px/1.3 var(--sans); padding: 11px 18px; border-radius: 22px;
+  max-width: calc(100vw - 32px); background: var(--text); color: #07100e; font: 600 14px/1.3 var(--sans); padding: 11px 18px; border-radius: 22px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); animation: up 0.2s var(--ease); text-align: center;
 }
 .undo {
@@ -317,4 +334,4 @@ button.line:last-child { border-bottom-width: 0; }
 }
 
 /* ---------- pure black (OLED), a per-device choice ---------- */
-:root[data-theme='black'] { --bg: #000; --surface: rgba(10, 9, 20, 0.92); --surface-2: rgba(18, 16, 36, 0.96); --sheet: #07060f; }
+:root[data-theme='black'] { --bg: #000; --surface: rgba(7, 11, 12, 0.92); --surface-2: rgba(15, 22, 24, 0.96); --sheet: #050809; }

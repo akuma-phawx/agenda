@@ -23,10 +23,11 @@ The places: today · agenda · inbox · apps · life (habits, goals, money, trav
 | `src/types.ts` | the data model: one `State` object |
 | `src/store.ts` | the state, saving to IndexedDB, `normalize` (how older data loads), every change through `mutate` |
 | `src/merge.ts`, `src/sync.ts` | three-way merge and the sync with the server |
-| `src/views/` | the screens: `Today`, `Hero` (the day arc), `Calendar`, `DayEditor`, `Habits`, `Meals`, `Life`, `Inbox`, `Apps`, `Connections`, `Goals`, `Money`, `House`, `Travel`, `Data` (settings) |
+| `src/views/` | the screens: `Today`, `Core` (the core, its dial, the readings), `Hero` (rings and badges), `Calendar`, `DayEditor`, `Habits`, `Meals`, `Life`, `Inbox`, `Apps`, `Connections`, `Goals`, `Money`, `House`, `Travel`, `Data` (settings) |
 | `src/habits.ts`, `src/meals.ts` | habits and meal windows as plain arithmetic, mirrored in `server/habits.mjs` |
 | `src/nova/tools.ts`, `src/nova/brain.ts` | what Nova sees and can do, and the conversation |
-| `src/styles/base.css` | design tokens and shared parts; `screens.css`, `styles.css` and `desktop.css` (from 900 px) hold the rest |
+| `src/nova/CoreSphere.tsx` | the core's WebGL: points, lines, the wave |
+| `src/styles/base.css` | design tokens and shared parts; `hud.css` the console look, loaded last; `screens.css`, `styles.css` and `desktop.css` (from 900 px) hold the rest |
 | `server/server.mjs` | the sync API: one row of JSON in Postgres, with hourly snapshots |
 | `server/features.mjs` | notifications, the calendar feed, the daily email |
 | `server/apps.mjs`, `server/appops.mjs` | watching apps, and acting on them |
@@ -95,8 +96,9 @@ All of my data is one JSON object: on the phone in IndexedDB, on the server in o
 
 ## Design rules
 
-- Black space, slow starfield. One meaning per colour: violet = mine and done, ember orange = now and needs me, green = healthy, red = broken or missed.
-- Commissioner for text, numbers in columns. Surfaces only for things I can touch. No gradients on buttons or text, no all-caps labels.
+- A console in black space: the core on Today, bracketed glass panels, a slow starfield. One meaning per colour: violet = mine and done, ember orange = now and needs me, green = healthy, red = broken or missed.
+- Sofia Sans Extra Condensed for big words and numbers (page titles and the core's headline are in capitals), JetBrains Mono for times and labels, Commissioner for anything read. Surfaces only for things I can touch. No gradients on buttons or text, no all-caps labels.
+- The core's colour is a reading, never decoration: green all well, ember points for what needs me, red for an app in trouble, gold for a perfect day. The words above it always say the same.
 - Roomy, not compact. Plain words, sentence case, buttons say what they do.
 - Phone first; from 900 px it becomes a sidebar layout.
 

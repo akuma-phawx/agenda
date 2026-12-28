@@ -2,15 +2,15 @@
 
 My one app for running my life. It began as a planner rebuilt from my **Life Plan** Google Sheet (each day is simply **5 things to do**, each ✅ done or ❌ missed, plus weight, location and day type). It now also holds my **inbox**, a **mission control** for the apps I run, and **Nova**, an assistant that knows all of it: it plans with me, writes replies into my Drafts and reads the build log when a deploy fails. It's an offline-first phone app (PWA) with its own small server.
 
-![Overview: today, agenda, inbox, apps, life and Nova](docs/screenshots/overview.png)
+![Overview: today, a past week, inbox, apps, life and habits](docs/screenshots/overview.png)
 
 **Five places:** **today** (the day and what needs you), **agenda** (week, month, year), **inbox**, **apps**, and **life** (habits, goals, money, travel, house, birthdays, stats and settings).
 
-**The look** is black space with a slow starfield, and each colour means one thing: **violet** is yours and done, **ember orange** is now and whatever needs you, **green** is healthy, **red** is broken or missed. Text is set in Commissioner with numbers that line up in columns, and only things you can touch sit on a surface. Today opens on the **day arc**: the 24 hours as a half circle, the time moving along it and each timed item as a star. Prefer it quieter? **settings → look → astral mono** gives the same starry look in black, white and greys (per device).
+**The look** is a console in black space, and each colour means one thing: **violet** is yours and done, **ember orange** is now and whatever needs you, **green** is healthy, **red** is broken or missed. Today opens on the **core**: a sphere of a few thousand points whose colour is the state of everything. Green when all is well, with ember points in it for mail that needs you; red when an app is down or a deploy failed; gold once the day is complete. The same thing is said in words right above it. Around it the 24 hours run as a dial. Big words and numbers are set in Sofia Sans Extra Condensed, times and labels in JetBrains Mono, everything you read in Commissioner. Prefer it quieter? **settings → look → astral mono** gives the same console in black, white and greys (per device).
 
 It's built mobile-first and also works as a **desktop web app**: from 900 px wide it switches to a sidebar layout with a 7-column week, a month grid that lists each day's items, a 4 × 3 year view, multi-column pages and centred dialogs. Below 900 px it's the exact phone layout.
 
-![Desktop: today with the day arc, and what needs you](docs/screenshots/desktop.png)
+![Desktop: readings on the left, the core and the day in the middle, what needs you on the right](docs/screenshots/desktop.png)
 
 <sub>Screenshots use made-up demo data (`server/test/demo.mjs`, `scripts/demo_data.py`).</sub>
 
@@ -233,9 +233,9 @@ A daily check is stored as a habit with `daily: true`, so an older version of th
 
 The parts of every day set aside for eating. They start as **breakfast 08:00–09:00, lunch 12:00–14:00 and dinner 20:00–21:00**.
 
-<img src="docs/screenshots/today.png" width="300" alt="Today: the meal windows on the day arc, lunch open now"> <img src="docs/screenshots/meals.png" width="300" alt="Meal windows: a name, a start and an end for each">
+<img src="docs/screenshots/today.png" width="300" alt="Today: the core, with the meal windows on the dial around it"> <img src="docs/screenshots/meals.png" width="300" alt="Meal windows: a name, a start and an end for each">
 
-- **On today's arc** the track is wider where a window sits, and lit ember while one is open. Under the arc the windows are listed by name with their times.
+- **On today's dial** the track is wider where a window sits, and lit ember while one is open. Under the core the windows are listed by name with their times.
 - **Change them** by tapping that list, or under life → routines: rename, move, remove, or add a window (six at most). A window has to end after it starts.
 - **A planned thing inside a window** gets a small fork-and-knife mark on its row, and a line in the day editor ("inside your lunch window, 12:00 to 14:00"). Not when the thing is the meal itself: "20:00 dinner with Sam" is what the window is for.
 - **Nova is told to keep them free** when it plans, and to say so when you ask for a time inside one. "Move dinner half an hour earlier" changes the window, behind an approval.
@@ -247,7 +247,7 @@ Both are part of your data like everything else: they sync, they are in every ba
 
 | Place | What it does |
 | --- | --- |
-| **today** | The **day arc** (the 24 hours, the time now, each timed item as a star, the meal windows, five pips for the five slots), the meal windows by name, today's card with its **daily checks**, and the **habits** check-in. **Needs you** gathers everything waiting in one list: an app that's down or a failed deploy, mail that needs you, things left unmarked from last week, birthdays this week, the week and month reviews when it's their time, a backup that's due, and what Nova noticed. Then Nova's briefing, tomorrow, the weigh-in with a goal line, the streak, what's coming up and your goals due next. |
+| **today** | The **core** and its dial (the 24 hours, the time now, each timed item as a mark, the meal windows, five cells for the five slots), the meal windows by name, today's card with its **daily checks**, and the **habits** check-in. **Needs you** gathers everything waiting in one list: an app that's down or a failed deploy, mail that needs you, things left unmarked from last week, birthdays this week, the week and month reviews when it's their time, a backup that's due, and what Nova noticed. Then Nova's briefing, tomorrow, the readings (done in the last 14 days, apps live, emails that need you), the weigh-in with a goal line, the streak, what's coming up and your goals due next. |
 | **agenda** | **Week** view (cards per day), **month** view (calendar grid) and **year** heatmap. Swipe left/right or use prev / this / next. Tap a day to edit it. In month view, **tap sets** marks days off, on-call days or holidays with one tap each. **Search** finds any item across the year. |
 | **inbox** | Your mail, sorted by what needs you. See [Inbox](#inbox). |
 | **apps** | Your apps: live or not, deploys, uptime, logs. See [Apps: mission control](#apps-mission-control). |
@@ -260,7 +260,7 @@ Both are part of your data like everything else: they sync, they are in every ba
 | ↳ **settings** | [Connections](#connections), server sync, notifications, Nova’s chat on or off, the look, export / import a JSON backup. Under **advanced**: history and disconnect, the calendar link, the daily email, Google Drive backup, device status, erase. |
 
 **Also:**
-- **Day arc:** at the top of Today, the day as a half circle from midnight to midnight. The part behind you is lit, an ember dot marks now, timed items sit on it as stars (filled once done), the meal windows are the wider stretches of the track, and the middle says how many are left and what's next, with a countdown. Tap it to edit the day.
+- **The core:** at the top of Today. The dial around it is the day, midnight at the bottom and noon at the top: the part behind you is lit, an ember hand marks now, timed items sit on it as marks (filled once done) and the meal windows are its wider stretches. Under it, how many are left and what's next, with a countdown. Tap it to edit the day, drag it sideways to spin it. Ticking something off sends a violet wave through it. It draws with WebGL, slows to 30 frames a second when nothing is happening, stops when it's off screen, and holds still when the phone asks for reduced motion.
 - **Celebrations:** ticking something done gives a small burst; finishing the day makes the card glow gold.
 - **Routines** (agenda → week → routines):
   - **Repeating items** fill free slots on chosen weekdays, up to 4 weeks ahead.
@@ -324,7 +324,7 @@ In the day editor:
 ### Times, next up and unfinished items
 
 - **Times:** write a time anywhere in an item (`19:30 manos haircut`, `✈️ 10:35 amsterdam -> dubai`) and it shows as a small time tag. Timed plans sort by time after all-day ones (wfh, office…). On today's card, a time that has passed while the item is still ⏳ turns amber.
-- **Next**, in the middle of the day arc on Today, is the next timed ⏳ item with a countdown ("in 2 h 25"). When a time has passed and the item is still open, it says so instead. Tap the arc to open the day.
+- **Next**, under the core on Today, is the next timed ⏳ item with a countdown ("in 2 h 25"). When a time has passed and the item is still open, it says so instead. Tap the core to open the day.
 - **Move N unfinished to tomorrow** under today's card (from 18:00), and **move N unfinished to the next day** in the day editor, move every ⏳ item in one go. They go into free slots; anything that doesn't fit stays put and the app tells you.
 - **Left over from the past week:** if any of the last 7 days still has ⏳ items, **needs you** on Today lists them with **move to today** or **mark missed**.
 
@@ -517,7 +517,7 @@ Everything desktop-specific lives in `src/desktop.css`, inside `@media (min-widt
 
 On desktop:
 - **Sidebar** in place of the dock: today, agenda, inbox, apps and life (with goals, money and travel & house right under it), badges for mail that needs you and apps with a problem, and at the bottom ⌘K search, about you and settings with the sync dot.
-- **Today:** the day arc, today, needs you and tomorrow on the left; weigh-in, streak, coming up and achievements on the right.
+- **Today:** from 1280 px three columns: readings, weigh-in, streak and achievements on the left; the core, today and habits in the middle; needs you, tomorrow, coming up and goals on the right. Between 900 and 1280 px the two side columns share one.
 - **Week:** 7 columns, Monday to Sunday. **Month:** each day lists its items, coloured by status, in time order, with 👑 for all-done days. **Year:** 4 × 3 months.
 - **Inbox** keeps a readable column; **apps** become a grid of cards with databases below.
 - **Goals, money, house and travel** use two columns, and the map has its stats alongside.
@@ -756,14 +756,15 @@ src/
   travel.ts           visits, cities, days away, next trip
   world-map.json      simplified world map (generated, loaded only on the map view)
   styles/base.css     design tokens and the shared parts (shell, dock, buttons, cards, sheets)
-  styles/screens.css  the day arc, needs you, life, inbox, apps, connections
+  styles/screens.css  needs you, life, inbox, apps, connections
+  styles/hud.css      the console: the core and its dial, the readings, bracketed panels, the big words
   styles.css          the agenda's own screens
   desktop.css         everything from 900 px up
   views/
     Today.tsx  Calendar.tsx (week, month, day card, kg chart)  DayEditor.tsx
     Goals.tsx  Money.tsx  House.tsx  Travel.tsx  Data.tsx  Sync.tsx
-    Inbox.tsx  Apps.tsx  Connections.tsx  Life.tsx  Hero.tsx (the day arc)
-    Habits.tsx (the page and Today's check-in)  Meals.tsx (the strip under the arc, the editor)
+    Inbox.tsx  Apps.tsx  Connections.tsx  Life.tsx  Core.tsx (the core, its dial, the readings)  Hero.tsx (rings and badges)
+    Habits.tsx (the page and Today's check-in)  Meals.tsx (the strip under the core, the editor)
 server/
   server.mjs          sync API (Postgres): /api/health, /api/state, /api/snapshots
   features.mjs        notifications (web push), calendar feed (.ics), daily email (Resend)

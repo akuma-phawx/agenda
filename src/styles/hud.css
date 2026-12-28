@@ -1,0 +1,189 @@
+/*
+ * The console: the core and its dial, the readouts, the bracketed glass every panel is made of, and the big
+ * condensed words. Loaded after the screens, so it has the last say on their shape.
+ */
+:root { --ink: 158, 224, 205; }
+
+/* ---------- the big words and numbers ---------- */
+.top h1, .today-top h1 { font: 600 46px/0.9 var(--display); letter-spacing: 0; text-transform: uppercase; }
+.top h1 .soft { font-weight: 300; }
+.tile-big, .habit-n, .stat .v, .day-head .n, .uptime-nums b, .bill-nums b, .mv-top b, .big, .mlist-date .n, .w-giant, .w-rank {
+  font-family: var(--display); font-weight: 600; letter-spacing: 0.005em; line-height: 0.95; font-variant-numeric: tabular-nums;
+}
+.tile-big { font-size: 34px; }
+.tile-big small { font-family: var(--sans); }
+.habit-n { font-size: 76px; line-height: 0.76; }
+.stat .v { font-size: 32px; }
+.day-head .n { font-size: 40px; line-height: 0.85; }
+.uptime-nums b, .bill-nums b, .mv-top b { font-size: 31px; }
+.big { font-size: 40px; }
+.mlist-date .n { font-size: 32px; }
+.w-giant { font-size: clamp(110px, 36vw, 220px); line-height: 0.85; }
+.w-giant.w-word { font-size: clamp(76px, 25vw, 170px); }
+
+/* times, labels and readings in the machine's voice */
+.section-title { font: 600 14px/1.3 var(--mono); letter-spacing: 0; color: rgb(var(--ink)); gap: 12px; }
+.section-title::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.section-title .ic { color: rgb(var(--ink)); font-size: 15px; margin-right: -4px; }
+.section-title > button, .section-title > .btn { order: 2; }
+.label, .tile-name, .tag, .pill, .axis, .appcard-nums, .mailrow-when, .meal span, .need-ic, .day-score, .state, .dock-badge { font-family: var(--mono); }
+.label { font-size: 12.5px; }
+.tile-name { font-size: 12.5px; }
+.tag, .pill { font-size: 11.5px; border-radius: 2px; padding-inline: 7px; }
+.item-text .when { font: 600 13.5px var(--mono); letter-spacing: -0.03em; }
+.item-text .when.any { font-size: 11px; font-weight: 400; letter-spacing: -0.05em; }
+.now-line { font-family: var(--mono); }
+
+/* ---------- glass panels with bracketed corners ---------- */
+:root :is(.card, .tile, .appcard, .mailrow, .stat, .mlist-day, .readout, .item:not(.free-slot), .habit-ask, .rb-to, .logbox, .mail-body, .nova-approve) {
+  --b: rgba(var(--ink), 0.62); --l: 9px;
+  border-radius: 2px;
+  background-image:
+    linear-gradient(var(--b), var(--b)), linear-gradient(var(--b), var(--b)), linear-gradient(var(--b), var(--b)), linear-gradient(var(--b), var(--b)),
+    linear-gradient(var(--b), var(--b)), linear-gradient(var(--b), var(--b)), linear-gradient(var(--b), var(--b)), linear-gradient(var(--b), var(--b));
+  background-origin: border-box; background-clip: border-box; background-repeat: no-repeat;
+  background-size: var(--l) 1px, 1px var(--l), var(--l) 1px, 1px var(--l), var(--l) 1px, 1px var(--l), var(--l) 1px, 1px var(--l);
+  background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
+}
+:root .item:not(.free-slot) { --l: 6px; }
+:root .item.s-done { --b: var(--accent); }
+:root .item.s-missed, :root :is(.appcard.s-down, .appcard.s-failed) { --b: var(--danger); }
+:root :is(.mailrow.needs, .appcard.s-deploying, .habit-ask) { --b: var(--accent-2); }
+.avatar { border-radius: 3px; font-family: var(--display); font-size: 21px; }
+.need-ic, .conn-ic, .upcoming .up-ic { border-radius: 2px; }
+.mcell { border-radius: 2px; }
+.mcell .n { font-family: var(--mono); }
+.day { border-radius: 4px; }
+.seg, .seg button, .seg.seg-sm, .seg.seg-sm button { border-radius: 3px; }
+.chip { border-radius: 3px; font-family: var(--mono); font-size: 12.5px; }
+.st { border-radius: 3px; }
+.sheet { border-radius: 8px 8px 0 0; border-top-color: rgba(var(--ink), 0.45); }
+.sheet-head h2 { font: 600 27px/1 var(--display); text-transform: uppercase; letter-spacing: 0.01em; padding-top: 3px; }
+.cmd, .nova-viz, .nova-msg, .nova-notice, .slot-ed, .gs-facts li, .nova-pic, .nova-compose .textarea, .nova-compose .btn.icon { border-radius: 4px; }
+.cmd-list button, .move-row { border-radius: 3px; }
+.toast, .undo { border-radius: 4px; }
+.attachments li, .status-row button, .loc-current, details.more > summary, .ws-bar, .cal-link, .steps .cal-link { border-radius: 3px; }
+
+/* ---------- the dock and the sidebar ---------- */
+.nav::before { background: linear-gradient(to top, var(--bg) 42%, transparent); }
+.dock { border-radius: 8px; background: rgba(8, 13, 14, 0.84); }
+.dock-btn { border-radius: 4px; font: 400 10.5px/1.2 var(--mono); letter-spacing: -0.02em; }
+.dock-btn.on { background: rgba(var(--ink), 0.1); }
+.dock-btn.on .ico { color: rgb(var(--ink)); }
+.dock-btn.on::before { content: ''; position: absolute; top: -6px; left: 50%; width: 22px; height: 2px; margin-left: -11px; background: rgb(var(--ink)); box-shadow: 0 0 10px rgb(var(--ink)); }
+.dock-badge { border-radius: 3px; }
+
+/* ---------- today: the header ---------- */
+.today-top { margin-bottom: 10px; }
+.today-top h1 { flex: 1; display: flex; flex-direction: column; gap: 5px; }
+.today-top h1 .soft { font: 400 13px/1.2 var(--mono); text-transform: none; }
+.clock { display: inline-flex; align-items: flex-start; font: 300 46px/0.9 var(--display); font-variant-numeric: tabular-nums; }
+.clock span { font: 400 12px/1 var(--mono); color: rgb(var(--ink)); margin: 3px 0 0 4px; width: 2ch; }
+
+/* ---------- today: the core ---------- */
+.core { position: relative; display: flex; flex-direction: column; align-items: center; margin: 0 -18px 18px; overflow-x: clip; --tone: var(--ok); }
+.core.tone-trouble { --tone: var(--danger); }
+.core.tone-complete { --tone: var(--gold); }
+.core-says { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 12px; border: 0; background: none; font: 400 13px var(--mono); color: var(--ok); }
+.core-says i { width: 7px; height: 7px; background: currentColor; box-shadow: 0 0 10px currentColor; transform: rotate(45deg); }
+.core-says.warm { color: var(--accent-2); }
+.core-says.bad { color: var(--danger); }
+button.core-says { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 5px; }
+.core-hit { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: center; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.core-hit:focus-visible { outline: none; }
+.core-hit:focus-visible .core-head { outline: 2px solid var(--accent); outline-offset: 4px; }
+.core-stage { position: relative; display: block; width: 296px; height: 296px; margin-top: 6px; }
+/* the light it throws, behind the points */
+.core-stage::before { content: ''; position: absolute; inset: -14%; background: radial-gradient(circle, color-mix(in srgb, var(--tone) 46%, transparent), color-mix(in srgb, var(--tone) 17%, transparent) 40%, transparent 66%); transition: opacity 0.6s; }
+.core-canvas { position: absolute; left: 50%; top: 50%; width: calc(100% + 94px); height: calc(100% + 120px); transform: translate(-50%, -50%); pointer-events: none; -webkit-mask: linear-gradient(transparent, #000 16%, #000 84%, transparent); mask: linear-gradient(transparent, #000 16%, #000 84%, transparent); }
+.core-canvas.flat { display: none; }
+.dial { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.dial-track { fill: none; stroke: rgba(var(--ink), 0.26); stroke-width: 1.2; }
+.dial-reel { fill: none; stroke: rgba(var(--ink), 0.3); stroke-width: 3; stroke-dasharray: 1 11; transform-origin: 200px 200px; animation: spin 240s linear infinite; }
+.dial-gone { fill: none; stroke: var(--accent); stroke-width: 2.6; }
+.dial-meal { fill: none; stroke: rgba(var(--ink), 0.42); stroke-width: 7; }
+.dial-meal.past { stroke: rgba(var(--ink), 0.16); }
+.dial-meal.now { stroke: var(--accent-2); }
+.dial-tick { stroke: rgba(var(--ink), 0.34); stroke-width: 1; }
+.dial-tick.big { stroke: rgba(var(--ink), 0.85); stroke-width: 1.6; }
+.dial-hour { fill: var(--muted); font: 400 11.5px var(--mono); text-anchor: middle; }
+.dial-now { stroke: var(--accent-2); stroke-width: 2.6; filter: drop-shadow(0 0 5px var(--accent-2)); }
+.dial-item { fill: var(--bg); stroke: var(--text); stroke-width: 2; }
+.dial-item.done { fill: var(--accent); stroke: var(--accent); filter: drop-shadow(0 0 5px var(--accent)); }
+.dial-item.next, .dial-item.late { stroke: var(--accent-2); }
+.dial-item.late { stroke-dasharray: 4 2; }
+.dial-item.missed { stroke: var(--danger); }
+.dial-next { fill: var(--accent-2); font: 600 13px var(--mono); text-anchor: middle; }
+.core-head { position: relative; display: inline-flex; align-items: center; gap: 12px; margin-top: 14px; font: 600 82px/0.8 var(--display); text-transform: uppercase; white-space: nowrap; text-shadow: 0 0 34px color-mix(in srgb, var(--tone) 45%, transparent); }
+.core-hit.complete .core-head { color: var(--gold); }
+.core-sub { margin-top: 13px; padding: 0 28px; max-width: 420px; font-size: 15px; line-height: 1.35; color: var(--muted); }
+.core-sub b { color: var(--text); font: 600 14px var(--mono); }
+.core-in { color: var(--accent-2); white-space: nowrap; }
+.cells { display: grid; grid-template-columns: repeat(5, 40px); gap: 4px; margin-top: 14px; }
+.cells i { height: 7px; box-shadow: inset 0 0 0 1px rgba(var(--ink), 0.2); }
+.cells i.s-done { background: var(--accent); box-shadow: 0 0 9px color-mix(in srgb, var(--accent) 60%, transparent); }
+.cells i.s-pending { box-shadow: inset 0 0 0 1px var(--muted); }
+.cells i.s-missed { background: var(--danger); box-shadow: none; }
+.core-hit.complete .cells i { background: var(--gold); box-shadow: 0 0 9px color-mix(in srgb, var(--gold) 60%, transparent); }
+
+/* the floor it hovers over: a grid running to the horizon */
+.core-floor { position: absolute; left: 0; right: 0; top: 276px; bottom: -10px; overflow: hidden; perspective: 240px; perspective-origin: 50% 0; pointer-events: none; -webkit-mask: radial-gradient(62% 100% at 50% 0, #000 20%, transparent 100%); mask: radial-gradient(62% 100% at 50% 0, #000 20%, transparent 100%); }
+.core-floor i {
+  position: absolute; left: -60%; right: -60%; top: 0; height: 620px; transform-origin: 50% 0; transform: rotateX(64deg);
+  background:
+    repeating-linear-gradient(to right, color-mix(in srgb, var(--tone) 34%, transparent) 0 1.5px, transparent 1.5px 44px),
+    repeating-linear-gradient(to bottom, color-mix(in srgb, var(--tone) 34%, transparent) 0 1.5px, transparent 1.5px 44px);
+  background-position: 50% 0;
+  animation: floor 5s linear infinite;
+}
+@keyframes floor { from { transform: rotateX(64deg) translateY(-44px); } to { transform: rotateX(64deg) translateY(0); } }
+
+/* ---------- today: the readouts ---------- */
+.readouts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 34px; }
+.readout { display: flex; flex-direction: column; gap: 9px; min-height: 128px; padding: 14px; border: 1px solid var(--line); background-color: var(--surface); color: inherit; text-align: left; }
+.readout:first-child { grid-column: 1 / -1; }
+.readout .label { font-size: 12px; line-height: 1.3; }
+.readout-n { font: 600 54px/0.8 var(--display); font-variant-numeric: tabular-nums; margin-top: auto; }
+.readout-n small { font-size: 0.55em; font-weight: 300; color: var(--muted); }
+.readout-n.ok { color: var(--ok); } .readout-n.warm { color: var(--accent-2); } .readout-n.bad { color: var(--danger); }
+.readout .ticks { gap: 1px; height: 12px; }
+.readout .ticks i { border-radius: 0; }
+.days14 { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 4px; height: 40px; }
+.days14 i { position: relative; background: rgba(var(--ink), 0.07); }
+.days14 b { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--h) * 100%); background: color-mix(in srgb, var(--accent) 62%, transparent); }
+.days14 i.all b { background: var(--accent); }
+
+@media (min-width: 1280px) { .today-side .card.stack .mono { font-size: 11px !important; letter-spacing: -0.04em; white-space: nowrap; } }
+@media (min-width: 900px) {
+  .top h1, .today-top h1 { font-size: 58px; }
+  .today-top { align-items: flex-start; }
+  .clock { font-size: 58px; margin-right: 14px; }
+  .core { margin-inline: 0; overflow-x: visible; }
+  .core-stage { width: 452px; height: 452px; margin-top: 12px; }
+  .core-floor { top: 420px; left: -8%; right: -8%; }
+  .core-head { font-size: 124px; margin-top: 26px; }
+  .core-canvas { width: calc(100% + 90px); }
+  .cells { grid-template-columns: repeat(5, 58px); }
+  .readouts { margin-top: 0; }
+  .nav-brand { font: 600 34px/1 var(--display); text-transform: uppercase; letter-spacing: 0.02em; }
+  .dock { background: none; }
+  .dock-btn { font: 400 14px var(--mono); border-radius: 3px; }
+  .dock-btn.on::before { top: 9px; bottom: 9px; left: 0; width: 2px; height: auto; margin: 0; }
+  .nav-sub button, .nav-extra { font: 400 13px var(--mono); }
+  .sheet { border-radius: 6px; }
+  .week-grid .day-head .n { font-size: 34px; }
+  .week-grid .item-text .when { font-size: 11.5px; }
+}
+/* a small laptop or a tablet on its side: two columns, so the core gives way */
+@media (min-width: 900px) and (max-width: 1279px) {
+  .core-stage { width: 330px; height: 330px; }
+  .core-floor { top: 310px; }
+  .core-head { font-size: 88px; margin-top: 18px; }
+  .today-cols { grid-template-columns: minmax(0, 1fr) 320px; gap: 0 32px; }
+}
+/* a tall screen's worth of core is too much on a short one */
+@media (max-width: 899px) and (max-height: 700px) { .core-stage { width: 262px; height: 262px; } .core-head { font-size: 68px; } .core-floor { top: 244px; } }
+@media (max-width: 350px) { .clock span { display: none; } }
+
+:root[data-palette='mono'] .dock { background: rgba(14, 14, 15, 0.86); }
+@media (prefers-reduced-motion: reduce) { .dial-reel, .core-floor i { animation: none; } }

@@ -33,7 +33,10 @@ with sync_playwright() as p:
         g.reload()
         g.wait_for_selector(sel)
         g.wait_for_timeout(1500)
-    go('cal','.check-dots')
+    go('cal','.day')
+    if not g.locator('.check-dots').count():  # on a Monday this week has no earlier day yet
+        g.get_by_role('button',name='prev').click()
+    g.wait_for_selector('.check-dots')
     g.locator('.check-dots').last.click()
     g.wait_for_selector('.sheet .check-row, .check-row')
     g.wait_for_timeout(500)
