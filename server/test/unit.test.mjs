@@ -617,6 +617,24 @@ test('overlaps: shared time only, both sides told, midnight included', () => {
   assert.equal(times.overlapsOn(undefined, D).size, 0);
 });
 
+const arcing = await import('../../src/arcs.ts').catch(() => null);
+
+test('the arcs around the core: as long as each thing takes, in lanes where they share time', { skip: arcing ? false : 'this Node cannot load the app\'s TypeScript' }, () => {
+  const D = '2027-01-05', Y = '2027-01-04';
+  const arcs = (now, slots, before = []) => arcing.arcsOf(day5(...slots).slots, D, now, day5(...before).slots, Y).map((a) => [a.text, a.from, a.to, a.lane, a.state, a.shared]);
+  assert.deepEqual(arcs(700, [todo('07:30 russian', 90, 'done'), todo('10:15 office', 405), todo('16:00 dentist', 60), todo('18:00 gym')]), [
+    ['russian', 450, 540, 0, 'done', []],
+    ['office', 615, 1020, 0, 'now', [[960, 1020]]],
+    ['dentist', 960, 1020, 1, 'todo', [[960, 1020]]],
+    ['gym', 1080, 1140, 0, 'todo', []],
+  ]);
+  assert.deepEqual(arcs(0, [todo('10:00 a', 60), todo('11:00 b', 60)]).map((a) => [a[3], a[5]]), [[0, []], [0, []]], 'one after the other: one lane, nothing shared');
+  assert.deepEqual(arcs(1100, [todo('10:00 a', 60), todo('10:30 b', 60)]).map((a) => [a[4], a[5]]), [['late', []], ['late', []]], 'an overlap that is over is not lit any more');
+  assert.deepEqual(arcs(0, [todo('10:00 a', 120, 'done'), todo('11:00 b', 60)]).map((a) => [a[3], a[5]]), [[0, []], [1, []]], 'done and to do: two lanes, no clash');
+  assert.deepEqual(arcs(0, [todo('💻 wfh', 480), todo('10:00 pill', 0), todo('12:00 x', 60, 'missed')]), [], 'no time, no length or missed: no arc');
+  assert.deepEqual(arcs(60, [todo('23:00 late film', 180)], [todo('23:00 party', 240), todo('20:00 dinner', 60)]), [['party', 0, 180, 0, 'now', []], ['late film', 1380, 1440, 0, 'todo', []]], 'over midnight, from the day before and into the day after');
+});
+
 test('a copy from a version that does not know lengths gets them back', () => {
   const D = '2027-01-05';
   const prev = { days: { [D]: day5(todo('10:00 a', 45), todo('12:00 b', 90), todo('14:00 b', 30), todo('16:00 c')) } };
