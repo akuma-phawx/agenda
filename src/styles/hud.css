@@ -108,12 +108,15 @@ button.core-says { text-decoration: underline; text-decoration-color: color-mix(
 .dial-tick.big { stroke: rgba(var(--ink), 0.85); stroke-width: 1.6; }
 .dial-hour { fill: var(--muted); font: 400 11.5px var(--mono); text-anchor: middle; }
 .dial-now { stroke: var(--accent-2); stroke-width: 2.6; filter: drop-shadow(0 0 5px var(--accent-2)); }
+.dial-span { fill: none; stroke: rgba(var(--ink), 0.62); stroke-width: 3; stroke-linecap: round; }
+.dial-span.done { stroke: var(--accent); }
+.dial-span.clash { stroke: var(--accent-2); }
 .dial-item { fill: var(--bg); stroke: var(--text); stroke-width: 2; }
 .dial-item.done { fill: var(--accent); stroke: var(--accent); filter: drop-shadow(0 0 5px var(--accent)); }
 .dial-item.next, .dial-item.late { stroke: var(--accent-2); }
 .dial-item.late { stroke-dasharray: 4 2; }
 .dial-item.missed { stroke: var(--danger); }
-.dial-next { fill: var(--accent-2); font: 600 13px var(--mono); text-anchor: middle; }
+.dial-next { fill: var(--accent-2); font: 600 13px var(--mono); }
 .core-head { position: relative; display: inline-flex; align-items: center; gap: 12px; margin-top: 14px; font: 600 82px/0.8 var(--display); text-transform: uppercase; white-space: nowrap; text-shadow: 0 0 34px color-mix(in srgb, var(--tone) 45%, transparent); }
 .core-hit.complete .core-head { color: var(--gold); }
 .core-sub { margin-top: 13px; padding: 0 28px; max-width: 420px; font-size: 15px; line-height: 1.35; color: var(--muted); }

@@ -3,6 +3,8 @@ export type Learned = Map<string, Map<string, number>>;
 export type QuickResult = {
   date: string | null;
   time: string | null;
+  /** Minutes it takes, when the words say so ("for 2 hours", "15:00 to 18:00"). */
+  dur: number | null;
   text: string;
   emoji: string;
   choices: string[];

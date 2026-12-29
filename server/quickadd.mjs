@@ -6,6 +6,8 @@
 // Emoji: learned from your own items first ("💪 19:00 workout" → a new "workout" gets 💪),
 // then a built-in list, so it matches how you already write things.
 
+import { validDur } from './times.mjs';
+
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const WD = 'mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs(?:day)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?';
@@ -107,7 +109,7 @@ export function emojiFor(text, learned) {
 export function parseQuick(input, opts = {}) {
   const today = opts.today;
   let s = ` ${String(input || '').trim()} `;
-  let date = null, time = null, dateWords = '';
+  let date = null, time = null, dur = null, dateWords = '';
   const cut = (re, fn) => {
     const m = re.exec(s);
     if (!m) return false;
@@ -139,7 +141,23 @@ export function parseQuick(input, opts = {}) {
     time = `${pad(h)}:${pad(m)}`;
     return true;
   };
-  cut(/\s(?:at\s+|@\s*)?([01]?\d|2[0-3])[:.]([0-5]\d)\s*(a\.?m\.?|p\.?m\.?)?(?=[\s,.!?]|$)/i, (m) => setTime(m[1], m[2], m[3])) ||
+  // --- how long, before the time: "for 2h" is a length, a plain "18h" is a time. Only what the app can hold
+  // (quarters of an hour, under a day); anything else stays in the words.
+  const setDur = (n) => { n = Math.round(n); if (!validDur(n) || n === 0) return false; dur = n; return true; };
+  const A = '(\\d{1,3}(?:[.,]\\d{1,2})?|an?|' + NW + ')', E = '(?=[\\s,.!?]|$)';
+  const count = (x) => (/^an?$/i.test(x) ? 1 : NUM[x.toLowerCase()] ?? Number(x.replace(',', '.')));
+  const quiet = dateWords; // cut() notes the first words it takes as the date's: a length isn't one
+  cut(new RegExp(`\\sfor\\s+${A}\\s*(?:h|hrs?|hours?)\\s*(?:and\\s+)?(?:a\\s+half|(\\d{1,2})\\s*(?:m|mins?|minutes?)?)${E}`, 'i'), (m) => setDur(count(m[1]) * 60 + (m[2] ? Number(m[2]) : 30))) ||
+    cut(new RegExp(`\\sfor\\s+(${NW}|\\d{1,2})\\s+and\\s+a\\s+half\\s+hours?${E}`, 'i'), (m) => setDur(count(m[1]) * 60 + 30)) ||
+    cut(new RegExp(`\\sfor\\s+(?:half\\s+an\\s+hour|a\\s+half\\s+hour)${E}`, 'i'), () => setDur(30)) ||
+    cut(new RegExp(`\\sfor\\s+${A}\\s*(?:h|hrs?|hours?)${E}`, 'i'), (m) => setDur(count(m[1]) * 60)) ||
+    cut(new RegExp(`\\sfor\\s+${A}\\s*(?:m|mins?|minutes?)${E}`, 'i'), (m) => setDur(count(m[1]))) ||
+    cut(new RegExp(`\\s(?:from\\s+)?([01]?\\d|2[0-3]):([0-5]\\d)\\s*(?:-|–|to|until|till)\\s*([01]?\\d|2[0-3]):([0-5]\\d)${E}`, 'i'), (m) => {
+      const from = Number(m[1]) * 60 + Number(m[2]), to = Number(m[3]) * 60 + Number(m[4]);
+      return setDur((to - from + 1440) % 1440) && setTime(m[1], m[2]);
+    });
+  dateWords = quiet;
+  if (!time) cut(/\s(?:at\s+|@\s*)?([01]?\d|2[0-3])[:.]([0-5]\d)\s*(a\.?m\.?|p\.?m\.?)?(?=[\s,.!?]|$)/i, (m) => setTime(m[1], m[2], m[3])) ||
     cut(/\s(?:at\s+|@\s*)?(1[0-2]|0?[1-9])\s*(a\.?m\.?|p\.?m\.?)(?=[\s,.!?]|$)/i, (m) => setTime(m[1], 0, m[2])) ||
     cut(/\s(?:at\s+)?([01]?\d|2[0-3])h(?=[\s,.!?]|$)/i, (m) => setTime(m[1], 0)) ||
     cut(/\s(?:at\s+)?noon(?=[\s,.!?]|$)/i, () => setTime(12, 0)) ||
@@ -201,7 +219,7 @@ export function parseQuick(input, opts = {}) {
 
   const choices = own ? [own] : emojiFor(text, opts.learned ?? (opts.history ? learnEmoji(opts.history) : null));
   const emoji = choices[0];
-  return { date, time, text, emoji, choices: own ? [own] : choices.slice(0, 5), explicitDate, dateWords, full: compose(emoji, time, text) };
+  return { date, time, dur, text, emoji, choices: own ? [own] : choices.slice(0, 5), explicitDate, dateWords, full: compose(emoji, time, text) };
 }
 
 const toMins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));

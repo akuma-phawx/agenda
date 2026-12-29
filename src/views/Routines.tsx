@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { addDays, fmtShort, today } from '../dates';
-import { clearFutureRepeats, fillRecurring, mutate, REPEAT_AHEAD, uid, useApp, weekday } from '../store';
+import { clearFutureRepeats, DEFAULT_DUR, durText, fillRecurring, mutate, REPEAT_AHEAD, uid, useApp, weekday } from '../store';
 import type { Recurring } from '../types';
 import { Sheet } from '../ui';
 import { Ic, Plus, Trash2 } from '../icons';
 import { Pause, Play, Repeat, Utensils } from 'lucide-react';
 import { MealsEditor } from './Meals';
+import { TakesPicker } from './Takes';
 
 export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -18,8 +19,8 @@ export const daysTxt = (days: number[]) => {
   return d.map((x) => WEEKDAYS[x]).join(' · ');
 };
 
-export const newRule = (text = '', date = today()): Recurring =>
-  ({ id: '', text, days: [weekday(date)], from: date, until: null, paused: false, filledUntil: addDays(date, -1) });
+export const newRule = (text = '', date = today(), dur = DEFAULT_DUR): Recurring =>
+  ({ id: '', text, dur, days: [weekday(date)], from: date, until: null, paused: false, filledUntil: addDays(date, -1) });
 
 /** Repeating items. (Day templates were removed: ask Nova to plan a day instead.) */
 export function Routines({ onClose }: { onClose: () => void }) {
@@ -36,7 +37,7 @@ export function Routines({ onClose }: { onClose: () => void }) {
             <button key={r.id} className={`line rule${r.paused ? ' paused' : ''}`} onClick={() => setRule(r)}>
               <span className="nm">{r.text}</span>
               <span className="amt">{r.paused ? <span className="tag warn"><Ic i={Pause} />paused</span> : <span className="tag info"><Ic i={Repeat} />{daysTxt(r.days)}</span>}</span>
-              {r.until && <span className="nt">until {fmtShort(r.until)}</span>}
+              <span className="nt">{durText(r.dur ?? DEFAULT_DUR)}{r.until && `, until ${fmtShort(r.until)}`}</span>
             </button>
           ))}
         </div>
@@ -65,6 +66,9 @@ export function RepeatEditor({ rule, onClose }: { rule: Recurring; onClose: () =
         const old = s.recurring.find((x) => x.id === clean.id);
         const changed = !old || old.text !== clean.text || old.days.join() !== clean.days.join() || old.until !== clean.until || old.from !== clean.from || old.paused !== clean.paused;
         if (changed) clearFutureRepeats(s, clean.id, t); // redo the days still to do
+        else if (old.dur !== clean.dur) { // only the length: the same items stay, and one you deleted stays deleted
+          for (const [date, d] of Object.entries(s.days)) if (date >= t) for (const sl of d.slots) if (sl.rid === clean.id && sl.status === 'pending') sl.dur = clean.dur;
+        }
         s.recurring = s.recurring.map((x) => (x.id === clean.id ? { ...clean, filledUntil: changed ? addDays(t, -1) : x.filledUntil } : x));
       }
       fillRecurring(s, t);
@@ -81,6 +85,7 @@ export function RepeatEditor({ rule, onClose }: { rule: Recurring; onClose: () =
         <label className="field"><span className="label">what (add a time like 20:00 if it has one)</span>
           <input className="input" value={r.text} onChange={(e) => setR({ ...r, text: e.target.value })} placeholder="20:00 💪 workout" autoFocus={!r.text} />
         </label>
+        <div className="field"><span className="label">takes</span><TakesPicker value={r.dur ?? DEFAULT_DUR} onChange={(dur) => setR({ ...r, dur })} /></div>
         <div className="field"><span className="label">on</span>
           <div className="row weekday-pick">
             {WEEKDAYS.map((w, i) => <button key={w} className={`chip${r.days.includes(i) ? ' on' : ''}`} onClick={() => toggleDay(i)}>{w}</button>)}

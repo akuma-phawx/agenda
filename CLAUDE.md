@@ -25,6 +25,7 @@ The places: today · agenda · inbox · apps · life (habits, goals, money, trav
 | `src/merge.ts`, `src/sync.ts` | three-way merge and the sync with the server |
 | `src/views/` | the screens: `Today`, `Core` (the core, its dial, the readings), `Hero` (rings and badges), `Calendar`, `DayEditor`, `Habits`, `Meals`, `Life`, `Inbox`, `Apps`, `Connections`, `Goals`, `Money`, `House`, `Travel`, `Data` (settings) |
 | `src/habits.ts`, `src/meals.ts` | habits and meal windows as plain arithmetic, mirrored in `server/habits.mjs` |
+| `server/times.mjs` | an item's time, how long it takes (`dur`, in minutes) and what overlaps: one copy, used by the server and the app |
 | `src/nova/tools.ts`, `src/nova/brain.ts` | what Nova sees and can do, and the conversation |
 | `src/nova/CoreSphere.tsx` | the core's WebGL: points, lines, the wave |
 | `src/styles/base.css` | design tokens and shared parts; `hud.css` the console look, loaded last; `screens.css`, `styles.css` and `desktop.css` (from 900 px) hold the rest |
@@ -81,6 +82,7 @@ All of my data is one JSON object: on the phone in IndexedDB, on the server in o
 - Lists hold objects with a string `id` (the merge works per id). Anything keyed by date is an object, not a list.
 - A new top-level part goes in `SECTIONS` in `src/store.ts`, or backups won't carry it.
 - Never change the meaning of a field that exists. Add a new one and keep reading the old.
+- A slot kept only the fields it knew until lengths came (December 2026), so versions from before drop `dur` and save the day without it. The server puts it back (`keepDurs` in `server/times.mjs`) unless the app says it knows it (`KNOWS` in `src/sync.ts`). From then on `normalize` keeps unknown fields on a slot too.
 - Mirror what the server needs (`server/agenda.mjs`, `server/habits.mjs`) and give Nova and the connector a way to read it (`src/nova/tools.ts`, `server/mcp.mjs`).
 - What `normalize` fills in by itself must never look like a change made on the device. `src/sync.ts` reads the last copy agreed with the server through `normalize` for that reason. Without it, the standard meal windows a freshly updated device filled in replaced what another device had already chosen.
 - Check it for real before merging, with the browser checks in `scripts/checks/` (its README says how to run them):

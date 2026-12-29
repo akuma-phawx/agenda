@@ -1,5 +1,5 @@
 import { addDays, dow, fmtShort, today } from '../dates';
-import { getDay, hasMark, isDone, mutate, planned, unfinished, useApp, weekday, emptySlot, isFilled } from '../store';
+import { getDay, hasMark, isDone, mutate, planned, unfinished, useApp, weekday, emptySlot, isFilled, carried } from '../store';
 import { birthdaysOn } from '../birthdays';
 import type { State } from '../types';
 import { CrownIcon, Sheet, useToast } from '../ui';
@@ -70,7 +70,7 @@ export function WeekReview({ monday, onClose }: { monday: string; onClose: () =>
         if (to > nextSunday) { full++; continue; }
         const dst = st.days[to] ?? getDay(st, to);
         const j = dst.slots.findIndex((x) => !isFilled(x));
-        dst.slots[j] = { text: src.slots[i].text, status: 'pending' };
+        dst.slots[j] = carried(src.slots[i], 'pending');
         src.slots[i] = emptySlot();
         st.days[to] = dst;
         moved++;

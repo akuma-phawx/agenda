@@ -12,9 +12,9 @@ import { byTime, MAX_MEALS, mins } from '../meals';
 import { breakdown, percents, RULE } from '../rule';
 import { appsData, mailData, pulse } from '../remote';
 import { api, syncOn } from '../sync';
-import { clearFutureRepeats, emptyDay, emptySlot, fillRecurring, getState, isFilled, MAX_HABITS, uid, weekday } from '../store';
+import { carried, clearFutureRepeats, DEFAULT_DUR, durOf, durText, emptyDay, emptySlot, fillRecurring, getState, isFilled, overlapsOn, validDur, MAX_HABITS, uid, weekday } from '../store';
 import { AREAS, AREA_BY_ID, isArea, profileText, questionById } from '../profile';
-import type { Day, Habit, MarkKind, State } from '../types';
+import type { Day, Habit, MarkKind, Slot, State } from '../types';
 import { SLOTS } from '../types';
 
 // ---------------------------------------------------------------- context
@@ -26,7 +26,12 @@ const MARKS: MarkKind[] = ['off', 'oncall', 'holiday'];
 const dayLine = (s: State, date: string) => {
   const d = s.days[date];
   const marks = MARKS.filter((m) => s.marks[m].includes(date));
-  const items = (d?.slots ?? []).map((sl, i) => (isFilled(sl) ? `#${i} ${sl.text} (${STATUS_TXT[sl.status]})` : null)).filter(Boolean);
+  const clashes = overlapsOn(s.days, date);
+  const items = (d?.slots ?? []).map((sl, i) => {
+    if (!isFilled(sl)) return null;
+    const takes = durOf(sl, date), hits = clashes.get(i);
+    return `#${i} ${sl.text} (${[STATUS_TXT[sl.status], takes && `takes ${durText(takes)}`, hits && `overlaps ${hits.map((o) => o.text).join(' and ')}`].filter(Boolean).join(', ')})`;
+  }).filter(Boolean);
   const extra = [d?.loc && `location ${d.loc}`, d?.kg != null && `${d.kg} kg`].filter(Boolean);
   return `${date} ${DOW[weekday(date)]}${marks.length ? ` [${marks.join(', ')}]` : ''}: ${items.join('; ') || 'nothing planned'}${extra.length ? ` · ${extra.join(', ')}` : ''}`;
 };
@@ -83,7 +88,7 @@ export function agendaContext(s: State) {
   if (trips.length) out.push('\nUPCOMING TRIPS: ' + trips.map((x) => `[${x.id}] ${x.cities || x.country} (${x.country}) ${x.from} → ${x.to}`).join('; '));
   out.push(`(${s.travel.trips.length} trips logged)`);
 
-  if (s.recurring.length) out.push('REPEATING ITEMS: ' + s.recurring.map((r) => `[${r.id}] "${r.text}" on ${r.days.map((d) => DOW[d]).join('/')}${r.paused ? ' (paused)' : ''}`).join('; '));
+  if (s.recurring.length) out.push('REPEATING ITEMS: ' + s.recurring.map((r) => `[${r.id}] "${r.text}" on ${r.days.map((d) => DOW[d]).join('/')}, takes ${durText(r.dur ?? DEFAULT_DUR)}${r.paused ? ' (paused)' : ''}`).join('; '));
   if (s.settings.kgGoal) out.push(`Weight goal: ${s.settings.kgGoal} kg.`);
   const meals = byTime(s.settings.meals);
   if (meals.length) out.push(`\nMEAL WINDOWS (the same every day): ${meals.map((m) => `${m.name} ${m.from}–${m.to}`).join(', ')}.`);
@@ -185,6 +190,13 @@ const date = (v: unknown, what = 'date') => (typeof v === 'string' && DATE_RE.te
 const agendaDate = (v: unknown) => { const d = date(v); return d < START ? fail(`the agenda starts on ${START}`) : d; };
 const text = (v: unknown, what: string, max = 500) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : fail(`${what} is required`));
 const dayOf = (s: State, d: string): Day => s.days[d] ?? emptyDay();
+const minutes = (v: unknown) => (validDur(v) ? v : fail('minutes is how long it takes, in steps of 15, under a day'));
+/** What slot n would overlap if it became `slot`, as a line for the approval card. */
+const overlapLine = (s: State, d: string, n: number, slot: Slot): [string, string][] => {
+  const slots = dayOf(s, d).slots.map((sl, i) => (i === n ? slot : sl));
+  const hits = overlapsOn({ ...s.days, [d]: { slots } }, d).get(n);
+  return hits ? [['Overlaps', hits.map((o) => `${o.text} (${o.from}–${o.to})`).join(', ')]] : [];
+};
 
 /**
  * Find the item to change: by its text (`match`, any part of it, case-insensitive) or by slot number.
@@ -264,31 +276,35 @@ const READ: ReadTool[] = [
 const DAY_TOOLS: WriteTool[] = [
   {
     name: 'add_item',
-    description: 'Add an item to a day (first free slot).',
-    input_schema: obj({ date: str('YYYY-MM-DD'), text: str('e.g. "💪 18:00 gym"') }, ['date', 'text']),
+    description: 'Add an item to a day (first free slot). It takes an hour unless you pass minutes. Overlapping something is allowed: say so when it does.',
+    input_schema: obj({ date: str('YYYY-MM-DD'), text: str('e.g. "💪 18:00 gym"'), minutes: int('how long it takes, in steps of 15; 60 when left out') }, ['date', 'text']),
     plan: (i, s) => {
       const d = agendaDate(i.date), t = text(i.text, 'text', 120);
-      if (dayOf(s, d).slots.every(isFilled)) fail(`${d} is full (${SLOTS} items)`);
+      const free = dayOf(s, d).slots.findIndex((sl) => !isFilled(sl));
+      if (free < 0) fail(`${d} is full (${SLOTS} items)`);
+      const item: Slot = { text: t, status: 'pending', dur: i.minutes == null ? DEFAULT_DUR : minutes(i.minutes) };
       return {
-        title: `Add to ${d}`, lines: [['Item', t]],
-        apply: (x) => { const day = dayOf(x, d); const j = day.slots.findIndex((sl) => !isFilled(sl)); if (j < 0) fail(`${d} is full`); day.slots[j] = { text: t, status: 'pending' }; x.days[d] = day; },
+        title: `Add to ${d}`, lines: [['Item', t], ['Takes', durText(item.dur!)], ...overlapLine(s, d, free, item)],
+        apply: (x) => { const day = dayOf(x, d); const j = day.slots.findIndex((sl) => !isFilled(sl)); if (j < 0) fail(`${d} is full`); day.slots[j] = { ...item }; x.days[d] = day; },
         after: (x) => dayLine(x, d),
       };
     },
   },
   {
     name: 'edit_item',
-    description: 'Change an existing item: its text and/or status (pending = to do, done, missed).',
-    input_schema: obj({ date: str(), match: str('part of the current item text, to find it'), slot: int('0–4, if you know it'), text: str('new text'), status: en(['pending', 'done', 'missed']) }, ['date']),
+    description: 'Change an existing item: its text, how long it takes and/or its status (pending = to do, done, missed).',
+    input_schema: obj({ date: str(), match: str('part of the current item text, to find it'), slot: int('0–4, if you know it'), text: str('new text'), minutes: int('how long it takes, in steps of 15'), status: en(['pending', 'done', 'missed']) }, ['date']),
     plan: (i, s) => {
       const d = agendaDate(i.date), n = findItem(s, d, i.slot, i.match);
       const cur = dayOf(s, d).slots[n];
       const t = i.text == null ? cur.text : text(i.text, 'text', 120);
       const st = i.status == null ? cur.status : (['pending', 'done', 'missed'].includes(i.status as string) ? i.status as 'pending' : fail('bad status'));
+      const was = durOf(cur, d), dur = i.minutes == null ? was : minutes(i.minutes);
+      const next: Slot = { ...cur, text: t, status: st, ...(i.minutes == null ? {} : { dur }) };
       return {
         title: `Update ${d}`,
-        lines: [['Item', cur.text], ...(t !== cur.text ? [['New text', t] as [string, string]] : []), ...(st !== cur.status ? [['Status', `${STATUS_TXT[cur.status]} → ${STATUS_TXT[st]}`] as [string, string]] : [])],
-        apply: (x) => { const day = dayOf(x, d); day.slots[n] = { ...day.slots[n], text: t, status: st }; x.days[d] = day; },
+        lines: [['Item', cur.text], ...(t !== cur.text ? [['New text', t] as [string, string]] : []), ...(st !== cur.status ? [['Status', `${STATUS_TXT[cur.status]} → ${STATUS_TXT[st]}`] as [string, string]] : []), ...(dur !== was ? [['Takes', `${durText(was)} → ${durText(dur)}`] as [string, string]] : []), ...(t !== cur.text || dur !== was ? overlapLine(s, d, n, next) : [])],
+        apply: (x) => { const day = dayOf(x, d); day.slots[n] = { ...day.slots[n], text: t, status: st, ...(i.minutes == null ? {} : { dur }) }; x.days[d] = day; },
         after: (x) => dayLine(x, d),
       };
     },
@@ -306,7 +322,7 @@ const DAY_TOOLS: WriteTool[] = [
         title: 'Move item', lines: [['Item', cur.text], ['From', d], ['To', to]],
         apply: (x) => {
           const a = dayOf(x, d), b = dayOf(x, to);
-          const item = { text: a.slots[n].text, status: 'pending' as const };
+          const item = carried(a.slots[n], 'pending');
           const j = b.slots.findIndex((sl) => !isFilled(sl));
           if (j < 0) fail(`${to} is full`);
           a.slots[n] = emptySlot();
@@ -403,8 +419,8 @@ const COLLS: Record<string, Coll> = {
   },
   recurring: {
     label: 'repeating item', required: ['text', 'days'],
-    fields: { text: 's', days: 'ia', from: 'd', until: 'dn', paused: 'b' },
-    defaults: { from: today(), until: null, paused: false },
+    fields: { text: 's', days: 'ia', from: 'd', until: 'dn', paused: 'b', dur: 'i' }, // dur: minutes it takes
+    defaults: { from: today(), until: null, paused: false, dur: DEFAULT_DUR },
     list: (s) => s.recurring as unknown as Json[], name: (x) => String(x.text),
     before: (x, id) => clearFutureRepeats(x, id),
     after: (x, id) => {
@@ -456,7 +472,7 @@ const collSchemaDesc = Object.entries(COLLS).map(([k, c]) => `${k}: ${Object.ent
 const LIST_TOOLS: WriteTool[] = [
   {
     name: 'upsert',
-    description: `Add a new thing to a list, or change one (pass its id). Fields per collection (* = required when adding):\n${collSchemaDesc}`,
+    description: `Add a new thing to a list, or change one (pass its id). Fields per collection (* = required when adding):\n${collSchemaDesc}\nrecurring dur is how many minutes it takes, in steps of 15.`,
     input_schema: obj({ collection: en(COLL_NAMES), id: str('only when changing an existing one'), fields: { type: 'object' } }, ['collection', 'fields']),
     plan: (i, s) => {
       const cname = String(i.collection), c = COLLS[cname] ?? fail('unknown collection');
@@ -468,6 +484,7 @@ const LIST_TOOLS: WriteTool[] = [
       if (!existing) for (const r of c.required) if (changes[r] == null || changes[r] === '') fail(`${r} is required`);
       if (cname === 'birthdays') { const m = (changes.month ?? existing?.month) as number, d = (changes.day ?? existing?.day) as number; if (m < 1 || m > 12 || d < 1 || d > 31) fail('month/day out of range'); }
       if (cname === 'trips' && String(changes.to ?? existing?.to) < String(changes.from ?? existing?.from)) fail('trip ends before it starts');
+      if (cname === 'recurring' && 'dur' in changes) minutes(changes.dur);
       if (cname === 'habits' && !existing && s.habits.length >= MAX_HABITS) fail(`that is the most habits the app tracks (${MAX_HABITS})`);
       if (cname === 'habits' && changes.daily === true && s.habits.filter((h) => h.daily && h.id !== id).length >= MAX_CHECKS) fail(`that is the most daily checks a day holds (${MAX_CHECKS})`);
       if (!Object.keys(changes).length) fail('nothing to change');

@@ -1,5 +1,7 @@
 // Reading the app's data on the server: what's on a day, a short summary, and an iCalendar feed.
-// Mirrors the app's own rules (times like "19:30" inside an item, birthdays, day tags).
+// Mirrors the app's own rules (birthdays, day tags); times and lengths of items come from times.mjs, which the app uses too.
+import { durOf, timeOf } from './times.mjs';
+export { timeOf };
 
 /** The app's time zone (the server machine's own zone is usually UTC). */
 export const TZ = process.env.APP_TZ || 'Europe/Amsterdam';
@@ -20,28 +22,17 @@ export const addDays = (iso, n) => {
   return d.toISOString().slice(0, 10);
 };
 
-const TIME_RE = /(^|[^\d])([01]?\d|2[0-3]):([0-5]\d)(?!\d)/;
-/** "19:30 haircut" → { mins, label: '19:30', rest: 'haircut' } */
-export function timeOf(text) {
-  const m = TIME_RE.exec(text || '');
-  if (!m) return null;
-  const h = Number(m[2]), mi = Number(m[3]);
-  const start = m.index + m[1].length;
-  const rest = (text.slice(0, start) + text.slice(start + m[2].length + 3)).replace(/\s{2,}/g, ' ').trim();
-  return { mins: h * 60 + mi, label: `${String(h).padStart(2, '0')}:${m[3]}`, rest };
-}
-
 const isLeap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
 const pad = (n) => String(n).padStart(2, '0');
 const bdayIn = (b, y) => `${y}-${pad(b.month)}-${pad(b.month === 2 && b.day === 29 && !isLeap(y) ? 28 : b.day)}`;
 export const birthdaysOn = (s, iso) => (s.birthdays || []).filter((b) => bdayIn(b, Number(iso.slice(0, 4))) === iso);
 const turns = (b, iso) => (b.year ? Number(iso.slice(0, 4)) - b.year : null);
 
-/** Planned things on a day, untimed first, then by time. */
+/** Planned things on a day, untimed first, then by time. `takes`: how many minutes each one takes. */
 export function dayItems(s, date) {
   const slots = s.days?.[date]?.slots || [];
   return slots
-    .map((sl, i) => ({ ...sl, i, t: timeOf(sl.text) }))
+    .map((sl, i) => ({ ...sl, i, t: timeOf(sl.text), takes: durOf(sl, date) }))
     .filter((x) => x.text && x.text.trim())
     .sort((a, b) => (a.t?.mins ?? -1) - (b.t?.mins ?? -1) || a.i - b.i);
 }
@@ -120,11 +111,12 @@ export function buildIcs(s, today, { tz = TZ, name = 'Agenda', minutes = 30 } = 
       const summary = (STATUS_MARK[x.status] || '') + (x.t ? x.t.rest || x.text : x.text);
       const uid = `${ymd(date)}-${x.i}-${Buffer.from(x.text).toString('base64url').slice(0, 16)}`;
       if (x.t) {
-        const h = Math.floor(x.t.mins / 60), m = x.t.mins % 60;
-        const end = Math.min(x.t.mins + minutes, 23 * 60 + 59);
+        // as long as it takes, past midnight if need be; `minutes` for a thing without a length, so it can be seen
+        const end = x.t.mins + (x.takes || minutes);
+        const at = (m) => `${ymd(addDays(date, Math.floor(m / 1440)))}T${pad(Math.floor((m % 1440) / 60))}${pad(m % 60)}00`;
         add(uid, [
-          `DTSTART;TZID=${tz}:${ymd(date)}T${pad(h)}${pad(m)}00`,
-          `DTEND;TZID=${tz}:${ymd(date)}T${pad(Math.floor(end / 60))}${pad(end % 60)}00`,
+          `DTSTART;TZID=${tz}:${at(x.t.mins)}`,
+          `DTEND;TZID=${tz}:${at(end)}`,
           `SUMMARY:${esc(summary)}`,
         ]);
       } else {

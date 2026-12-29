@@ -38,6 +38,19 @@ with sync_playwright() as p:
     d = [x for x in diff(canon(s0), canon(s1)) if not x.startswith('/habits[0]/log') and x != '/settings/meals']
     check(d == [], f'nothing else changed on the server {d[:5]}')
 
+    print('   and says how long something tomorrow takes')
+    TOMORROW = (dt.date.today() + dt.timedelta(days=1)).isoformat()
+    lengths = lambda s: {x['text']: x.get('dur') for x in s['days'][TOMORROW]['slots'] if x['text']}
+    new.locator(f'button.day-head[aria-label="Edit {TODAY}"]').click()
+    new.locator('.sheet button[aria-label="Next day"]').click()
+    new.wait_for_timeout(300)
+    picker = new.locator('.slot-ed .takes').nth(0).locator('select')
+    picker.nth(0).select_option('2')
+    picker.nth(1).select_option('30')
+    new.locator('.sheet button[aria-label="Done"]').click()
+    s1 = until(lambda: (lambda s: s if 150 in lengths(s).values() else None)(server_state()), 'the length to reach the server')
+    check(True, f'on the server: {lengths(s1)}')
+
     print('2. the version before opens, and ticks off an item')
     old = device(OLD)
     print('  the version before shows', old.locator('.habit-row').count(), 'habits and', old.locator('.check-row').count(), 'daily checks')   # depends on which version that is
@@ -48,6 +61,7 @@ with sync_playwright() as p:
     s2 = until(lambda: (lambda s: s if done_today(s) > done_today(s1) else None)(server_state()), 'the old version to save its change')
     check(diff(s2['habits'], s1['habits']) == [], 'habits untouched by the old version saving')
     check(diff(s2['settings'], s1['settings']) == [], 'settings (meal windows) untouched')
+    check(lengths(s2) == lengths(s1), 'the length is still on the server')
     d = [x for x in diff(canon(s1), canon(s2)) if not x.startswith(f'/days/{TODAY}/slots')]
     check(d == [], f'only today\'s items changed {d[:5]}')
 
@@ -66,12 +80,15 @@ with sync_playwright() as p:
     check(True, 'the old version holds both answers')
     old.locator('.day.today .item.s-pending .st').first.click()
     s4 = until(lambda: (lambda s: s if diff(s['days'], s3['days']) else None)(server_state()), 'the old version to save again')
+    check(lengths(s4) == lengths(s1), 'and so is the length')
+    until(lambda: lengths(stored(new)) == lengths(s1), 'this version to hold the length after all that')
+    check(True, 'this version still shows it')
     check(diff(s4['habits'], s3['habits']) == [] and diff(s4['settings'], s3['settings']) == [], 'habits and meal windows still intact')
 
     print('5. everything, compared with the start')
     d = diff(canon(s0), canon(s4))
-    allowed = [x for x in d if x.startswith('/habits[0]/log') or x.startswith('/habits[1]/log') or x == '/settings/meals' or x.startswith(f'/days/{TODAY}/slots')]
-    check(d == allowed, f'the only differences are the two answers, the meal windows and today\'s items: {d}')
+    allowed = [x for x in d if x.startswith('/habits[0]/log') or x.startswith('/habits[1]/log') or x == '/settings/meals' or x.startswith(f'/days/{TODAY}/slots') or x.startswith(f'/days/{TOMORROW}/slots')]
+    check(d == allowed, f'the only differences are the two answers, the meal windows, today\'s items and one length: {d}')
     check(len(canon(s4)['days']) == len(canon(s0)['days']), f'all {len(canon(s0)["days"])} days are still there')
     for pg, name in ((new, 'this'), (old, 'the old')):
         check(pg.errs == [], f'no page errors in {name} version {pg.errs[:2]}')
