@@ -6,6 +6,8 @@ export interface Slot {
   status: Status;
   /** Set when a repeating item put it here (id of the Recurring rule). */
   rid?: string;
+  /** How many minutes it takes, in quarters of an hour. Missing on older items: see durOf in server/times.mjs. */
+  dur?: number;
 }
 
 /** Something that repeats on certain weekdays ("20:00 💪 workout" every Mon/Wed/Fri). */
@@ -16,6 +18,8 @@ export interface Recurring {
   from: string; // YYYY-MM-DD
   until: string | null;
   paused: boolean;
+  /** How many minutes it takes each time; missing = an hour. */
+  dur?: number;
   /** Last date already filled in; days after it get filled as they come within reach. */
   filledUntil: string;
 }

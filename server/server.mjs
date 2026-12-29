@@ -40,6 +40,7 @@ import { appsSummary, handleApps, setupApps } from './apps.mjs';
 import { handleOps, setupOps } from './appops.mjs';
 import { handleMail, mailSummary, setupMail } from './mail.mjs';
 import { addContext } from './brief.mjs';
+import { keepDurs } from './times.mjs';
 
 const PORT = Number(process.env.PORT || 8080);
 const TOKEN = process.env.SYNC_TOKEN || '';
@@ -182,7 +183,8 @@ async function putState(req, res) {
   if (!Number.isInteger(base) || base < 0 || !state || typeof state !== 'object' || Array.isArray(state) || typeof state.days !== 'object') {
     return send(res, 400, { error: 'expected { base: number, state: { days, … } }' });
   }
-  const json = JSON.stringify(state);
+  // A version of the app that knows how long things take says so. One that doesn't has dropped every length.
+  const knowsDur = Array.isArray(body.knows) && body.knows.includes('dur');
   const client = await pool.connect();
   try {
     await client.query('begin');
@@ -191,7 +193,7 @@ async function putState(req, res) {
       await client.query('rollback');
       return send(res, 409, asState(row)); // someone saved in between: the app merges and tries again
     }
-    const saved = await writeState(client, json);
+    const saved = await writeState(client, JSON.stringify(knowsDur ? state : keepDurs(state, row.data)));
     await client.query('commit');
     send(res, 200, { version: saved.version, updatedAt: saved.updated_at });
   } catch (e) {

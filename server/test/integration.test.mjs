@@ -734,3 +734,59 @@ test('the connector: the rule of thumb is set without touching the money', { ski
   await call('set_rule_of_thumb', { accounts: { a2: 'none' }, left: 'none' });
   assert.deepEqual([(await stored()).groups[1].rule, (await stored()).leftRule], [undefined, undefined]);
 });
+
+test('how long things take: the connector sets it, says what overlaps, and an older app cannot lose it', { skip }, async () => {
+  const st = (await api('/api/state')).body;
+  const slot = (text, extra = {}) => ({ text, status: 'pending', ...extra });
+  const day = (...slots) => ({ loc: '', kg: null, slots: [...slots, ...Array.from({ length: 5 - slots.length }, () => ({ text: '', status: 'free' }))] });
+  const [A, B, C] = ['2035-03-05', '2035-03-06', '2035-03-07'];
+  const days = { [A]: day(slot('💻 10:15 wfh'), slot('17:00 gym')), [B]: day(slot('💻 11:15 office (remote days)'), slot('💻 12:00 officer training'), slot('🇷🇺 20:30 russian')), [C]: day(slot('💻 wfh'), slot('18:00 wfh late')) };
+  assert.equal((await api('/api/state', { method: 'PUT', body: { base: st.version, state: { ...st.state, days }, knows: ['dur'] } })).status, 200);
+  const stored = async () => (await api('/api/state')).body.state.days;
+  const { rpc, call } = await connectClaude();
+  assert.equal((await rpc('tools/list')).tools.find((t) => t.name === 'set_durations')?.annotations.readOnlyHint, false);
+
+  // an hour unless told otherwise, and what it overlaps is said, not refused
+  let v = (await call('add_item', { date: A, text: 'dentist', time: '16:30' })).data.now;
+  let it = v.items.find((x) => x.text.includes('dentist'));
+  assert.deepEqual([it.takes, it.until, it.overlaps], ['1 h', '17:30', ['17:00–18:00 gym']]);
+  v = (await call('update_item', { date: A, slot: it.slot, duration_minutes: 30 })).data.now;
+  it = v.items.find((x) => x.text.includes('dentist'));
+  assert.deepEqual([it.takes, it.until, it.overlaps], ['30 min', '17:00', undefined], 'ending as the next one starts is no overlap');
+  assert.equal((await stored())[A].slots.find((x) => x.text.includes('dentist')).dur, 30);
+  assert.equal((await call('update_item', { date: A, slot: it.slot, duration_minutes: 50 })).ok, false);
+  assert.equal((await call('add_item', { date: A, text: 'x', duration_minutes: 1440 })).ok, false);
+
+  // many at once: everything work ends at 17:00, whenever it starts; whole words only; untouched ones are named
+  const r = (await call('set_durations', { words: ['wfh', 'office'], from: A, to: C, ends_at: '17:00' })).data.now;
+  assert.deepEqual(r.changed, { '💻 10:15 wfh: 6 h 45 min': 1, '💻 11:15 office (remote days): 5 h 45 min': 1 });
+  assert.deepEqual(r.leftAlone, [`${C} 💻 wfh: has no time`, `${C} 18:00 wfh late: starts at 18:00`]);
+  assert.deepEqual(r.overlaps, [`${A} 💻 10:15 wfh: 16:30–17:00 dentist`, `${B} 💻 11:15 office (remote days): 12:00–13:00 💻 officer training`]);
+  let now = await stored();
+  assert.deepEqual([now[A].slots.find((x) => x.text.includes('wfh')).dur, now[B].slots.find((x) => x.text.includes('officer')).dur], [405, undefined]);
+  await call('set_durations', { words: ['Russian'], from: B, to: B, duration_minutes: 90 });
+  assert.equal((await stored())[B].slots.find((x) => x.text.includes('russian')).dur, 90);
+  await call('undo_last_change');
+  assert.equal((await stored())[B].slots.find((x) => x.text.includes('russian')).dur, undefined, 'one undo takes it back');
+  for (const bad of [{ words: [] }, { words: ['wfh'] }, { words: ['wfh'], duration_minutes: 60, ends_at: '17:00' }, { words: ['nothing like it'], duration_minutes: 60 }, { words: ['wfh'], duration_minutes: 50 }, { words: ['wfh'], ends_at: '5pm' }])
+    assert.equal((await call('set_durations', { from: A, to: C, ...bad })).ok, false, JSON.stringify(bad));
+
+  // a repeating thing has a length too
+  assert.equal((await call('save_item', { list: 'recurring', item: { text: '20:30 russian', days: [0], dur: 90 } })).data.now.dur, 90);
+  assert.equal((await call('save_item', { list: 'recurring', item: { text: '20:30 russian', days: [0], dur: 50 } })).ok, false);
+
+  // a phone still on the version before drops every length it loads, then saves the whole agenda with one thing ticked
+  const cur = (await api('/api/state')).body;
+  const old = structuredClone(cur.state);
+  for (const d of Object.values(old.days)) d.slots = d.slots.map(({ text, status }) => ({ text, status }));
+  old.days[A].slots.find((x) => x.text.includes('gym')).status = 'done';
+  assert.equal((await api('/api/state', { method: 'PUT', body: { base: cur.version, state: old } })).status, 200);
+  now = await stored();
+  assert.equal(now[A].slots.find((x) => x.text.includes('gym')).status, 'done');
+  assert.deepEqual(['wfh', 'dentist'].map((w) => now[A].slots.find((x) => x.text.includes(w)).dur), [405, 30], 'the lengths are still there');
+  // one that knows lengths is taken at its word
+  const again = (await api('/api/state')).body;
+  delete again.state.days[A].slots.find((x) => x.text.includes('dentist')).dur;
+  await api('/api/state', { method: 'PUT', body: { base: again.version, state: again.state, knows: ['dur'] } });
+  assert.equal((await stored())[A].slots.find((x) => x.text.includes('dentist')).dur, undefined);
+});

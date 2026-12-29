@@ -247,7 +247,7 @@ Both are part of your data like everything else: they sync, they are in every ba
 
 | Place | What it does |
 | --- | --- |
-| **today** | The **core** and its dial (the 24 hours, the time now, each timed item as a mark, the meal windows, five cells for the five slots), the meal windows by name, today's card with its **daily checks**, and the **habits** check-in. **Needs you** gathers everything waiting in one list: an app that's down or a failed deploy, mail that needs you, things left unmarked from last week, birthdays this week, the week and month reviews when it's their time, a backup that's due, and what Nova noticed. Then Nova's briefing, tomorrow, the readings (done in the last 14 days, apps live, emails that need you), the weigh-in with a goal line, the streak, what's coming up and your goals due next. |
+| **today** | The **core** and its dial (the 24 hours, the time now, each timed item as an arc as long as it takes, the meal windows, five cells for the five slots), the meal windows by name, today's card with its **daily checks**, and the **habits** check-in. **Needs you** gathers everything waiting in one list: an app that's down or a failed deploy, mail that needs you, things left unmarked from last week, birthdays this week, the week and month reviews when it's their time, a backup that's due, and what Nova noticed. Then Nova's briefing, tomorrow, the readings (done in the last 14 days, apps live, emails that need you), the weigh-in with a goal line, the streak, what's coming up and your goals due next. |
 | **agenda** | **Week** view (cards per day), **month** view (calendar grid) and **year** heatmap. Swipe left/right or use prev / this / next. Tap a day to edit it. In month view, **tap sets** marks days off, on-call days or holidays with one tap each. **Search** finds any item across the year. |
 | **inbox** | Your mail, sorted by what needs you. See [Inbox](#inbox). |
 | **apps** | Your apps: live or not, deploys, uptime, logs. See [Apps: mission control](#apps-mission-control). |
@@ -260,7 +260,12 @@ Both are part of your data like everything else: they sync, they are in every ba
 | ↳ **settings** | [Connections](#connections), server sync, notifications, Nova’s chat on or off, the look, export / import a JSON backup. Under **advanced**: history and disconnect, the calendar link, the daily email, Google Drive backup, device status, erase. |
 
 **Also:**
-- **The core:** at the top of Today. The dial around it is the day, midnight at the bottom and noon at the top: the part behind you is lit, an ember hand marks now, timed items sit on it as marks (filled once done) and the meal windows are its wider stretches. Under it, how many are left and what's next, with a countdown. Tap it to edit the day, drag it sideways to spin it. Ticking something off sends a violet wave through it. It draws with WebGL, slows to 30 frames a second when nothing is happening, stops when it's off screen, and holds still when the phone asks for reduced motion.
+- **The core:** at the top of Today. The dial around it is the day, midnight at the bottom and noon at the top: the part behind you is lit, an ember hand marks now, the meal windows are its wider stretches, and **around it every item with a time is an arc as long as it takes**: outlined when it's to do, filling up in ember while it's on, solid violet once done. Two that share time stand in two lanes, with the shared part lit ember. An item of 0 minutes is a small mark instead. Under it, how many are left and what's next, with a countdown. Tap it to edit the day, drag it sideways to spin it. Ticking something off sends a violet wave through it. It draws with WebGL, slows to 30 frames a second when nothing is happening, stops when it's off screen, and holds still when the phone asks for reduced motion.
+- **How long things take:** under each item's time in the day editor, hours and minutes (0, 15, 30 or 45). A new item takes **1 hour** until you change it, and the row says when it ends.
+  - **Two things at once** is allowed, with a warning on both: "overlaps “dentist”, 16:00 to 17:00". One that ends at 11:00 and one that starts at 11:00 don't overlap. Only things still to do count, and something that runs past midnight is checked against the next day.
+  - **The day adds up:** the day card and the editor show how long everything takes together.
+  - **Repeating items** have a length too, and moving an item takes its length along.
+  - **From before:** items on the days up to 29 December 2026 count as 0 minutes, later ones without a length as 1 hour. Nothing stored was changed for this. A phone still on an older version can't lose the lengths either: the server puts them back.
 - **Celebrations:** ticking something done gives a small burst; finishing the day makes the card glow gold.
 - **Routines** (agenda → week → routines):
   - **Repeating items** fill free slots on chosen weekdays, up to 4 weeks ahead.
@@ -278,6 +283,7 @@ Both are part of your data like everything else: they sync, they are in every ba
   - **Emoji** are learned from your own items ("workout" → 💪, "wfh" → 💻), with a built-in list for new words. You can tap another choice.
   - **Days it understands:** today, tomorrow, friday, next tuesday, 12 jan, 24/1, the 15th, in 3 days, next week.
   - **Times it understands:** 18:00, 18.00, 6pm, half past seven.
+  - **Lengths it understands:** for 2 hours, for 45 min, for an hour and a half, 15:00 to 18:00.
 - **Stats** (Today → your stats, or the year view):
   - done % by weekday, by time of day and by month
   - what you do most and what you skip most
@@ -600,7 +606,7 @@ Talk to Claude (claude.ai or the Claude app) and it reads and changes the agenda
 
 It's an MCP server built into the sync server (`server/mcp.mjs`), at `https://<your-app>.ondigitalocean.app/api/mcp`, protected by an OAuth sign-in where you type your **sync key**. Nothing extra to pay for.
 
-**What Claude can do:** see today and the coming week, read any range of days, add / change / tick off / move / remove items, set location and kg, mark days off / on call / holiday, read and change goals, birthdays, transactions, repeating items, trips, monthly transfers and the house calculator, add a habit and record a day of it (kept or slipped), move a meal window (with every cost worked out, the same way the app does), replace a whole section for bigger reorganisations, and **undo** its last change (the last 50 are kept).
+**What Claude can do:** see today and the coming week, read any range of days, add / change / tick off / move / remove items, set how long one item or many at once take ("everything called wfh or office ends at 17:00 this year") and say what overlaps, set location and kg, mark days off / on call / holiday, read and change goals, birthdays, transactions, repeating items, trips, monthly transfers and the house calculator, add a habit and record a day of it (kept or slipped), move a meal window (with every cost worked out, the same way the app does), replace a whole section for bigger reorganisations, and **undo** its last change (the last 50 are kept).
 
 **Outside the agenda** (when a mailbox or your apps are [connected](#connections)): Claude can also read your inbox the way the app sorted it, open and search mail, save a reply or a new email **to your Drafts** (never send), tidy a message (read, star, done, archive, trash), see how your apps are doing, read a build or live log, look at an app's recent versions, and (with acting switched on) redeploy, restart, cancel a deploy or roll back. That makes "what's waiting in my inbox, and is anything down?" one question in any Claude chat.
 
@@ -660,7 +666,7 @@ Open the app **from the home screen icon**. On iPhone, web apps can only get not
 No setup needed: the server creates its own push keys and keeps them in the database. Times use `APP_TZ` (default `Europe/Amsterdam`).
 
 ### Your agenda in Apple Calendar / Google Calendar
-**settings → advanced → in your calendar → get my calendar link → add to Calendar** subscribes your phone's Calendar app. It shows your items (timed ones as 30-minute events, the rest as all-day), day tags, trips and birthdays, from a month back to a year ahead, with ✅ / ❌ for done and missed.
+**settings → advanced → in your calendar → get my calendar link → add to Calendar** subscribes your phone's Calendar app. It shows your items (timed ones for as long as they take, the rest as all-day), day tags, trips and birthdays, from a month back to a year ahead, with ✅ / ❌ for done and missed.
 
 The feed is read-only and calendars refresh it about every hour. The address has its own long secret instead of the sync key, because calendar apps can't send one. **new address** replaces it if it ever leaks.
 
@@ -781,6 +787,7 @@ server/
   brief.mjs           Nova writing on its own: the morning briefing
   agenda.mjs          reading the data on the server: day items, summaries, iCalendar
   habits.mjs          habits and meal windows on the server (the same arithmetic as the app; a test holds the two together)
+  times.mjs           times and lengths of items, and what overlaps what (used by the app too)
   quickadd.mjs        plain-language quick add + emoji learning (used by the ⌘K command bar)
 .do/
   app.yaml            DigitalOcean App Platform spec (web + api + database)
@@ -790,7 +797,7 @@ scripts/
   checks/             browser checks against the demo world (stored data, sync between devices and versions, typing)
   travel_to_import.py Travel Log sheet (.xlsx) → travel import JSON
   build_world_map.mjs @svg-maps/world → src/world-map.json
-  make_icons.py       draws the app icon (5-slot ring) and exports favicon / home-screen PNGs
+  make_icon.py        draws the app icon (the core inside its dial) at every size it is needed
 ```
 
 ## Importing from the Google Sheet

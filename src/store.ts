@@ -3,6 +3,7 @@ import { del, get, set } from 'idb-keyval';
 import { addDays, parse, START, today } from './dates';
 import { mark as markDay, MAX_CHECKS, openDays, type Answer } from './habits';
 import { DEFAULT_MEALS, validMeal } from './meals';
+import { DEFAULT_DUR, overlapsOn, timeOf } from '../server/times.mjs';
 import { SLOTS, type Day, type Habit, type MarkKind, type Meal, type Slot, type State, type Status } from './types';
 
 /** v2 = 5 simple slots per day. v1 (goal / workout / plans A–D) is kept untouched under its own key. */
@@ -160,8 +161,9 @@ export const normalize = (raw: Partial<State>): State => {
     d.slots = Array.from({ length: SLOTS }, (_, i) => {
       const sl = d.slots?.[i];
       if (!sl) return emptySlot();
-      const out: Slot = { text: sl.text ?? '', status: VALID.includes(sl.status) ? sl.status : 'pending' };
-      if (typeof sl.rid === 'string') out.rid = sl.rid;
+      // fields this version doesn't know stay, so what a newer one adds survives a pass through here
+      const out: Slot = { ...sl, text: sl.text ?? '', status: VALID.includes(sl.status) ? sl.status : 'pending' };
+      if (typeof out.rid !== 'string') delete out.rid;
       return out;
     });
     if (d.kg != null || d.kgSkip !== true) delete d.kgSkip;
@@ -342,18 +344,10 @@ export const kgSeries = (s: State, from: string, to: string) =>
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([d, v]) => ({ d, kg: v.kg as number }));
 
-// ---- times inside item text ("19:30 haircut", "✈️ 10:35 amsterdam -> dubai") ----
-const TIME_RE = /(^|[^\d])([01]?\d|2[0-3]):([0-5]\d)(?!\d)/;
-export type Timed = { mins: number; label: string; rest: string };
-/** First hh:mm in the text, plus the text without it. */
-export const timeOf = (text: string): Timed | null => {
-  const m = TIME_RE.exec(text);
-  if (!m) return null;
-  const h = Number(m[2]), mi = Number(m[3]);
-  const start = m.index + m[1].length;
-  const rest = (text.slice(0, start) + text.slice(start + m[2].length + 3)).replace(/\s{2,}/g, ' ').trim();
-  return { mins: h * 60 + mi, label: `${String(h).padStart(2, '0')}:${m[3]}`, rest };
-};
+// ---- times inside item text ("19:30 haircut", "✈️ 10:35 amsterdam -> dubai"), and how long items take ----
+export { clock, DEFAULT_DUR, durOf, durText, MINUTE_STEPS, overlapsOn, timeOf, validDur, type Overlap, type Timed } from '../server/times.mjs';
+/** An item without its place in a repeat, for when it is moved: its words, its status and how long it takes. */
+export const carried = (sl: Slot, status: Status = sl.status): Slot => ({ text: sl.text, status, ...(sl.dur !== undefined ? { dur: sl.dur } : {}) });
 
 /** Sort key: things without a time first (wfh, gym…), then by time. */
 const slotKey = (sl: Slot) => (isFilled(sl) ? timeOf(sl.text)?.mins ?? -1 : Infinity);
@@ -401,7 +395,7 @@ export const moveUnfinished = (from: string[], to: string, label: (moved: number
       for (const i of unfinished(s, date)) {
         const j = dst.slots.findIndex((p) => !isFilled(p));
         if (j < 0) { left++; continue; }
-        dst.slots[j] = { text: src.slots[i].text, status: src.slots[i].status }; // moved: no longer tied to a repeat
+        dst.slots[j] = carried(src.slots[i]); // moved: no longer tied to a repeat
         src.slots[i] = emptySlot();
         moved++;
       }
@@ -461,7 +455,7 @@ export const fillRecurring = (draft: State, t = today()) => {
       if (day.slots.some((sl) => sl.rid === r.id)) continue;
       const j = day.slots.findIndex((sl) => !isFilled(sl));
       if (j < 0) continue; // day is full
-      day.slots[j] = { text: r.text.trim(), status: 'pending', rid: r.id };
+      day.slots[j] = { text: r.text.trim(), status: 'pending', rid: r.id, dur: r.dur ?? DEFAULT_DUR };
       draft.days[d] = day;
       changed = true;
     }
@@ -497,16 +491,14 @@ export const goalProgress = (s: State, track: { word: string; per: 'week' | 'mon
   return n;
 };
 
-/** Put one item into the first free slot of a day. Returns false if the day is full. */
-export const addItem = (date: string, text: string, label?: string) => {
+/** Put one item into the first free slot of a day. Returns false if the day is full. The toast says so when it overlaps something. */
+export const addItem = (date: string, text: string, label?: string, dur = DEFAULT_DUR) => {
   const day = getDay(state, date);
-  if (day.slots.every(isFilled)) return false;
-  mutate((s) => {
-    const d = s.days[date] ?? emptyDay();
-    const j = d.slots.findIndex((sl) => !isFilled(sl));
-    d.slots[j] = { text, status: 'pending' };
-    s.days[date] = d;
-  }, label ?? `added ${text}`);
+  const j = day.slots.findIndex((sl) => !isFilled(sl));
+  if (j < 0) return false;
+  const slots = day.slots.map((sl, i): Slot => (i === j ? { text, status: 'pending', dur } : sl));
+  const hit = overlapsOn({ ...state.days, [date]: { slots } }, date).get(j);
+  mutate((s) => { s.days[date] = { ...(s.days[date] ?? emptyDay()), slots }; }, (label ?? `added ${text}`) + (hit ? ` · overlaps “${hit[0].text}”` : ''));
   return true;
 };
 
@@ -525,7 +517,7 @@ export const moveItemTo = (from: string, i: number, to: string, before: number |
   const label = from === to ? `reordered ${src.text}` : `moved ${src.text} → ${to}`;
   mutate((s) => {
     const a = s.days[from] ?? emptyDay();
-    const item = from === to ? { ...a.slots[i] } : { text: a.slots[i].text, status: a.slots[i].status }; // moved: no longer tied to a repeat
+    const item = from === to ? { ...a.slots[i] } : carried(a.slots[i]); // moved: no longer tied to a repeat
     a.slots[i] = emptySlot();
     s.days[from] = a;
     const b = s.days[to] ?? emptyDay();

@@ -2,6 +2,7 @@
 // Uses the same API key as the app's Nova (ANTHROPIC_API_KEY). Without it, callers fall back to the plain summaries.
 
 import { addDays, birthdaysOn, dayItems, hasMark, localNow } from './agenda.mjs';
+import { durText, overlapsOn } from './times.mjs';
 
 const KEY = process.env.ANTHROPIC_API_KEY || '';
 const AI_URL = (process.env.ANTHROPIC_API_URL || 'https://api.anthropic.com').replace(/\/+$/, ''); // another address only in tests
@@ -19,7 +20,8 @@ const ST = { pending: 'to do', done: 'done', missed: 'missed' };
 
 function dayLine(s, date) {
   const marks = ['off', 'oncall', 'holiday'].filter((m) => hasMark(s, m, date));
-  const items = dayItems(s, date).map((x) => `${x.text} (${ST[x.status] || x.status})`);
+  const clashes = overlapsOn(s.days, date);
+  const items = dayItems(s, date).map((x) => `${x.text} (${[ST[x.status] || x.status, x.takes ? `takes ${durText(x.takes)}` : '', clashes.has(x.i) ? `overlaps ${clashes.get(x.i).map((o) => o.text).join(' and ')}` : ''].filter(Boolean).join(', ')})`);
   const bdays = birthdaysOn(s, date).map((b) => `🎂 ${b.name}`);
   return `${date} ${wd(date)}${marks.length ? ` [${marks.join(', ')}]` : ''}: ${[...items, ...bdays].join('; ') || 'nothing planned'}`;
 }

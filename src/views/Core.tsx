@@ -1,11 +1,12 @@
 /** The top of Today: the core with the 24 hours around it, and the readouts from the rest of the app. */
 import { useEffect, useRef, useState } from 'react';
+import { arcsOf } from '../arcs';
 import { addDays } from '../dates';
 import { byTime, mealState, mins } from '../meals';
 import { go } from '../nav';
 import { CoreSphere, type CoreState } from '../nova/CoreSphere';
 import { appsData, pulse } from '../remote';
-import { getDay, isFilled, nowMins, timeOf, type Timed } from '../store';
+import { clock, durOf, getDay, isFilled, nowMins, timeOf, type Timed } from '../store';
 import type { State, Status } from '../types';
 import { CrownIcon } from '../ui';
 import { daypart } from './Hero';
@@ -31,9 +32,18 @@ const at = (m: number, r = R): [number, number] => {
 const xy = ([x, y]: [number, number]) => `${x.toFixed(1)} ${y.toFixed(1)}`;
 const sweep = (a: number, b: number, r = R) => `M ${xy(at(a, r))} A ${r} ${r} 0 ${b - a > 720 ? 1 : 0} 1 ${xy(at(b, r))}`;
 
+/** A band around the dial from one time to another, its ends pulled in a little so that two in a row stay two. */
+const band = (from: number, to: number, r0: number, r1: number) => {
+  const gap = Math.min(2.5, (to - from) / 5), a = from + gap, b = to - gap, big = b - a > 720 ? 1 : 0;
+  return `M ${xy(at(a, r1))} A ${r1} ${r1} 0 ${big} 1 ${xy(at(b, r1))} L ${xy(at(b, r0))} A ${r0} ${r0} 0 ${big} 0 ${xy(at(a, r0))} Z`;
+};
+/** Where a lane of bands starts, and how wide it is. */
+const LANE = 11, WIDE = 9, lane = (n: number) => R + 7 + n * LANE;
+
 /**
- * Today at a glance. The dial is the day: what has passed is lit, the ember hand is now, everything with a time is
- * a mark at its hour (filled when done), the meal windows are the wide stretches. The core inside it is the state of
+ * Today at a glance. The dial is the day: what has passed is lit, the ember hand is now, the meal windows are the wide
+ * stretches. Around it everything with a time is a band as long as it takes (filled when done, filling up while it is
+ * on), two that share time in two lanes with the shared part in ember. What has no length is a mark at its hour. The core inside it is the state of
  * everything the app watches, said in words right above it.
  */
 export function DayCore({ s, date, onOpen }: { s: State; date: string; onOpen: () => void }) {
@@ -47,14 +57,21 @@ export function DayCore({ s, date, onOpen }: { s: State; date: string; onOpen: (
   const left = items.filter((x) => x.status === 'pending').length;
   const all = n > 0 && done === n;
   const now = nowMins();
-  const timed = items.map((sl) => ({ sl, t: timeOf(sl.text) })).filter((x): x is { sl: (typeof items)[number]; t: Timed } => !!x.t).sort((a, b) => a.t.mins - b.t.mins);
+  const yesterday = addDays(date, -1);
+  const arcs = arcsOf(slots, date, now, getDay(s, yesterday).slots, yesterday);
+  // how far out the bands reach around a time of day (one lane at least), so what is drawn there stays clear of them
+  const reach = (t: number, near = 0) => lane(arcs.reduce((n, a) => (a.from <= t + near && a.to >= t - near ? Math.max(n, a.lane + 1) : n), 1));
+  const timed = slots.map((sl, i) => ({ sl, i, t: timeOf(sl.text), dur: durOf(sl, date) })).filter((x): x is { sl: (typeof items)[number]; i: number; t: Timed; dur: number } => isFilled(x.sl) && !!x.t).sort((a, b) => a.t.mins - b.t.mins);
   const next = timed.find((x) => x.sl.status === 'pending' && x.t.mins >= now);
-  const late = timed.filter((x) => x.sl.status === 'pending' && x.t.mins < now).pop();
+  // under way: begun, and its time isn't up yet
+  const on = timed.filter((x) => x.sl.status === 'pending' && x.t.mins <= now && x.t.mins + x.dur > now).pop();
+  const late = timed.filter((x) => x.sl.status === 'pending' && x.t.mins + x.dur < now).pop();
 
   const headline = !n ? 'free day' : all ? 'all done' : left === 0 ? `${done} of ${n} done` : `${left} to go`;
   const diff = next ? next.t.mins - now : 0;
   const inTxt = diff < 1 ? 'now' : diff < 60 ? `in ${diff} min` : `in ${Math.floor(diff / 60)} h${diff % 60 ? ` ${diff % 60}` : ''}`;
-  const sub = next ? <>next <b>{next.t.label}</b> {next.t.rest} <span className="core-in">{inTxt}</span></>
+  const sub = on ? <>now {on.t.rest} until <b>{clock(on.t.mins + on.dur)}</b>{next && next !== on && <span className="core-in">, then {next.t.label} {next.t.rest}</span>}</>
+    : next ? <>next <b>{next.t.label}</b> {next.t.rest} <span className="core-in">{inTxt}</span></>
     : late ? <><b>{late.t.label}</b> {late.t.rest} has passed and is still open</>
     : left > 0 ? <>the rest has no set time</>
     : all ? <>every single one</>
@@ -83,7 +100,9 @@ export function DayCore({ s, date, onOpen }: { s: State; date: string; onOpen: (
     before.current = { date, done };
   }, [date, done]);
 
-  const label = next ? at(next.t.mins, R + 25) : null;
+  // the next thing's time stands outside the bands
+  const label = next ? at(next.t.mins, reach(next.t.mins, 40) + 8) : null;
+  const side = !label || Math.abs(label[0] - C) < 70 ? 'middle' : label[0] > C ? 'start' : 'end';
   return (
     <>
       <div className={`core tone-${state.tone} dp-${daypart()}`}>
@@ -104,13 +123,23 @@ export function DayCore({ s, date, onOpen }: { s: State; date: string; onOpen: (
                 return <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} className={`dial-tick${big ? ' big' : ''}`} />;
               })}
               {[0, 6, 12, 18].map((h) => { const [x, y] = at(h * 60, R - 27); return <text key={h} x={x} y={y + 4} className="dial-hour">{String(h).padStart(2, '0')}</text>; })}
-              <line x1={at(now, R - 20)[0]} y1={at(now, R - 20)[1]} x2={at(now, R + 13)[0]} y2={at(now, R + 13)[1]} className="dial-now" />
-              {timed.map(({ sl, t }, i) => {
+              {arcs.map((a, k) => {
+                const r0 = lane(a.lane), r1 = r0 + WIDE;
+                return (
+                  <g key={a.i} className={`arc ${a.state}`} style={{ ['--k' as string]: k }}>
+                    <path d={band(a.from, a.to, r0, r1)} className="arc-band" />
+                    {a.state === 'now' && now - a.from > 4 && <path d={band(a.from, now, r0, r1)} className="arc-gone" />}
+                    {a.shared.map(([x, y]) => <path key={x} d={band(x, y, r0, r1)} className="arc-shared" />)}
+                  </g>
+                );
+              })}
+              {timed.filter((x) => !x.dur || x.sl.status === 'missed').map(({ sl, i, t, dur }) => {
                 const [x, y] = at(t.mins);
-                const cls = sl.status === 'done' ? 'done' : sl.status === 'missed' ? 'missed' : next && t === next.t ? 'next' : t.mins < now ? 'late' : 'todo';
+                const cls = sl.status === 'done' ? 'done' : sl.status === 'missed' ? 'missed' : (on ? t === on.t : next && t === next.t) ? 'next' : t.mins + dur < now ? 'late' : 'todo';
                 return <rect key={i} x={x - 6} y={y - 6} width={12} height={12} transform={`rotate(45 ${x.toFixed(1)} ${y.toFixed(1)})`} className={`dial-item ${cls}`} />;
               })}
-              {label && next && <text x={label[0]} y={label[1] + 4} className="dial-next">{next.t.label}</text>}
+              <line x1={at(now, R - 20)[0]} y1={at(now, R - 20)[1]} x2={at(now, reach(now) + 2)[0]} y2={at(now, reach(now) + 2)[1]} className="dial-now" />
+              {label && next && <text x={label[0]} y={label[1] + (side === 'middle' && label[1] < C ? 0 : 5)} textAnchor={side} className="dial-next">{next.t.label}</text>}
             </svg>
           </span>
           <span className="core-head">{all && <CrownIcon size={34} />}{headline}</span>

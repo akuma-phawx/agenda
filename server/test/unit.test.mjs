@@ -10,6 +10,9 @@ import { dbName, throwaway } from './safe.mjs';
 import { buildMessage, cleanText, encodeHeader, guess, htmlToText, needsYou, parseTriage, partsOf, serverOf, snippetOf, withQuote } from '../mail.mjs';
 import { answer, best, checksOn, DEFAULT_MEALS, habitView, mark, MAX_MEALS, mealAt, mealsOf, mins, openDays, run, shift, unanswered, validMeal } from '../habits.mjs';
 import { jobsFor, novaChatOn } from '../features.mjs';
+import { buildIcs } from '../agenda.mjs';
+import { parseQuick } from '../quickadd.mjs';
+import * as times from '../times.mjs';
 
 test('vault: a secret survives sealing, and only with the same key', () => {
   const key = crypto.randomBytes(32), other = crypto.randomBytes(32);
@@ -571,4 +574,93 @@ test('the rule of thumb: where the salary goes, by category', { skip: appRule ? 
   assert.deepEqual([now(mine.breakdown(rest)).free, mine.breakdown(rest).loose], [713.99, []]);
   for (const x of [b, rest, { ...b, leftRule: 'free' }, { ...b, salary: 0 }, { ...b, salary: 3000 }, { salary: 10, payday: 1, groups: [] }, { ...b, rulePct: { living: 60 } }, { ...b, groups: [{ ...b.groups[0], rule: 'gone' }] }])
     assert.deepEqual(appRule.breakdown(x), mine.breakdown(x), 'the app and the server agree');
+});
+
+// ---------- how long things take, and what overlaps ----------
+
+const day5 = (...slots) => ({ loc: '', kg: null, slots: [...slots, ...Array.from({ length: 5 - slots.length }, () => ({ text: '', status: 'free' }))] });
+const todo = (text, dur, status = 'pending') => ({ text, status, ...(dur === undefined ? {} : { dur }) });
+const hits = (days, date) => Object.fromEntries([...times.overlapsOn(days, date)].map(([i, l]) => [i, l.map((o) => o.text)]));
+
+test('how long: an hour unless set, nothing on the days from before lengths existed', () => {
+  const { durOf, durText, clock, validDur } = times;
+  assert.equal(durOf(todo('12:00 lunch'), '2026-12-30'), 60);
+  assert.equal(durOf(todo('12:00 lunch'), '2026-12-29'), 0, 'what was already there and done stays at nothing');
+  assert.equal(durOf(todo('12:00 lunch', 45), '2026-12-10'), 45, 'unless a length was set');
+  assert.equal(durOf(todo('12:00 lunch', 0), '2027-02-01'), 0, 'nothing is a length too');
+  for (const bad of ['60', -15, 1440, 7.5, null, NaN]) assert.equal(durOf(todo('x', bad), '2027-02-01'), 60);
+  assert.deepEqual([0, 15, 60, 90, 405].map(durText), ['0 min', '15 min', '1 h', '1 h 30 min', '6 h 45 min']);
+  assert.deepEqual([600, 1440, 1530].map(clock), ['10:00', '00:00', '01:30']);
+  assert.deepEqual([0, 45, 1425].map(validDur), [true, true, true]);
+  assert.deepEqual([50, -15, 1440, '60'].map(validDur), [false, false, false, false]);
+});
+
+test('overlaps: shared time only, both sides told, midnight included', () => {
+  const D = '2027-01-05', on = (...slots) => ({ [D]: day5(...slots) });
+  assert.deepEqual(hits(on(todo('15:00 paint', 180), todo('17:00 dentist', 60)), D), { 0: ['dentist'], 1: ['paint'] }, '3 to 6 and something at 5');
+  assert.deepEqual(hits(on(todo('10:00 a', 60), todo('11:00 b', 120)), D), {}, 'one ends at 11, the other starts at 11: no overlap');
+  assert.deepEqual(hits(on(todo('10:00 a', 75), todo('11:00 b', 120)), D), { 0: ['b'], 1: ['a'] });
+  assert.deepEqual(hits(on(todo('10:00 a'), todo('10:00 b')), D), { 0: ['b'], 1: ['a'] }, 'the same start, an hour each by default');
+  assert.deepEqual(hits(on(todo('💻 wfh', 480), todo('10:00 b')), D), {}, 'a thing without a time is in nobody’s way');
+  assert.deepEqual(hits(on(todo('15:00 a', 180, 'done'), todo('16:00 b', 60, 'missed'), todo('17:00 c', 60)), D), {}, 'done and missed are out of the way');
+  // a moment with no length: inside something, at its start, at its end, and two moments together
+  assert.deepEqual(hits(on(todo('15:00 a', 180), todo('17:00 pill', 0)), D), { 0: ['pill'], 1: ['a'] });
+  assert.deepEqual(hits(on(todo('15:00 a', 180), todo('15:00 pill', 0)), D), { 0: ['pill'], 1: ['a'] });
+  assert.deepEqual(hits(on(todo('15:00 a', 180), todo('18:00 pill', 0)), D), {});
+  assert.deepEqual(hits(on(todo('15:00 a', 0), todo('15:00 b', 0)), D), {});
+  // past midnight, over a change of year, seen from both days
+  const eve = { '2026-12-31': day5(todo('23:00 party', 240)), '2027-01-01': day5(todo('01:30 call home', 15), todo('03:00 sleep', 60)) };
+  assert.deepEqual(times.overlapsOn(eve, '2026-12-31').get(0), [{ date: '2027-01-01', i: 0, text: 'call home', from: '01:30', to: '01:45' }]);
+  assert.deepEqual(times.overlapsOn(eve, '2027-01-01').get(0), [{ date: '2026-12-31', i: 0, text: 'party', from: '23:00', to: '03:00' }]);
+  assert.equal(times.overlapsOn(eve, '2027-01-01').has(1), false, 'it ends at 03:00 sharp');
+  assert.equal(times.overlapsOn({}, D).size, 0);
+  assert.equal(times.overlapsOn(undefined, D).size, 0);
+});
+
+const arcing = await import('../../src/arcs.ts').catch(() => null);
+
+test('the arcs around the core: as long as each thing takes, in lanes where they share time', { skip: arcing ? false : 'this Node cannot load the app\'s TypeScript' }, () => {
+  const D = '2027-01-05', Y = '2027-01-04';
+  const arcs = (now, slots, before = []) => arcing.arcsOf(day5(...slots).slots, D, now, day5(...before).slots, Y).map((a) => [a.text, a.from, a.to, a.lane, a.state, a.shared]);
+  assert.deepEqual(arcs(700, [todo('07:30 russian', 90, 'done'), todo('10:15 office', 405), todo('16:00 dentist', 60), todo('18:00 gym')]), [
+    ['russian', 450, 540, 0, 'done', []],
+    ['office', 615, 1020, 0, 'now', [[960, 1020]]],
+    ['dentist', 960, 1020, 1, 'todo', [[960, 1020]]],
+    ['gym', 1080, 1140, 0, 'todo', []],
+  ]);
+  assert.deepEqual(arcs(0, [todo('10:00 a', 60), todo('11:00 b', 60)]).map((a) => [a[3], a[5]]), [[0, []], [0, []]], 'one after the other: one lane, nothing shared');
+  assert.deepEqual(arcs(1100, [todo('10:00 a', 60), todo('10:30 b', 60)]).map((a) => [a[4], a[5]]), [['late', []], ['late', []]], 'an overlap that is over is not lit any more');
+  assert.deepEqual(arcs(0, [todo('10:00 a', 120, 'done'), todo('11:00 b', 60)]).map((a) => [a[3], a[5]]), [[0, []], [1, []]], 'done and to do: two lanes, no clash');
+  assert.deepEqual(arcs(0, [todo('💻 wfh', 480), todo('10:00 pill', 0), todo('12:00 x', 60, 'missed')]), [], 'no time, no length or missed: no arc');
+  assert.deepEqual(arcs(60, [todo('23:00 late film', 180)], [todo('23:00 party', 240), todo('20:00 dinner', 60)]), [['party', 0, 180, 0, 'now', []], ['late film', 1380, 1440, 0, 'todo', []]], 'over midnight, from the day before and into the day after');
+});
+
+test('a copy from a version that does not know lengths gets them back', () => {
+  const D = '2027-01-05';
+  const prev = { days: { [D]: day5(todo('10:00 a', 45), todo('12:00 b', 90), todo('14:00 b', 30), todo('16:00 c')) } };
+  const next = { days: { [D]: day5(todo('10:00 a', undefined, 'done'), todo('13:00 b'), todo('14:00 b'), todo('16:00 c'), todo('18:00 new')) } };
+  assert.deepEqual(times.keepDurs(next, prev).days[D].slots.map((s) => s.dur), [45, 90, 30, undefined, undefined], 'by the same text first, then the same words at another time');
+  assert.deepEqual(times.keepDurs({ days: { [D]: day5(todo('10:00 a', 15)) } }, prev).days[D].slots[0].dur, 15, 'one that is there is never replaced');
+  assert.deepEqual(times.keepDurs({ days: {} }, prev), { days: {} });
+  assert.deepEqual(times.keepDurs({ days: { [D]: day5(todo('x')) } }, null).days[D].slots[0], todo('x'));
+});
+
+test('the calendar feed shows how long things take', () => {
+  const s = { days: { '2026-12-31': day5(todo('09:00 run', 45), todo('23:00 party', 240)), '2026-12-28': day5(todo('10:00 old', undefined, 'done')) } };
+  const ics = buildIcs(s, '2026-12-31', { tz: 'Europe/Amsterdam' });
+  assert.match(ics, /DTSTART;TZID=Europe\/Amsterdam:20261231T090000\r\nDTEND;TZID=Europe\/Amsterdam:20261231T094500/);
+  assert.match(ics, /DTSTART;TZID=Europe\/Amsterdam:20261231T230000\r\nDTEND;TZID=Europe\/Amsterdam:20270101T030000/, 'past midnight it ends on the next day');
+  assert.match(ics, /DTSTART;TZID=Europe\/Amsterdam:20261228T100000\r\nDTEND;TZID=Europe\/Amsterdam:20261228T103000/, 'a thing without a length keeps its half hour there');
+});
+
+test('quick add: how long, said in words', () => {
+  const q = (t) => { const r = parseQuick(t, { today: '2026-12-30', nowMins: 600 }); return [r.time, r.dur, r.text]; };
+  assert.deepEqual(q('gym tomorrow 18:00 for 2h'), ['18:00', 120, 'gym']);
+  assert.deepEqual(q('gym 18h'), ['18:00', null, 'gym'], 'a plain 18h is still a time');
+  assert.deepEqual(q('deep work from 15:00 to 18:00 friday'), ['15:00', 180, 'deep work']);
+  assert.deepEqual(q('flight 23:00-02:30'), ['23:00', 210, 'flight']);
+  assert.deepEqual(q('study for an hour and a half at 9'), ['09:00', 90, 'study']);
+  assert.deepEqual(q('call mum for 45 min at 6'), ['18:00', 45, 'call mum']);
+  assert.deepEqual(q('nap for 20 min'), [null, null, 'nap for 20 min'], 'not in quarters of an hour: it stays in the words');
+  assert.deepEqual(q('buy presents for 3 friends'), [null, null, 'buy presents for 3 friends']);
 });

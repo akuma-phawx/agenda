@@ -17,6 +17,9 @@ const LS_URL = 'sync.url';
 const LS_KEY = 'sync.key';
 const LS_AT = 'sync.lastAt';
 
+/** Parts of the data this version understands and versions before it dropped: tells the server it needn't put them back. */
+const KNOWS = ['dur'];
+
 type Meta = { version: number; base: State | null };
 type ServerCopy = { version: number; updatedAt: string | null; state: State | null };
 
@@ -84,7 +87,7 @@ async function cycle() {
     for (let i = 0; i < 5; i++) {
       const local = getState();
       if (meta.base && equal(local, meta.base)) break;
-      const p = await api('/state', { method: 'PUT', body: JSON.stringify({ base: meta.version, state: local }) });
+      const p = await api('/state', { method: 'PUT', body: JSON.stringify({ base: meta.version, state: local, knows: KNOWS }) });
       if (p.status === 409) { absorb(await p.json()); continue; }
       const { version } = await p.json();
       meta = { version, base: local };

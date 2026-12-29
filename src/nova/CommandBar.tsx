@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { learnEmoji, parseQuick } from '../../server/quickadd.mjs';
 import { addDays, dow, fmtShort, today } from '../dates';
-import { addItem, allItemTexts, novaChat, useApp } from '../store';
+import { addItem, allItemTexts, DEFAULT_DUR, durText, novaChat, useApp } from '../store';
 import { openNova, showBriefing, startCheckin } from './brain';
 import { unlockAudio } from './voice';
 import { palette, setPalette } from '../theme';
@@ -47,7 +47,7 @@ export function CommandBar() {
       const r = parseQuick(text, { today: t, nowMins: now.getHours() * 60 + now.getMinutes(), learned });
       if (r?.text && r.date) {
         const full = [r.emoji, r.time, r.text].filter(Boolean).join(' ');
-        list.push({ id: 'add', label: `Add “${full}”`, hint: when(r.date, t), run: () => { if (addItem(r.date!, full, `added to ${when(r.date!, t)}: ${full}`)) setOpen(false); else setNote(`${when(r.date!, t)} is full`); } });
+        list.push({ id: 'add', label: `Add “${full}”`, hint: `${when(r.date, t)}, ${durText(r.dur ?? DEFAULT_DUR)}`, run: () => { if (addItem(r.date!, full, `added to ${when(r.date!, t)}: ${full}`, r.dur ?? undefined)) setOpen(false); else setNote(`${when(r.date!, t)} is full`); } });
       }
       if (chat) list.push({ id: 'ask', label: `Ask Nova: “${text}”`, hint: '✦', run: () => { unlockAudio(); setOpen(false); openNova(text); } });
     }

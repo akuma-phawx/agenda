@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { addDays, fmtLong, fmtShort, START, today } from '../dates';
-import { getDay, hasMark, holdSort, isFilled, resortDay, timeOf, moveSlot, moveUnfinished, mutate, setKg, setKgSkip, unfinished, slotName, STATUS, toggleMark, updateDay, useApp } from '../store';
+import { carried, clock, DEFAULT_DUR, durOf, durText, getDay, hasMark, holdSort, isFilled, overlapsOn, type Overlap, planned, resortDay, timeOf, moveSlot, moveUnfinished, mutate, setKg, setKgSkip, unfinished, slotName, STATUS, toggleMark, updateDay, useApp } from '../store';
 import { SLOTS, type Status as SlotStatus } from '../types';
 import type { Day, Meal, Recurring, Slot, Status } from '../types';
 import { NumInput, Sheet, useToast } from '../ui';
@@ -10,6 +10,7 @@ import { Repeat, Utensils } from 'lucide-react';
 import { clash } from '../meals';
 import { DailyChecks } from './Habits';
 import { daysTxt, newRule, RepeatEditor } from './Routines';
+import { OverlapLine, TakesPicker } from './Takes';
 import { ArrowRight, CalendarDays, Trash2, Cake, Check, ChevronLeft, ChevronRight, CircleSlash, Globe, Ic, MapPin, MARK_ICON, Scale, StatusIcon, X } from '../icons';
 
 /** One tap away; every other country is behind "all". */
@@ -25,6 +26,9 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
   const [rule, setRule] = useState<Recurring | null>(null);
   // put the day in time order when you leave it (another day, or closing the editor)
   useEffect(() => () => resortDay(date), [date]);
+  // what is still ahead and shares time with something else (the days gone by are left in peace)
+  const clashes = date >= today() ? overlapsOn(s.days, date) : null;
+  const total = planned(day).reduce((n, sl) => n + durOf(sl, date), 0);
   const move = (ref: number, to: string) => {
     const t = day.slots[ref].text;
     const err = moveSlot(date, ref, to, `${t.length > 22 ? t.slice(0, 21) + '…' : t || slotName(ref)} moved to ${to === addDays(date, 1) ? 'tomorrow' : fmtShort(to)}`);
@@ -112,7 +116,7 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
           <SlotEditor key={i} label={`${i + 1}`} slot={p} placeholder={i === 0 ? 'e.g. haircut' : 'something to do'}
             date={date} onMove={(to) => move(i, to)} meals={s.settings.meals}
             rule={p.rid ? s.recurring.find((r) => r.id === p.rid) : undefined}
-            onRepeat={(rule) => setRule(rule ?? newRule(p.text, date))}
+            onRepeat={(rule) => setRule(rule ?? newRule(p.text, date, p.dur))} clashes={clashes?.get(i)}
             onChange={(v, l) => set((d) => (d.slots[i] = v), l)}
             presets={[
               { label: '💻 wfh', slot: { text: '💻 wfh', status: 'pending' } },
@@ -120,7 +124,7 @@ export function DayEditor({ date, onDate, onClose }: { date: string; onDate: (d:
               { label: '💪 workout', slot: { text: '💪 workout', status: 'pending' } },
             ]} />
         ))}
-        <p className="faint mono" style={{ fontSize: 11, margin: 0 }}>max {SLOTS} things a day, sorted by time. changes save automatically.</p>
+        <p className="faint mono" style={{ fontSize: 11, margin: 0 }}>{total > 0 && <>{durText(total)} planned in all. </>}max {SLOTS} things a day, sorted by time. changes save automatically.</p>
         {date <= today() && <DailyChecks s={s} date={date} />}
       </div>
       {toast}
@@ -162,10 +166,10 @@ const SLOT_STATUSES: SlotStatus[] = ['pending', 'done', 'missed'];
 /** The same words, however the spaces between and around them were typed. */
 const sameWords = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
 
-function SlotEditor({ label, slot, placeholder, onChange, presets, date, onMove, rule, onRepeat, meals }: {
+function SlotEditor({ label, slot, placeholder, onChange, presets, date, onMove, rule, onRepeat, meals, clashes }: {
   label: string; slot: Slot; placeholder: string; onChange: (s: Slot, undoLabel?: string) => void;
   presets: { label: string; slot: Slot }[]; date: string; onMove: (to: string) => void;
-  rule?: Recurring; onRepeat: (rule?: Recurring) => void; meals: Meal[];
+  rule?: Recurring; onRepeat: (rule?: Recurring) => void; meals: Meal[]; clashes?: Overlap[];
 }) {
   const [moving, setMoving] = useState(false);
   const [to, setTo] = useState(addDays(date, 1));
@@ -177,17 +181,21 @@ function SlotEditor({ label, slot, placeholder, onChange, presets, date, onMove,
   const [typing, setTyping] = useState<string | null>(null);
   const shown = typing !== null && sameWords(typing, rest) ? typing : rest;
   const meal = t && slot.status !== 'done' && slot.status !== 'missed' ? clash(meals, t.mins, t.rest) : null;
+  const takes = filled ? durOf(slot, date) : DEFAULT_DUR;
+  // the length survives the words being deleted and typed again, until you leave the row
+  const lastTakes = useRef<number | null>(null);
   /** Item text is stored as "19:30 haircut" (what reminders, cards and Nova read). */
   const write = (time: string, what: string) => {
     const w = what.trim();
-    if (!w && !time) return onChange({ text: '', status: 'free' });
+    if (!w && !time) { lastTakes.current = takes; return onChange({ text: '', status: 'free' }); }
     const text = time ? `${time} ${w}` : w;
-    onChange({ text, status: slot.status === 'free' ? 'pending' : slot.status });
+    if (!filled) return onChange({ text, status: 'pending', dur: lastTakes.current ?? DEFAULT_DUR });
+    onChange(carried({ ...slot, text }));
   };
   return (
     <div className={`slot-ed s-${filled ? slot.status : 'free'}`}
       onFocus={() => holdSort(date)}
-      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) resortDay(date); }}>
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) { lastTakes.current = null; resortDay(date); } }}>
       <div className="slot-ed-row">
         <span className="slot-no">{label}</span>
         <input
@@ -212,10 +220,18 @@ function SlotEditor({ label, slot, placeholder, onChange, presets, date, onMove,
           }}
         />
       </div>
+      {filled && (
+        <div className="slot-takes">
+          <span className="slot-takes-word">takes</span>
+          <TakesPicker value={takes} onChange={(dur) => onChange({ ...slot, dur })} />
+          {t && takes > 0 && <span className="slot-until">until {clock(t.mins + takes)}</span>}
+        </div>
+      )}
+      {clashes && <OverlapLine hits={clashes} date={date} />}
       {meal && <p className="slot-meal"><Ic i={Utensils} />inside your {meal.name} window, {meal.from} to {meal.to}</p>}
       {!filled && (
         <div className="row slot-presets">
-          {presets.map((p) => <button key={p.label} className="chip" onClick={() => onChange(p.slot)}>{p.label}</button>)}
+          {presets.map((p) => <button key={p.label} className="chip" onClick={() => onChange({ ...p.slot, dur: DEFAULT_DUR })}>{p.label}</button>)}
         </div>
       )}
       {filled && (

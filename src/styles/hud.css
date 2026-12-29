@@ -108,12 +108,21 @@ button.core-says { text-decoration: underline; text-decoration-color: color-mix(
 .dial-tick.big { stroke: rgba(var(--ink), 0.85); stroke-width: 1.6; }
 .dial-hour { fill: var(--muted); font: 400 11.5px var(--mono); text-anchor: middle; }
 .dial-now { stroke: var(--accent-2); stroke-width: 2.6; filter: drop-shadow(0 0 5px var(--accent-2)); }
+/* the day's things, each as long as it takes */
+.arc { animation: arcIn 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(0.35s + var(--k) * 0.09s); transform-origin: 200px 200px; }
+.arc-band { fill: color-mix(in srgb, rgb(var(--ink)) 20%, var(--bg)); stroke: rgba(var(--ink), 0.75); stroke-width: 1.2; stroke-linejoin: round; }
+.arc.done .arc-band { fill: var(--accent); stroke: var(--accent); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 70%, transparent)); }
+.arc.now .arc-band { fill: color-mix(in srgb, var(--accent-2) 20%, var(--bg)); stroke: var(--accent-2); }
+.arc.late .arc-band { fill: var(--bg); stroke: var(--accent-2); stroke-dasharray: 4 3; }
+.arc-gone { fill: color-mix(in srgb, var(--accent-2) 62%, var(--bg)); }
+.arc-shared { fill: var(--accent-2); filter: drop-shadow(0 0 6px var(--accent-2)); }
+@keyframes arcIn { from { opacity: 0; transform: rotate(-14deg) scale(0.94); } }
 .dial-item { fill: var(--bg); stroke: var(--text); stroke-width: 2; }
 .dial-item.done { fill: var(--accent); stroke: var(--accent); filter: drop-shadow(0 0 5px var(--accent)); }
 .dial-item.next, .dial-item.late { stroke: var(--accent-2); }
 .dial-item.late { stroke-dasharray: 4 2; }
 .dial-item.missed { stroke: var(--danger); }
-.dial-next { fill: var(--accent-2); font: 600 13px var(--mono); text-anchor: middle; }
+.dial-next { fill: var(--accent-2); font: 600 13px var(--mono); }
 .core-head { position: relative; display: inline-flex; align-items: center; gap: 12px; margin-top: 14px; font: 600 82px/0.8 var(--display); text-transform: uppercase; white-space: nowrap; text-shadow: 0 0 34px color-mix(in srgb, var(--tone) 45%, transparent); }
 .core-hit.complete .core-head { color: var(--gold); }
 .core-sub { margin-top: 13px; padding: 0 28px; max-width: 420px; font-size: 15px; line-height: 1.35; color: var(--muted); }
@@ -186,4 +195,4 @@ button.core-says { text-decoration: underline; text-decoration-color: color-mix(
 @media (max-width: 350px) { .clock span { display: none; } }
 
 :root[data-palette='mono'] .dock { background: rgba(14, 14, 15, 0.86); }
-@media (prefers-reduced-motion: reduce) { .dial-reel, .core-floor i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .arc, .dial-reel, .core-floor i { animation: none; } }

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, addMonths, clampStart, dayNum, daysInMonth, dow, fmtMonth, fmtShort, monthGrid, monthKey, parse, START, today, weekRange, weekStart } from '../dates';
-import { getDay, hasMark, isDone, isFilled, kgSeries, moveItemTo, nextStatus, nowMins, STATUS, timeOf, toggleMark, updateDay, useApp, planned, perfectStreak } from '../store';
+import { durOf, durText, getDay, hasMark, isDone, isFilled, kgSeries, moveItemTo, nextStatus, nowMins, overlapsOn, STATUS, timeOf, toggleMark, updateDay, useApp, planned, perfectStreak } from '../store';
 import { CrownIcon, noteItemSwipe, useSwipe } from '../ui';
 import { shareImage, yearPoster } from '../poster';
 import { Routines } from './Routines';
@@ -8,7 +8,7 @@ import { StatsView } from './Stats';
 import { Repeat, Utensils } from 'lucide-react';
 import { clash } from '../meals';
 import { Image as ImageIcon } from 'lucide-react';
-import { ArrowRight, Cake, ChartColumn, ChevronLeft, ChevronRight, CircleSlash, Flame, GROUP_ICON, Ic, MapPin, MARK_ICON, Plus, Scale, Search as SearchI, StatusIcon, CalendarDays as CalendarDaysIcon } from '../icons';
+import { ArrowRight, Cake, ChartColumn, ChevronLeft, ChevronRight, CircleSlash, Flame, GROUP_ICON, Ic, MapPin, MARK_ICON, Plus, Scale, Search as SearchI, StatusIcon, TriangleAlert, CalendarDays as CalendarDaysIcon } from '../icons';
 import type { Day, MarkKind, Slot, State, Status } from '../types';
 import { DayEditor } from './DayEditor';
 import { DailyChecks, DailyDots } from './Habits';
@@ -107,6 +107,9 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
   const missed = rows.some((i) => day.slots[i].status === 'missed');
   // where "now" falls among today's timed items (before the first one that's still ahead)
   const nowAt = (() => { const n = nowMins(); const k = rows.findIndex((i) => (timeOf(day.slots[i].text)?.mins ?? -1) > n); return k < 0 ? rows.length : k; })();
+  // how long the whole day takes, and what shares time with something else (only what is still ahead)
+  const total = rows.reduce((n, i) => n + durOf(day.slots[i], date), 0);
+  const clashes = isPast ? null : overlapsOn(s.days, date);
   // a thing still to do, on today or later, whose time falls in a meal window
   const inMeal = (sl: Slot) => { const tm = !isPast && sl.status === 'pending' ? timeOf(sl.text) : null; return tm ? clash(s.settings.meals, tm.mins, tm.rest) : null; };
 
@@ -131,7 +134,10 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
           {day.kg != null ? <span className="kg"><Ic i={Scale} /> {day.kg.toFixed(2)} kg</span>
             : day.kgSkip && <span className="kg skipped" title="No weigh-in (skipped)"><Ic i={CircleSlash} /> skipped</span>}
           {rows.length > 0 && (
-            <span className={`day-score${done === rows.length ? ' all' : missed ? ' bad' : ''}`}>{done === rows.length && <CrownIcon size={11} className="score-crown" />}{done}/{rows.length}</span>
+            <span className="day-nums">
+              {total > 0 && <span className="day-total">{durText(total)}<span className="w"> planned</span></span>}
+              <span className={`day-score${done === rows.length ? ' all' : missed ? ' bad' : ''}`}>{done === rows.length && <CrownIcon size={11} className="score-crown" />}{done}/{rows.length}</span>
+            </span>
           )}
         </div>
       </div>
@@ -152,9 +158,10 @@ export function DayCard({ date, s, isToday, isPast, onOpen, ref, label }: {
                 onFarLeft={() => { if (!moveItemTo(date, i, addDays(date, 1), null)) navigator.vibrate?.([30, 40, 30]); }}
                 rightUndo={sl.status === 'done'} leftUndo={sl.status === 'missed'} date={date} index={i}>
                 <button className="item-text" onClick={() => onOpen(date)}>
-                  <ItemText slot={sl} late={isToday && sl.status === 'pending'} />
+                  <ItemText slot={sl} dur={durOf(sl, date)} late={isToday && sl.status === 'pending'} />
                   {sl.rid && <Ic i={Repeat} className="rep" label="repeats" />}
                   {inMeal(sl) && <Ic i={Utensils} className="rep" label={`inside your ${inMeal(sl)!.name} window`} />}
+                  {clashes?.has(i) && <span className="item-clash"><Ic i={TriangleAlert} />overlaps {clashes.get(i)!.map((o) => short(o.text)).join(', ')}</span>}
                 </button>
                 <button
                   className="st"
@@ -358,13 +365,13 @@ function celebrate(btn: HTMLElement, wholeDay: boolean) {
   navigator.vibrate?.(wholeDay ? [12, 60, 18] : 10);
 }
 
-/** Item text with its time pulled out into a small tag ("19:30"); amber if it's already past on today's card. */
-function ItemText({ slot, late }: { slot: Slot; late: boolean }) {
+/** Item text with its time pulled out into a small tag ("19:30") and how long it takes after it; amber if its time is over on today's card. */
+function ItemText({ slot, dur, late }: { slot: Slot; dur: number; late: boolean }) {
   const t = timeOf(slot.text);
   return (
     <>
-      <span className={`when${t ? '' : ' any'}${t && late && t.mins < nowMins() ? ' late' : ''}`}>{t ? t.label : 'anytime'}</span>
-      <span className="t">{t ? t.rest : slot.text || STATUS[slot.status].label}</span>
+      <span className={`when${t ? '' : ' any'}${t && late && t.mins + dur < nowMins() ? ' late' : ''}`}>{t ? t.label : 'anytime'}</span>
+      <span className="t">{t ? t.rest : slot.text || STATUS[slot.status].label}{dur > 0 && <>{'\u2002'}<span className="len">{durText(dur)}</span></>}</span>
     </>
   );
 }
