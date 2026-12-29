@@ -33,7 +33,8 @@ const until = async (fn, what, ms = 8000) => {
 };
 
 let flakyUp = true;
-const seen = { ai: [], why: [], do: [] };
+const seen = { ai: [], why: [], do: [], talk: [] };
+const script = []; // what the stand-in for Claude answers when Nova is talked to, one entry per request
 const world = { apps: null, history: {}, n: 0 }; // the pretend DigitalOcean account, changed by the actions below
 let sites, doApi, ai, imap, server, base, sitePort, imapPort, db;
 
@@ -145,6 +146,13 @@ before(async () => {
     req.on('data', (c) => { body += c; });
     req.on('end', () => {
       const j = JSON.parse(body);
+      if (j.tools?.some((t) => t.name === 'add_item')) { // Nova on the phone
+        seen.talk.push(j);
+        const next = script.shift();
+        if (!next) { res.statusCode = 529; return res.end('{}'); }
+        res.setHeader('content-type', 'application/json');
+        return res.end(JSON.stringify({ content: typeof next === 'string' ? [{ type: 'text', text: next }] : next.map(([name, input], i) => ({ type: 'tool_use', id: `t${seen.talk.length}_${i}`, name, input })) }));
+      }
       const text = j.messages[0].content;
       if (text.includes('<log>')) { // "why did this deploy fail?"
         seen.why.push(j);
@@ -750,7 +758,7 @@ test('how long things take: the connector sets it, says what overlaps, and an ol
   let v = (await call('add_item', { date: A, text: 'dentist', time: '16:30' })).data.now;
   let it = v.items.find((x) => x.text.includes('dentist'));
   assert.deepEqual([it.takes, it.until, it.overlaps], ['1 h', '17:30', ['17:00–18:00 gym']]);
-  v = (await call('update_item', { date: A, slot: it.slot, duration_minutes: 30 })).data.now;
+  v = (await call('update_item', { date: A, slot: it.slot, duration_minutes: '30' })).data.now; // as text: some clients do
   it = v.items.find((x) => x.text.includes('dentist'));
   assert.deepEqual([it.takes, it.until, it.overlaps], ['30 min', '17:00', undefined], 'ending as the next one starts is no overlap');
   assert.equal((await stored())[A].slots.find((x) => x.text.includes('dentist')).dur, 30);
@@ -789,4 +797,81 @@ test('how long things take: the connector sets it, says what overlaps, and an ol
   delete again.state.days[A].slots.find((x) => x.text.includes('dentist')).dur;
   await api('/api/state', { method: 'PUT', body: { base: again.version, state: again.state, knows: ['dur'] } });
   assert.equal((await stored())[A].slots.find((x) => x.text.includes('dentist')).dur, undefined);
+});
+
+test('talking to Nova from the phone: it asks, warns before saving, and does what was agreed', { skip }, async () => {
+  const st = (await api('/api/state')).body;
+  const D = '2035-04-02', slot = (text, dur) => ({ text, status: 'pending', dur });
+  const free = { text: '', status: 'free' };
+  const days = { [D]: { loc: '', kg: null, slots: [slot('💪 19:00 gym', 60), slot('🍝 21:00 dinner', 90), free, free, free] } };
+  await api('/api/state', { method: 'PUT', body: { base: st.version, state: { ...st.state, days }, knows: ['dur'] } });
+  const texts = async (d = D) => ((await api('/api/state')).body.state.days[d]?.slots || []).filter((x) => x.text).map((x) => `${x.text} ${x.dur}`);
+  const before = await texts();
+
+  // the address: behind the sync key, long, and replaceable
+  assert.equal((await fetch(`${base}/api/talk-link`)).status, 401);
+  const { path } = (await api('/api/talk-link')).body;
+  assert.match(path, /^\/api\/talk\/[\w-]{32}$/);
+  assert.equal((await api('/api/talk-link')).body.path, path, 'the same one every time');
+  const post = (p, text) => fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+  assert.equal((await post(path.slice(0, -4) + 'AAAA', 'hi')).status, 404);
+  assert.equal((await fetch(base + path)).status, 405, 'opening the address shows nothing');
+  const say = async (text, ...answers) => { script.push(...answers); const r = await post(path, text); assert.equal(r.status, 200); assert.equal(script.length, 0, 'every answer was used'); return r.json(); };
+  const lastResult = () => seen.talk.at(-1).messages.at(-1).content[0];
+
+  // no length given: it cannot be added, so it is asked for, and the phone listens again
+  let r = await say('design review on the second at half past seven in the evening', [['add_item', { date: D, text: '🎨 19:30 design review' }]], 'How long will it take?');
+  assert.deepEqual(r, { answer: 'How long will it take?', more: 'yes' });
+  assert.match(lastResult().content, /how long/i);
+  assert.deepEqual(await texts(), before);
+
+  // it would overlap: not saved, even when the model claims a yes nobody gave
+  const add = { date: D, text: '🎨 19:30 design review', duration_minutes: 60 };
+  r = await say('an hour', [['add_item', { ...add, anyway: true }]], 'That overlaps **gym**, seven to eight. Add it anyway?');
+  assert.deepEqual(r, { answer: 'That overlaps gym, seven to eight. Add it anyway?', more: 'yes' });
+  assert.match(lastResult().content, /NOT SAVED.*"💪 gym" \(19:00 to 20:00\)/);
+  assert.doesNotMatch(lastResult().content, /dinner/, 'only what it really overlaps');
+  assert.deepEqual(await texts(), before);
+
+  // it knows what it is waiting for; a yes saves it
+  r = await say('yes', [['add_item', { ...add, anyway: true }]], 'Done, design review is in at half past seven.');
+  assert.match(seen.talk.at(-1).system, /WAITING FOR THEIR ANSWER.*design review/);
+  assert.deepEqual(seen.talk.at(-1).messages.slice(0, 5).map((m) => m.content), ['design review on the second at half past seven in the evening', 'How long will it take?', 'an hour', 'That overlaps gym, seven to eight. Add it anyway?', 'yes'], 'the conversation goes on');
+  assert.equal(r.more, 'no');
+  assert.deepEqual(await texts(), ['💪 19:00 gym 60', '🎨 19:30 design review 60', '🍝 21:00 dinner 90']);
+
+  // a yes to one overlap is not a yes to another: moved onto dinner, it asks again
+  r = await say('make it nine', [['update_item', { date: D, slot: 2, text: '🎨 21:00 design review', anyway: true }]], 'That is dinner time. Move it anyway?');
+  assert.match(lastResult().content, /NOT SAVED.*dinner/);
+  assert.equal(r.more, 'yes');
+  r = await say('no, leave it', 'Okay, I left it where it was.');
+  assert.equal(r.more, 'no');
+  // back to back is no overlap, and a change that ends one needs no question
+  await say('eight then', [['update_item', { date: D, slot: 2, text: '🎨 20:00 design review' }]], 'Moved to eight.');
+  assert.ok((await texts()).includes('🎨 20:00 design review 60'));
+  await say('undo that', [['undo_last_change', {}]], 'Back to half past seven.');
+  assert.ok((await texts()).includes('🎨 19:30 design review 60'));
+
+  // only the agenda: no mail, no apps, no whole sections, whatever the model asks for
+  assert.deepEqual(seen.talk.at(-1).tools.map((t) => t.name), ['get_days', 'add_item', 'update_item', 'move_item', 'remove_item', 'undo_last_change']);
+  await say('what is in my inbox', [['inbox', {}], ['replace_section', { section: 'goals', value: [] }]], 'I can only see the agenda here.');
+  assert.deepEqual(seen.talk.at(-1).messages.at(-1).content.map((c) => [c.is_error, /no tool/.test(c.content)]), [[true, true], [true, true]]);
+  assert.doesNotMatch(seen.talk.at(-1).system, /INBOX:|OWN APPS:/, 'nothing that other people wrote is in what it reads');
+
+  // nothing heard: once more, then it stops, and Claude is not called for silence
+  const calls = seen.talk.length;
+  assert.equal((await say('')).more, 'yes');
+  assert.equal((await say('   ')).more, 'no');
+  assert.equal(seen.talk.length, calls);
+  // Claude not answering is said out loud, and the loop ends
+  r = await (await post(path, 'hello')).json();
+  assert.equal(r.more, 'no');
+  assert.match(r.answer, /couldn’t get through/);
+
+  // a new address: the old one stops working at once
+  const next = (await api('/api/talk-link', { method: 'POST' })).body.path;
+  assert.notEqual(next, path);
+  assert.equal((await post(path, 'hi')).status, 404);
+  script.push('Hello.');
+  assert.equal((await post(next, 'hi')).status, 200);
 });

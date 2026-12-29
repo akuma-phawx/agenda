@@ -83,22 +83,37 @@ The server only passes requests on (`server/nova.mjs`): it fixes the model, caps
 - **The galaxy lives with your day:** it grows brighter as you tick things off, gets a gold edge when the day is complete, turns warmer in the evening and calmer at night.
 - **Smoother:** tabs slide into each other (View Transitions), rows spring back, ticks pop. **A long swipe left moves an item to tomorrow** (a short swipe left still marks it missed).
 
-### Home-screen widget and Siri
+### Home-screen widget and quick answers
 
 Your server has two small endpoints for your phone, protected by the sync key:
 
 - `GET /api/widget`: today at a glance (progress, what's next, the first lines of Nova's briefing), plus `mail` (how many need you) and `apps` (how many are live, and what's wrong) when those are connected.
-- `POST /api/nova/ask` `{ "text": "…" }` → `{ "answer": "…" }`: a quick spoken answer. It's read-only: changes still happen in the app, where you approve them.
+- `POST /api/nova/ask` `{ "text": "…" }` → `{ "answer": "…" }`: a quick spoken answer, read-only. For a conversation that can also change the agenda, see [below](#talking-to-nova-from-the-phone).
 
 **Widget:** install the free [Scriptable](https://scriptable.app) app, paste [`docs/widget/nova-widget.js`](docs/widget/nova-widget.js) into a new script, fill in your app's address and sync key, then add a Scriptable widget to your home screen and pick the script. It works in small, medium and large, and has a `MONO` switch for the black/white look.
 
-**"Hey Siri, Nova":** in the Shortcuts app, make a new shortcut called **Nova** with these actions:
-1. **Dictate Text** (or *Ask for Input*).
-2. **Get Contents of URL**: `https://YOUR-APP.ondigitalocean.app/api/nova/ask`, method **POST**, header `Authorization: Bearer YOUR-SYNC-KEY`, request body **JSON** with `text` = *Dictated Text*.
-3. **Get Dictionary Value** `answer` from *Contents of URL*.
-4. **Speak Text** *Dictionary Value*.
+### Talking to Nova from the phone
 
-Then say "Hey Siri, Nova" and ask "what's on today?" or "when is Maria's birthday?".
+With the app closed: "Hey Siri, Nova", the Action button, or a double tap on the back of the phone. You speak, Nova answers out loud, and when the answer is a question the phone listens again.
+
+> **You:** Dinner with Nikos on Thursday at eight.
+> **Nova:** How long will it take?
+> **You:** Two hours.
+> **Nova:** That overlaps your massage, eight to nine. Add it anyway?
+> **You:** Make it half past nine.
+> **Nova:** Done, dinner with Nikos is in for Thursday at half past nine, for two hours.
+
+<img src="docs/screenshots/talk.png" width="300" alt="Setting up the Shortcut: the address to copy and the actions to add">
+
+- **Set it up** in settings → **talk to Nova**: it gives you a private address to copy and the seven actions of the Shortcut.
+- **Something missing** (the day, the time, how long)? Nova asks. It never makes up a length.
+- **An overlap is never saved before you've heard about it.** The server holds the change back until you have answered, whatever the model does. Things that merely touch (one ends at 11:00, the next starts at 11:00) don't overlap.
+- **No approval card** here, because you say it yourself and hear what was done. "Undo that" takes the last change back.
+- **Only the agenda:** it can look at days, and add, change, move and remove items. No mail, no apps, no money, and nothing other people wrote is in what it reads.
+- The address holds its own long secret, not your sync key. **new address** in the same place replaces it. It uses your Anthropic key like the rest of Nova.
+- The conversation is forgotten after five quiet minutes and is never stored.
+
+For developers: `POST /api/talk/<token>` `{ "text": "…" }` → `{ "answer": "…", "more": "yes" | "no" }` (`server/talk.mjs`).
 
 The profile is part of the app data (`profile` in the backup file), so it syncs, backs up and restores like everything else.
 
@@ -787,6 +802,7 @@ server/
   brief.mjs           Nova writing on its own: the morning briefing
   agenda.mjs          reading the data on the server: day items, summaries, iCalendar
   habits.mjs          habits and meal windows on the server (the same arithmetic as the app; a test holds the two together)
+  talk.mjs            talking to Nova from an iPhone Shortcut
   times.mjs           times and lengths of items, and what overlaps what (used by the app too)
   quickadd.mjs        plain-language quick add + emoji learning (used by the ⌘K command bar)
 .do/

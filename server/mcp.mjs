@@ -305,7 +305,10 @@ const MARKS = ['off', 'oncall', 'holiday'];
 const STATUSES = ['pending', 'done', 'missed'];
 
 /** duration_minutes from a tool call: whole quarters of an hour, like the app's own picker. */
-const needDur = (n) => (validDur(n) ? n : fail(`duration_minutes is 0 to ${MAX_DUR} in steps of 15 (90 = 1 h 30 min)`));
+const needDur = (v) => {
+  const n = typeof v === 'string' && v.trim() ? Number(v) : v; // a client that still holds the old list of tools sends numbers as text
+  return validDur(n) ? n : fail(`duration_minutes is 0 to ${MAX_DUR} in steps of 15 (90 = 1 h 30 min)`);
+};
 
 function dayView(s, date) {
   const d = s.days?.[date];
@@ -990,6 +993,15 @@ export async function runOutsideTool(name, args) {
     if (!e.status) console.error(`nova tool ${name}:`, e.message);
     return { ok: false, text: e.message || 'that did not work' };
   }
+}
+
+// For Nova on the phone (talk.mjs): a tool's definition, trying one on a copy of the data, and running one for real.
+export const toolDef = (name) => { const t = toolByName.get(name); return { name, description: t.description, input_schema: t.inputSchema }; };
+/** Runs an agenda tool on `data`, which it changes, and saves nothing. */
+export const dryRun = (name, data, args) => { data.days ||= {}; return toolByName.get(name).run(data, args); };
+export async function runTool(name, args) {
+  const r = await callTool(name, args);
+  return { ok: !r.isError, text: r.content[0].text };
 }
 
 const publicTools = () => TOOLS.map((t) => ({

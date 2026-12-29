@@ -12,7 +12,7 @@ Repo: `akuma-phawx/agenda`. Live on DigitalOcean App Platform (static site `web`
 
 - App: React + TypeScript + Vite, a PWA, offline-first (IndexedDB through `idb-keyval`). No UI framework.
 - Server (`server/`): plain Node, ESM `.mjs`, Postgres. Dependencies: `pg`, `web-push`, `imapflow`. Ask before adding another.
-- Nova: Claude through my own API key (`claude-opus-5-5`). Every change Nova makes goes through an approval card. Nova's chat in the app can be switched off in settings (`settings.novaChat`); what Nova does on its own (the briefing, sorting mail, reading a failed deploy) doesn't depend on it.
+- Nova: Claude through my own API key (`claude-opus-5-5`). Every change Nova makes in the app goes through an approval card. Talking to it from the phone (`server/talk.mjs`) has no card: I say it myself, it says back what it did, and an overlap is held back on the server until I've answered. Nova's chat in the app can be switched off in settings (`settings.novaChat`); what Nova does on its own (the briefing, sorting mail, reading a failed deploy) doesn't depend on it.
 
 ## Where things are
 
@@ -33,6 +33,7 @@ The places: today · agenda · inbox · apps · life (habits, goals, money, trav
 | `server/features.mjs` | notifications, the calendar feed, the daily email |
 | `server/apps.mjs`, `server/appops.mjs` | watching apps, and acting on them |
 | `server/mail.mjs`, `server/vault.mjs` | the mailbox over IMAP, and connections with their secrets encrypted |
+| `server/talk.mjs` | talking to Nova from an iPhone Shortcut: agenda tools only, nothing other people wrote in what it reads |
 | `server/mcp.mjs` | the Claude connector, and the tools Nova shares with it |
 | `server/test/` | unit and end-to-end tests, and the demo world (`demo.mjs`) |
 | `scripts/checks/` | browser checks against the demo world: stored data, sync between devices and versions, Nova's chat switch, typing an item |
