@@ -7,6 +7,7 @@ import { Sheet } from '../ui';
 import { disconnectSync, syncOn } from '../sync';
 import { SyncSection } from './Sync';
 import { ServerExtras } from './Extras';
+import { TalkSection } from './Talk';
 import { ConnectionsSection } from './Connections';
 import { Check, ChevronRight, Cloud, Download, Hourglass, Ic, Sparkles, Trash2, TriangleAlert, Upload } from '../icons';
 import { Moon } from 'lucide-react';
@@ -98,6 +99,7 @@ export function Data() {
       <SyncSection />
       <ServerExtras />
       <NovaSection />
+      <TalkSection />
       <LookSection />
 
       <details className="more">

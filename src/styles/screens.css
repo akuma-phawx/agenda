@@ -379,3 +379,6 @@ ul.plain { margin: 0; padding-left: 20px; display: flex; flex-direction: column;
 .day-total .w { display: none; }
 .today-list .day-total .w { display: inline; }
 @media (min-width: 900px) { .week-grid .item-clash { grid-column: 1 / -1; margin-top: 0; font-size: 12px; } }
+.talk-setup .steps { font-size: 15px; gap: 16px; }
+.talk-setup .steps .row { margin-top: 8px; }
+.talk-setup .steps ul { gap: 8px; }

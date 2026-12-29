@@ -12,6 +12,7 @@
 //   + notifications, calendar feed, daily email: see features.mjs
 //   + Nova, the assistant (Claude + optional voice): see nova.mjs
 //     GET /api/nova/tools, POST /api/nova/tool { name, input }: Nova's mailbox and apps tools (defined in mcp.mjs)
+//   + talking to Nova from an iPhone Shortcut (POST /api/talk/<token>, its own token): see talk.mjs
 //   + the Claude connector (MCP + its OAuth sign-in, /api/mcp): see mcp.mjs
 //
 // Every /api call except /health needs `Authorization: Bearer <SYNC_TOKEN>`.
@@ -41,6 +42,7 @@ import { handleOps, setupOps } from './appops.mjs';
 import { handleMail, mailSummary, setupMail } from './mail.mjs';
 import { addContext } from './brief.mjs';
 import { keepDurs } from './times.mjs';
+import { handleTalk, handleTalkLink, setupTalk } from './talk.mjs';
 
 const PORT = Number(process.env.PORT || 8080);
 const TOKEN = process.env.SYNC_TOKEN || '';
@@ -221,6 +223,7 @@ async function handle(req, res) {
   if (await handleMcp(req, res, path, url)) return; // the Claude connector: its own sign-in (OAuth)
   if (!path.startsWith('/api/')) return send(res, 404, { error: 'not found' });
   if (await handleCalendar(req, res, path, send)) return; // has its own token in the address
+  if (await handleTalk(req, res, path, send, readJson)) return; // and so has talking to Nova from a Shortcut
 
   const auth = authorized(req);
   if (auth === 'blocked') return send(res, 429, { error: 'too many wrong keys, try again in 15 minutes' });
@@ -234,6 +237,7 @@ async function handle(req, res) {
   // Nova's tools for the mailbox and the apps (its agenda tools run on the device)
   if (path === '/api/nova/tools' && req.method === 'GET') return send(res, 200, { tools: outsideTools() });
   if (path === '/api/nova/tool' && req.method === 'POST') { const b = await readJson(req); return send(res, 200, await runOutsideTool(String(b?.name || ''), b?.input)); }
+  if (await handleTalkLink(req, res, path, send)) return;
   if (await handleNova(req, res, path, send, readJson)) return;
 
   if (path === '/api/state' && req.method === 'GET') {
@@ -268,6 +272,7 @@ await migrate();
 await initKv(pool);
 await setupVault(pool, TOKEN);
 await setupFeatures(pool);
+setupTalk(pool);
 // the newer parts start on their own: a problem in one must never keep the agenda itself from syncing
 for (const [name, start] of [['mission control', async () => { await setupOps(pool); await setupApps(pool, notify); }], ['the mailbox', () => setupMail(pool, notify)]]) {
   try { await start(); } catch (e) { console.error(`${name} did not start:`, e.message); }
