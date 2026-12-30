@@ -792,10 +792,16 @@ test('how long things take: the connector sets it, says what overlaps, and an ol
   now = await stored();
   assert.equal(now[A].slots.find((x) => x.text.includes('gym')).status, 'done');
   assert.deepEqual(['wfh', 'dentist'].map((w) => now[A].slots.find((x) => x.text.includes(w)).dur), [405, 30], 'the lengths are still there');
-  // one that knows lengths is taken at its word
-  const again = (await api('/api/state')).body;
+  // the versions of 29 December 2026 say 'dur', also right after an update, with a copy that lost them before it
+  let again = (await api('/api/state')).body;
+  for (const d of Object.values(again.state.days)) for (const x of d.slots) delete x.dur;
+  assert.equal((await api('/api/state', { method: 'PUT', body: { base: again.version, state: again.state, knows: ['dur'] } })).status, 200);
+  now = await stored();
+  assert.deepEqual(['wfh', 'dentist'].map((w) => now[A].slots.find((x) => x.text.includes(w)).dur), [405, 30], 'and still there');
+  // one that is sure to have them is taken at its word
+  again = (await api('/api/state')).body;
   delete again.state.days[A].slots.find((x) => x.text.includes('dentist')).dur;
-  await api('/api/state', { method: 'PUT', body: { base: again.version, state: again.state, knows: ['dur'] } });
+  await api('/api/state', { method: 'PUT', body: { base: again.version, state: again.state, knows: ['dur', 'lengths'] } });
   assert.equal((await stored())[A].slots.find((x) => x.text.includes('dentist')).dur, undefined);
 });
 

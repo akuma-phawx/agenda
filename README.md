@@ -280,7 +280,7 @@ Both are part of your data like everything else: they sync, they are in every ba
   - **Two things at once** is allowed, with a warning on both: "overlaps “dentist”, 16:00 to 17:00". One that ends at 11:00 and one that starts at 11:00 don't overlap. Only things still to do count, and something that runs past midnight is checked against the next day.
   - **The day adds up:** the day card and the editor show how long everything takes together.
   - **Repeating items** have a length too, and moving an item takes its length along.
-  - **From before:** items on the days up to 29 December 2026 count as 0 minutes, later ones without a length as 1 hour. Nothing stored was changed for this. A phone still on an older version can't lose the lengths either: the server puts them back.
+  - **From before:** items on the days up to 29 December 2026 count as 0 minutes, later ones without a length as 1 hour. Nothing stored was changed for this. A phone on an older version, or one that has just been updated from it, can't lose the lengths: the server puts them back and the phone fetches them again.
 - **Celebrations:** ticking something done gives a small burst; finishing the day makes the card glow gold.
 - **Routines** (agenda → week → routines):
   - **Repeating items** fill free slots on chosen weekdays, up to 4 weeks ahead.

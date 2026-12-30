@@ -32,6 +32,7 @@ npm run dev -- --host 127.0.0.1 --port 5173       # in another terminal, from th
 | `nova_tools.py` | Nova's tools for habits and meal windows, through their approval cards | |
 | `daily_checks.py` | daily checks tick and untick inside the day, on earlier days too, reach the server, and stop at five | |
 | `item_text.py` | an item typed one key at a time keeps its spaces, with a time and without one, in the box and in what is saved | |
+| `late_lengths.py` | a device that loaded the agenda on a version from before lengths and then updates: the lengths stay, on it and on the server | `OLD_DIST` from d759d39 or earlier, and this version's build |
 | `durations.py` | the length picker, the warning when two things overlap (and none when one ends as the next starts), and that a length survives retyping, moving, quick add and repeats | |
 | `money_rule.py` | accounts and items get a category, percentages save only at 100%, no amount changes; and the two flags in the day editor | |
 
