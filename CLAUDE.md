@@ -83,13 +83,15 @@ All of my data is one JSON object: on the phone in IndexedDB, on the server in o
 - Lists hold objects with a string `id` (the merge works per id). Anything keyed by date is an object, not a list.
 - A new top-level part goes in `SECTIONS` in `src/store.ts`, or backups won't carry it.
 - Never change the meaning of a field that exists. Add a new one and keep reading the old.
-- A slot kept only the fields it knew until lengths came (December 2026), so versions from before drop `dur` and save the day without it. The server puts it back (`keepDurs` in `server/times.mjs`) unless the app says it knows it (`KNOWS` in `src/sync.ts`). From then on `normalize` keeps unknown fields on a slot too.
+- A slot kept only the fields it knew until lengths came (December 2026), so versions from before drop `dur` and save the day without it. The server puts it back (`keepDurs` in `server/times.mjs`) unless the device is sure to have it (`KNOWS` in `src/sync.ts`). From then on `normalize` keeps unknown fields on a slot too.
+- **A device's copy can be older than its code.** An app that has just updated still holds what the version before loaded, and so does its record of the last sync, so a field that version dropped is missing in both and nothing looks changed. That is how 260 lengths were lost on 30 December 2026. When a version reads something the one before dropped, add a name to `KNOWS`: the device then fetches the whole copy once and takes back what is missing before it saves anything (`absorb`).
 - Mirror what the server needs (`server/agenda.mjs`, `server/habits.mjs`) and give Nova and the connector a way to read it (`src/nova/tools.ts`, `server/mcp.mjs`).
 - What `normalize` fills in by itself must never look like a change made on the device. `src/sync.ts` reads the last copy agreed with the server through `normalize` for that reason. Without it, the standard meal windows a freshly updated device filled in replaced what another device had already chosen.
 - Check it for real before merging, with the browser checks in `scripts/checks/` (its README says how to run them):
   - `old_data.py`: data saved before the change opens with nothing lost, and backups go out and come back in
   - `two_versions.py`: this version and the one that is live today share a server, and neither drops what the other wrote
   - `update.py`: a device that updates late doesn't undo what another device already chose
+  - `late_lengths.py`: a device that loaded the data on an older version and then updates doesn't lose what that version dropped
   When a change adds something the app fills in by itself, add it to `update.py` and `old_data.py`.
 
 ## Boxes you type into

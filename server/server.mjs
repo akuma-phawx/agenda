@@ -185,8 +185,9 @@ async function putState(req, res) {
   if (!Number.isInteger(base) || base < 0 || !state || typeof state !== 'object' || Array.isArray(state) || typeof state.days !== 'object') {
     return send(res, 400, { error: 'expected { base: number, state: { days, … } }' });
   }
-  // A version of the app that knows how long things take says so. One that doesn't has dropped every length.
-  const knowsDur = Array.isArray(body.knows) && body.knows.includes('dur');
+  // A device whose copy is sure to have the lengths says so. Any other may have dropped every one of them, also one
+  // that says only 'dur': the versions of 29 December 2026 did, with a copy loaded before they were updated.
+  const hasLengths = Array.isArray(body.knows) && body.knows.includes('lengths');
   const client = await pool.connect();
   try {
     await client.query('begin');
@@ -195,7 +196,7 @@ async function putState(req, res) {
       await client.query('rollback');
       return send(res, 409, asState(row)); // someone saved in between: the app merges and tries again
     }
-    const saved = await writeState(client, JSON.stringify(knowsDur ? state : keepDurs(state, row.data)));
+    const saved = await writeState(client, JSON.stringify(hasLengths ? state : keepDurs(state, row.data)));
     await client.query('commit');
     send(res, 200, { version: saved.version, updatedAt: saved.updated_at });
   } catch (e) {

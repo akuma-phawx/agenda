@@ -10,6 +10,7 @@ import { useSyncExternalStore } from 'react';
 import { del, get, set } from 'idb-keyval';
 import { applyRemote, getState, normalize, onLocalChange } from './store';
 import { equal, merge3 } from './merge';
+import { keepDurs } from '../server/times.mjs';
 import type { State } from './types';
 
 const META_KEY = 'agenda-sync'; // IndexedDB: { version, base } = the last copy this device and the server agreed on
@@ -17,10 +18,15 @@ const LS_URL = 'sync.url';
 const LS_KEY = 'sync.key';
 const LS_AT = 'sync.lastAt';
 
-/** Parts of the data this version understands and versions before it dropped: tells the server it needn't put them back. */
-const KNOWS = ['dur'];
+/**
+ * Parts of the data that versions before this one dropped from everything they loaded. Kept with the record of the
+ * last sync, it says whether this device's copy can be trusted to have them. Sent along with a save, it tells the
+ * server the same. ('dur' alone, which the versions of 29 December 2026 sent, didn't mean that: they could still be
+ * holding a copy from before.)
+ */
+const KNOWS = ['dur', 'lengths'];
 
-type Meta = { version: number; base: State | null };
+type Meta = { version: number; base: State | null; knows?: string[] };
 type ServerCopy = { version: number; updatedAt: string | null; state: State | null };
 
 export type SyncPhase = 'off' | 'syncing' | 'synced' | 'offline' | 'error';
@@ -41,6 +47,8 @@ export const syncServer = () => localStorage.getItem(LS_URL) || location.origin;
 export const lastSyncDay = () => localStorage.getItem(LS_AT)?.slice(0, 10) ?? null;
 
 const saveMeta = () => set(META_KEY, meta);
+/** Is this device's copy sure to have everything this version knows? (Without a last sync there is nothing to catch up on.) */
+const caughtUp = () => !meta.base || KNOWS.every((k) => meta.knows?.includes(k));
 
 // ---------- talking to the server ----------
 
@@ -67,30 +75,36 @@ const isOffline = (e: unknown) => e instanceof TypeError; // fetch() rejects wit
 
 /** Take the server's copy in, merging changes made here since the last sync. */
 function absorb(srv: ServerCopy) {
-  if (!srv.state) { meta = { version: srv.version, base: null }; return; } // empty server: our copy gets pushed
+  if (!srv.state) { meta = { version: srv.version, base: null, knows: KNOWS }; return; } // empty server: our copy gets pushed
   const remote = normalize(srv.state);
-  const local = getState();
-  const next = !meta.base || equal(local, meta.base)
+  const here = getState();
+  let { base } = meta, local = here;
+  if (base && !caughtUp()) { // an older version loaded this copy and dropped the lengths: that is not a change made here
+    base = keepDurs(structuredClone(base), remote);
+    local = keepDurs(structuredClone(local), remote);
+  }
+  const next = !base || equal(local, base)
     ? remote // nothing changed here: just take the server's
-    : normalize(merge3(meta.base, local, remote) as State);
-  meta = { version: srv.version, base: remote };
-  if (!equal(next, local)) applyRemote(next);
+    : normalize(merge3(base, local, remote) as State);
+  meta = { version: srv.version, base: remote, knows: KNOWS };
+  if (!equal(next, here)) applyRemote(next);
 }
 
 async function cycle() {
   if (!navigator.onLine) return setStatus('offline', 'offline: changes are saved here and sync when you are back online');
   setStatus('syncing');
   try {
-    const r = await api(`/state?since=${meta.version}`);
+    // the first time on a new version the whole copy is fetched, even when it is one this device has seen (see absorb)
+    const r = await api(caughtUp() ? `/state?since=${meta.version}` : '/state');
     if (r.status === 200) absorb(await r.json());
     // Push until the server has what's on this device (another device may save in between → merge, retry).
     for (let i = 0; i < 5; i++) {
       const local = getState();
       if (meta.base && equal(local, meta.base)) break;
-      const p = await api('/state', { method: 'PUT', body: JSON.stringify({ base: meta.version, state: local, knows: KNOWS }) });
+      const p = await api('/state', { method: 'PUT', body: JSON.stringify({ base: meta.version, state: local, knows: meta.knows ?? [] }) });
       if (p.status === 409) { absorb(await p.json()); continue; }
       const { version } = await p.json();
-      meta = { version, base: local };
+      meta = { version, base: local, knows: meta.knows }; // not caught up yet? then the next sync fetches what the server put back
     }
     await saveMeta();
     localStorage.setItem(LS_AT, new Date().toISOString());
@@ -123,7 +137,7 @@ export async function startSync() {
   // The last copy this device and the server agreed on is read the way this version reads any data. What a newer
   // version fills in by itself (a standard meal window, an empty list) is then in that copy too, so it can't be
   // mistaken for a change made on this device and win over what another device really chose.
-  meta = saved ? { version: saved.version, base: saved.base ? normalize(saved.base) : null } : { version: 0, base: null };
+  meta = saved ? { version: saved.version, base: saved.base ? normalize(saved.base) : null, knows: saved.knows } : { version: 0, base: null };
   if (started) return;
   started = true;
   onLocalChange(() => {
